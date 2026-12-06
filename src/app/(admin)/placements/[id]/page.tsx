@@ -16,6 +16,9 @@ const PlacementFinalQuittanceModal = dynamic(
   { ssr: false },
 )
 import ViewPlacementDocumentModal from '@/components/placement/ViewPlacementDocumentModal'
+import { firebaseCollectionNames } from '@/constantes/firebase-collection-names'
+import { useRefundSignaturePreparation } from '@/components/refunds/useRefundSignaturePreparation'
+import { WITHDRAWAL_MODES } from '@/schemas/caisse-imprevue/early-refund-ci.schema'
 import EarlyWithdrawalRequestModal from '@/components/shared/EarlyWithdrawalRequestModal'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -28,6 +31,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import routes from '@/constantes/routes'
+import { format } from 'date-fns'
 import { useAuth } from '@/hooks/useAuth'
 import { useMember } from '@/hooks/useMembers'
 import { useCalculateEarlyExit, useEarlyExit, usePlacement, usePlacementCommissions, usePlacementMutations } from '@/hooks/usePlacements'
@@ -55,7 +59,7 @@ import {
     X,
 } from 'lucide-react'
 import { useParams, useRouter } from 'next/navigation'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 
 function PayCommissionWrapper({
@@ -155,6 +159,17 @@ const [closingReason, setClosingReason] = useState('')
   const [isGeneratingGlobalFacture, setIsGeneratingGlobalFacture] = useState(false)
   const [isGeneratingSingleFactureId, setIsGeneratingSingleFactureId] = useState<string | null>(null)
   const [showEarlyExitForm, setShowEarlyExitForm] = useState(false)
+  const earlyExitPreparation = useRefundSignaturePreparation(
+    firebaseCollectionNames.placements, id, 'earlyWithdrawalDraft', showEarlyExitForm,
+  )
+
+  const finalPlacementPreparation = useRefundSignaturePreparation(
+    firebaseCollectionNames.placements, id, 'finalRefundDraft', showCloseModal,
+  )
+  const savedClosingReason = finalPlacementPreparation.data?.details.reason
+  useEffect(() => {
+    if (showCloseModal && savedClosingReason) setClosingReason(savedClosingReason)
+  }, [showCloseModal, savedClosingReason])
 
   const payoutLabel = useMemo(() => {
     if (placement?.payoutMode === 'MonthlyCommission_CapitalEnd') return 'Commission mensuelle + capital à la fin'
@@ -940,7 +955,7 @@ const handleGenerateGlobalFacture = async () => {
                   className="border-orange-300 text-orange-700 hover:bg-orange-50"
                   onClick={() => setShowEarlyExitForm(true)}
                 >
-                  Demander retrait anticipé
+                  Préparer ou reprendre la sortie anticipée
                 </Button>
               )}
               <Button
@@ -1108,7 +1123,7 @@ const handleGenerateGlobalFacture = async () => {
           isOpen={showFinalQuittance}
           onClose={() => setShowFinalQuittance(false)}
           placement={placement}
-          onGenerated={(docId) => setFinalQuittanceId(docId)}
+          onGenerated={showCloseModal ? undefined : setFinalQuittanceId}
         />
       )}
 
@@ -1144,7 +1159,37 @@ const handleGenerateGlobalFacture = async () => {
 
       {placement && (
         <EarlyWithdrawalRequestModal
-          isOpen={showEarlyExitForm}
+          isOpen={showEarlyExitForm && !earlyExitPreparation.isLoading}
+          description="Préparez le PDF, faites-le signer, puis revenez avec le document signé et la preuve de remise."
+          submitLabel="Confirmer la sortie anticipée"
+          preparation={{
+            draft: earlyExitPreparation.data,
+            save: earlyExitPreparation.save,
+            discard: earlyExitPreparation.discard,
+            filename: saved => `sortie-anticipee-${placement.id}-${saved.revision}.pdf`,
+            pdf: ({ details, revision }) => ({
+              productLabel: 'Placement',
+              type: 'EARLY',
+              member: {
+                ...member,
+                lastName: member?.lastName ?? placement.benefactorName,
+                matricule: member?.matricule ?? placement.benefactorId,
+              },
+              contract: {
+                id: placement.id,
+                startDate: placement.startDate,
+                endDate: placement.endDate,
+              },
+              request: {
+                reason: details.reason,
+                amount: details.withdrawalAmount,
+                paymentMode: details.paymentMethodOther || WITHDRAWAL_MODES.find(mode => mode.value === details.withdrawalMode)?.label,
+                requestedAt: details.withdrawalDate,
+                preparationReference: revision,
+                preparationTime: details.withdrawalTime,
+              },
+            }),
+          }}
           onClose={() => setShowEarlyExitForm(false)}
           isSubmitting={requestEarlyExit.isPending}
           memberDisplayName={
@@ -1167,6 +1212,14 @@ const handleGenerateGlobalFacture = async () => {
               throw new Error('Utilisateur non authentifié')
             }
 
+            const draft = earlyExitPreparation.data
+            if (!draft) throw new Error('Enregistrez la préparation avant de continuer.')
+            try {
+              await earlyExitPreparation.assertCurrent(draft.revision)
+            } catch (error) {
+              toast.error(error instanceof Error ? error.message : 'Préparation indisponible.')
+              throw error
+            }
             await requestEarlyExit.mutateAsync({
               placementId: placement.id,
               commissionDue: Math.max(0, roundFcfa(calculatedEarlyExit?.commissionDue ?? 0)),
@@ -1186,7 +1239,8 @@ const handleGenerateGlobalFacture = async () => {
             qc.invalidateQueries({ queryKey: ['placement', placement.id, 'early-exit'] })
             qc.invalidateQueries({ queryKey: ['placement', placement.id] })
             qc.invalidateQueries({ queryKey: ['placements'] })
-            toast.success('Demande de retrait anticipé créée')
+            await earlyExitPreparation.discard().catch(() => undefined)
+            toast.success('Sortie anticipée enregistrée')
           }}
         />
       )}
@@ -1219,7 +1273,7 @@ const handleGenerateGlobalFacture = async () => {
       )}
 
       {/* Clôture placement */}
-      <Dialog open={showCloseModal} onOpenChange={setShowCloseModal}>
+      <Dialog open={showCloseModal && !showFinalQuittance} onOpenChange={setShowCloseModal}>
         <DialogContent className="sm:max-w-2xl max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Clôturer le placement</DialogTitle>
@@ -1228,6 +1282,28 @@ const handleGenerateGlobalFacture = async () => {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4">
+            <div className="space-y-2 rounded-xl border border-[#234D65]/20 bg-[#234D65]/5 p-4">
+              <p className="text-sm font-semibold text-[#234D65]">Quittance finale à faire signer</p>
+              <p className="text-sm text-slate-600">Ouvrez le PDF, téléchargez-le et faites-le signer avant de clôturer le placement.</p>
+              <Button type="button" className="min-h-11 bg-[#234D65] text-white hover:bg-[#1c3e52]" disabled={isClosing || finalPlacementPreparation.isLoading} onClick={async () => {
+                try {
+                  if (closingReason.trim().length >= 10 && savedClosingReason !== closingReason.trim()) {
+                    const now = new Date()
+                    await finalPlacementPreparation.save({
+                      reason: closingReason, withdrawalAmount: roundFcfa(placement.amount), withdrawalMode: 'cash',
+                      withdrawalDate: format(now, 'yyyy-MM-dd'), withdrawalTime: format(now, 'HH:mm'),
+                    })
+                    setCloseFile(null)
+                  }
+                  setShowFinalQuittance(true)
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : 'Impossible d’enregistrer la préparation.')
+                }
+              }}>
+                <FileDown aria-hidden="true" /> Ouvrir la quittance à signer
+              </Button>
+              {savedClosingReason && <p className="text-sm text-[#234D65]">Préparation enregistrée. Vous pouvez y revenir après signature.</p>}
+            </div>
             <div className="space-y-2">
               <label htmlFor="closing-reason" className="text-sm font-medium">
                 Motif de clôture *
@@ -1320,6 +1396,7 @@ const handleGenerateGlobalFacture = async () => {
                       qc.invalidateQueries({ queryKey: ['placement', placement.id, 'commissions'] }),
                       qc.invalidateQueries({ queryKey: ['placements'] }),
                     ])
+                    if (finalPlacementPreparation.data) await finalPlacementPreparation.discard().catch(() => undefined)
                     setFinalQuittanceId(updated.finalQuittanceDocumentId || null)
                     toast.success('Placement clôturé')
                     setShowCloseModal(false)

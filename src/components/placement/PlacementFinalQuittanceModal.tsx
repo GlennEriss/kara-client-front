@@ -70,7 +70,7 @@ export default function PlacementFinalQuittanceModal({
   const [isMobile, setIsMobile] = useState(false)
   
   const { data: memberData, isLoading: memberLoading } = useMember(placement.benefactorId)
-  const { data: commissions = [] } = usePlacementCommissions(placement.id)
+  const { data: commissions = [], isLoading: commissionsLoading } = usePlacementCommissions(placement.id)
   const { completion, setCompletion, previewCompletion } = useDocumentCompletion(isOpen, placement.id)
 
   // Détecter si on est sur mobile
@@ -195,6 +195,25 @@ export default function PlacementFinalQuittanceModal({
           </div>
         ) : (
           <div className="space-y-6">
+            <div className="rounded-xl border border-[#234D65]/20 bg-[#234D65]/5 p-4">
+              <Button
+                onClick={handleDownloadPDF}
+                disabled={isGeneratingPDF || commissionsLoading}
+                className="min-h-11 w-full bg-[#234D65] text-white hover:bg-[#1c3e52] sm:w-auto"
+              >
+                {isGeneratingPDF ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Génération...
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4 mr-2" />
+                    Télécharger le PDF à signer
+                  </>
+                )}
+              </Button>
+            </div>
             {/* Informations du placement */}
             <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-lg p-6 space-y-4">
               <h3 className="font-bold text-lg text-gray-800">Informations du placement</h3>
@@ -306,7 +325,6 @@ export default function PlacementFinalQuittanceModal({
               </div>
             )}
 
-            {/* Bouton de téléchargement */}
             <div className="flex justify-end gap-3 pt-4 border-t">
               <Button
                 variant="outline"
@@ -314,23 +332,6 @@ export default function PlacementFinalQuittanceModal({
                 disabled={isGeneratingPDF}
               >
                 Fermer
-              </Button>
-              <Button
-                onClick={handleDownloadPDF}
-                disabled={isGeneratingPDF}
-                className="bg-gradient-to-r from-green-500 to-green-600 hover:from-green-600 hover:to-green-500 text-white"
-              >
-                {isGeneratingPDF ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Génération...
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-4 h-4 mr-2" />
-                    Télécharger PDF
-                  </>
-                )}
               </Button>
             </div>
           </div>

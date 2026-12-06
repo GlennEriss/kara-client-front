@@ -15,7 +15,8 @@ import { backOr } from '@/lib/backNavigation'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import EarlyWithdrawalRequestModal from '@/components/shared/EarlyWithdrawalRequestModal'
+import { CaisseSpecialeFinalRefundPreparation } from './CaisseSpecialeFinalRefundPreparation'
+import { CaisseSpecialeEarlyWithdrawalRequest } from './CaisseSpecialeEarlyWithdrawalRequest'
 import routes from '@/constantes/routes'
 import { listRefunds } from '@/db/caisse/refunds.db'
 import { useAuth } from '@/hooks/useAuth'
@@ -23,7 +24,7 @@ import { useCaisseContract } from '@/hooks/useCaisseContracts'
 import { useCaisseSpecialeContractRealtimeSync } from '@/hooks/caisse-speciale/useCaisseSpecialeContractRealtimeSync'
 import { useActiveCaisseSettingsByType } from '@/hooks/useCaisseSettings'
 import { useMember } from '@/hooks/useMembers'
-import { approveRefund, cancelEarlyRefund, markRefundPaid, pay, requestEarlyRefund, requestFinalRefund, updatePaymentContribution } from '@/services/caisse/mutations'
+import { approveRefund, cancelEarlyRefund, markRefundPaid, pay, updatePaymentContribution } from '@/services/caisse/mutations'
 import type { PaymentMode, RefundDocument } from '@/types/types'
 import { CaisseContractHeader } from './CaisseContractHeader'
 import { useDocumentViewer } from '@/components/documents/DocumentViewerProvider'
@@ -103,7 +104,6 @@ export default function FreeContract({ id }: Props) {
   const [showInvoiceModal, setShowInvoiceModal] = useState(false)
   const [selectedPayment, setSelectedPayment] = useState<any>(null)
   const [editPayment, setEditPayment] = useState<{ paymentId: string; contributionId: string; payment: any } | null>(null)
-  const [isRefunding, setIsRefunding] = useState(false)
   const [refundFile, setRefundFile] = useState<File | undefined>()
   const [refundDate, setRefundDate] = useState(() => {
     return new Date().toISOString().split('T')[0]
@@ -123,8 +123,6 @@ export default function FreeContract({ id }: Props) {
   const [refunds, setRefunds] = useState<any[]>([])
   const [showEarlyRefundModal, setShowEarlyRefundModal] = useState(false)
   const [showReasonModal, setShowReasonModal] = useState(false)
-  const [refundType, setRefundType] = useState<'FINAL' | null>(null)
-  const [refundReasonInput, setRefundReasonInput] = useState('')
 
   // Fonction pour recharger les remboursements
   const reloadRefunds = React.useCallback(async () => {
@@ -852,25 +850,23 @@ export default function FreeContract({ id }: Props) {
               <Button
                 variant="outline"
                 className="flex items-center justify-center gap-2 border-indigo-300 text-indigo-700 hover:bg-indigo-50"
-                disabled={isClosed || isRefunding || !caisseSpecialeFinalRefundEligibility(data, payments).eligible || hasFinalRefund}
+                disabled={isClosed || !caisseSpecialeFinalRefundEligibility(data, payments).eligible || hasFinalRefund}
                 onClick={() => {
-                  setRefundType('FINAL')
-                  setRefundReasonInput('')
                   setShowReasonModal(true)
                 }}
               >
                 <TrendingUp className="h-5 w-5" />
-                Demander remboursement final
+                Préparer ou reprendre le remboursement final
               </Button>
               
               <Button
                 variant="outline"
                 className="flex items-center justify-center gap-2 border-orange-300 text-orange-700 hover:bg-orange-50"
-                disabled={isClosed || isRefunding || !canEarly || hasEarlyRefund}
+                disabled={(!data.earlyWithdrawalDraft && (isClosed || !canEarly || hasEarlyRefund))}
                 onClick={() => setShowEarlyRefundModal(true)}
               >
                 <Download className="h-5 w-5" />
-                Demander retrait anticipé
+                {data.earlyWithdrawalDraft ? 'Reprendre · En attente de signature' : 'Préparer un retrait anticipé'}
               </Button>
 
               <Button
@@ -960,7 +956,7 @@ export default function FreeContract({ id }: Props) {
                         </div>
                       )}
 
-                      {r.type === 'FINAL' && (r.status === 'PENDING' || r.status === 'APPROVED') && (
+                      {r.type === 'FINAL' && ((r.status === 'PENDING' && !r.preparedRevision) || r.status === 'APPROVED') && (
                         <div className="mb-4">
                           <CancelFinalRefundButton
                             contractId={id}
@@ -1002,7 +998,7 @@ export default function FreeContract({ id }: Props) {
                         </div>
                       )}
 
-                      {r.status === 'PENDING' && !isEarlyRefund && (
+                      {r.status === 'PENDING' && !isEarlyRefund && !r.preparedRevision && (
                         <div className="space-y-2">
                           {/* Première ligne : Approbation et Procès-verbal de liquidation */}
                           <div className="flex flex-col sm:flex-row gap-2">
@@ -1208,115 +1204,26 @@ export default function FreeContract({ id }: Props) {
         </Card>
 
         {/* Modales de confirmation */}
-        <EarlyWithdrawalRequestModal
-          approvalOnly
+        <CaisseSpecialeEarlyWithdrawalRequest
+          contractId={id}
+          contract={data}
+          member={member}
           isOpen={showEarlyRefundModal}
           onClose={() => setShowEarlyRefundModal(false)}
-          isSubmitting={isRefunding}
           memberDisplayName={`${member?.firstName || ''} ${member?.lastName || ''}`.trim() || 'Membre'}
-          contractDisplayLabel={`Contrat #${id} - Caisse Spéciale`}
           monthlyAmountLabel={`Montant mensuel : ${formatAmount(data.monthlyAmount || 0)} FCFA`}
           maxAmount={Math.max(0, Math.round(data.nominalPaid || 0))}
-          onSubmit={async (formData) => {
-            try {
-              setIsRefunding(true)
-              await requestEarlyRefund(id, {
-                reason: formData.reason,
-                withdrawalDate: formData.withdrawalDate,
-              withdrawalTime: formData.withdrawalTime,
-              withdrawalAmount: formData.withdrawalAmount,
-              withdrawalMode: formData.withdrawalMode,
-              withFees: formData.withFees,
-              paymentMethodOther: formData.paymentMethodOther,
-              withdrawalProof: formData.withdrawalProof,
-              documentPdf: formData.documentPdf,
-              createdBy: user?.uid,
-              })
-              await refetch()
-              await reloadRefunds()
-              toast.success('Retrait anticipé demandé')
-            } catch (e: any) {
-              toast.error(e?.message || 'Action impossible')
-              throw e
-            } finally {
-              setIsRefunding(false)
-            }
-          }}
+          onChanged={async () => { await refetch(); await reloadRefunds() }}
         />
         {/* Modale de saisie de la cause du retrait */}
         {showReasonModal && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-              <div className="bg-blue-50 border-b border-blue-100 p-6">
-                <div className="flex items-center gap-3">
-                  <div className="bg-blue-100 rounded-full p-2">
-                    <FileText className="h-6 w-6 text-blue-600" />
-                  </div>
-                  <h3 className="text-lg font-bold text-blue-900">
-                    Demande de remboursement final
-                  </h3>
-                </div>
-              </div>
-              <div className="p-6">
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Cause du retrait *</label>
-                    <textarea
-                      placeholder="Expliquez la raison du retrait..."
-                      className="w-full resize-none rounded-lg border border-gray-300 p-3 text-sm focus:ring-2 focus:ring-[#234D65]/20 focus:border-[#234D65]"
-                      rows={4}
-                      value={refundReasonInput}
-                      onChange={(e) => setRefundReasonInput(e.target.value)}
-                      required
-                    />
-                    <p className="text-xs text-gray-500 mt-1">
-                      Cette information sera incluse dans le document de remboursement
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-3 mt-6">
-                  <button 
-                    className="flex-1 px-4 py-3 border border-gray-300 rounded-xl text-gray-700 hover:bg-gray-50 transition-all duration-200 font-medium"
-                    onClick={() => {
-                      setShowReasonModal(false)
-                      setRefundType(null)
-                      setRefundReasonInput('')
-                    }}
-                  >
-                    Annuler
-                  </button>
-                  <button 
-                    className="flex-1 px-4 py-3 bg-gradient-to-r from-[#234D65] to-[#2c5a73] text-white rounded-xl hover:shadow-lg transition-all duration-200 font-medium disabled:opacity-50"
-                    disabled={!refundReasonInput.trim() || isRefunding}
-                    onClick={async () => {
-                      try {
-                        setIsRefunding(true)
-                        
-                        if (refundType !== 'FINAL') {
-                          throw new Error('Cette action est réservée au remboursement final')
-                        }
-                        await requestFinalRefund(id, refundReasonInput)
-                        toast.success('Remboursement final demandé')
-
-                        await refetch()
-                        await reloadRefunds() // Rafraîchir la liste des remboursements
-                        
-                        setShowReasonModal(false)
-                        setRefundType(null)
-                        setRefundReasonInput('')
-                      } catch (e: any) {
-                        toast.error(e?.message || 'Action impossible')
-                      } finally {
-                        setIsRefunding(false)
-                      }
-                    }}
-                  >
-                    {isRefunding ? 'Traitement...' : 'Confirmer la demande'}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
+          <CaisseSpecialeFinalRefundPreparation
+            contractId={id}
+            contract={data}
+            member={member}
+            onClose={() => setShowReasonModal(false)}
+            onChanged={async () => { await refetch(); await reloadRefunds() }}
+          />
         )}
 
         {confirmApproveId && (

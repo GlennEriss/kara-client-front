@@ -1,3 +1,4 @@
+import { renderRefundPreparationPdf, refundPdfInput } from '@/domains/finance/server/refund-request-pdf'
 import { validateActivityQuery } from './activity-presentation'
 import { archiveExportRow, isArchive } from './archive-presentation'
 import { staffExportRow } from './staff-presentation'
@@ -44,6 +45,7 @@ const schema = z
       'contract',
       'quittance',
       'early-quittance',
+      'refund-template',
       'receipt',
       'official',
     ]),
@@ -271,6 +273,24 @@ export async function getAdminFile(
       id,
       access.caller,
     )
+    if (key === 'placements' && input.type === 'refund-template') {
+      const preparation = refundPdfInput.parse(JSON.parse(input.filters || '{}'))
+      if (preparation.refundType !== 'EARLY' || !preparation.day) throw Error('Renseignez la date de sortie.')
+      const placement = await access.services.placementService.getPlacement(id)
+      if (!placement) throw Error('Placement introuvable.')
+      const date = new Date(`${preparation.day}T${preparation.time || '00:00'}:00+01:00`)
+      const amounts = await access.services.placementService.calculateEarlyExitAmounts(id, date)
+      const member = await access.services.members.getMemberById(placement.benefactorId)
+      return mobileJson(await renderRefundPreparationPdf({
+        productLabel: 'Placement',
+        member: {
+          ...member,
+          lastName: member?.lastName || placement.benefactorName,
+          matricule: member?.matricule || placement.benefactorId,
+        },
+        contract: { id, startDate: placement.startDate, endDate: placement.endDate },
+      }, preparation, amounts.payoutAmount))
+    }
     if (key === 'bienfaiteur' && input.type === 'receipt') {
       const event = await access.services.charityEvents.getEventById(id)
       if (!event) throw Error('Collecte introuvable.')

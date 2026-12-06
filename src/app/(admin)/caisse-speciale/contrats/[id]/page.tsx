@@ -11,6 +11,7 @@ import FreeContract from '@/components/contract/FreeContract'
 import ContractDetailsSkeleton from '@/components/contract/ContractDetailsSkeleton'
 import StandardContract from '@/components/contract/StandardContract'
 import ValidateMemberSignedCSModal from '@/components/caisse-speciale/ValidateMemberSignedCSModal'
+import { CaisseSpecialeEarlyWithdrawalReview } from '@/components/contract/CaisseSpecialeEarlyWithdrawalReview'
 import ValidateRefundCSModal from '@/components/caisse-speciale/ValidateRefundCSModal'
 import ValidateDeclaredVersementCSModal from '@/components/caisse-speciale/ValidateDeclaredVersementCSModal'
 const CaisseSpecialePDFModal = dynamic(
@@ -64,7 +65,8 @@ export default function AdminCaisseContractDetailsPage() {
 	const { data: refunds = [] }    = useRefundsCS(id)
 	const { data: declared = [] }   = useDeclaredVersementsCS(id)
 
-	const pendingRefund     = useMemo(() => refunds.find((r: any) => r.status === 'PENDING')          ?? null, [refunds])
+	const pendingRefund     = useMemo(() => refunds.find((r: any) => r.status === 'PENDING' && !r.preparedRevision)          ?? null, [refunds])
+	const preparedRefund = refunds.find((refund: any) => refund.status === 'PENDING' && refund.preparedRevision)
 	const pendingVersement  = useMemo(() => declared.find((v: any) => v.status === 'PENDING_MEMBER')  ?? null, [declared])
 
 	if (isLoading) return <ContractDetailsSkeleton />
@@ -255,6 +257,23 @@ export default function AdminCaisseContractDetailsPage() {
 							<CheckCircle2 className="h-4 w-4" />
 							Valider la signature
 						</Button>
+					</div>
+				</div>
+			)}
+
+			{preparedRefund && (
+				<div className="border-b border-blue-200 bg-blue-50 px-4 py-3">
+					<div className="mx-auto max-w-5xl">
+						<CaisseSpecialeEarlyWithdrawalReview
+							contractId={id}
+							refund={preparedRefund}
+							onChanged={async () => {
+								await Promise.all([
+									queryClient.invalidateQueries({ queryKey: ['refundsCS', id] }),
+									queryClient.invalidateQueries({ queryKey: ['caisse-contract', id] }),
+								])
+							}}
+						/>
 					</div>
 				</div>
 			)}

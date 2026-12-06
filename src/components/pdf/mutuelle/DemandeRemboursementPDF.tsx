@@ -60,6 +60,8 @@ export interface RefundRequestPdfData {
     paymentMode?: string
     reason?: string
     requestedAt?: unknown
+    preparationReference?: string
+    preparationTime?: string
   }
 }
 
@@ -98,6 +100,13 @@ export default function DemandeRemboursementPDF({ data, logoSrc }: { data: Refun
     ],
     [field('request.paymentMode', 'Mode de règlement souhaité :', data.request.paymentMode), field('request.reason', 'Motif :', data.request.reason)],
   ]
+
+  if (data.request.preparationReference) {
+    request.push([
+      field('request.reference', 'Référence du document :', data.request.preparationReference),
+      field('request.time', 'Heure de la demande :', data.request.preparationTime),
+    ])
+  }
 
   return (
     <Document>
