@@ -633,7 +633,7 @@ export function contractActions(module: FinanceModule): FinanceAction[] {
               mode: 'withdrawalMode',
             }[f.key] || f.key,
         })),
-        fileField('proof', 'Preuve de retrait'),
+        fileField('proof', 'Justificatif de la demande'),
         fileField('document', 'Document de retrait signé'),
       ],
       async (ctx, d) => {
@@ -654,7 +654,7 @@ export function contractActions(module: FinanceModule): FinanceAction[] {
       'Demander le remboursement final',
       'payment',
       module === 'caisse-speciale'
-        ? [reasonField()]
+        ? [reasonField(), fileField('document', 'Demande de remboursement signée (PDF)', false)]
         : [
             reasonField(),
             dateField('withdrawalDate', 'Date de remise'),
@@ -670,7 +670,11 @@ export function contractActions(module: FinanceModule): FinanceAction[] {
           ],
       async (ctx, d) =>
         module === 'caisse-speciale'
-          ? ctx.services.cs.requestFinalRefund(ctx.id, d.reason)
+          ? ctx.services.cs.requestFinalRefund(
+              ctx.id,
+              d.reason,
+              d.document ? { pdf: requiredFile(ctx, 'document') } : undefined,
+            )
           : ctx.services.caisseImprevue.requestFinalRefundCI(ctx.id, {
               ...d,
               withdrawalProof: requiredFile(ctx, 'proof'),

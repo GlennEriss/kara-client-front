@@ -1,3 +1,4 @@
+import { earlyWithdrawalDraftDetails, matchesEarlyWithdrawalDraft, type EarlyWithdrawalDraft } from './early-withdrawal-draft'
 import { createContract, getContract, updateContract } from '@/db/caisse/contracts.db'
 
 import { assertContractUnlocked, isCaisseSpecialeContractLocked } from '@/utils/contract-lock'
@@ -48,7 +49,8 @@ import { generateAllDemandSearchableTexts } from '@/utils/demandSearchableText'
 import { getGroupById } from '@/db/group.db'
 
 import { getAdminById } from '@/db/admin.db'
-const browserCaissePorts = { createContract, getContract, updateContract, addPayment, listPayments, updatePayment, addRefund, listRefunds, updateRefund, deleteRefund, getActiveSettings, createFile, compressImage, auth, resolveIsSuperAdmin, logAdminAction, finalizeRefundHandover, addCaisseContractToUser, deleteObject, ref, getStorageInstance, getGroupById, getAdminById,
+const browserCaissePorts = {
+submitPreparedEarlyWithdrawal: async (...args: Parameters<typeof import('@/db/caisse/early-withdrawal-draft.db').submitPreparedEarlyWithdrawal>) => (await import('@/db/caisse/early-withdrawal-draft.db')).submitPreparedEarlyWithdrawal(...args), createContract, getContract, updateContract, addPayment, listPayments, updatePayment, addRefund, listRefunds, updateRefund, deleteRefund, getActiveSettings, createFile, compressImage, auth, resolveIsSuperAdmin, logAdminAction, finalizeRefundHandover, addCaisseContractToUser, deleteObject, ref, getStorageInstance, getGroupById, getAdminById,
 getMemberWithSubscription: async (...args: Parameters<typeof import('@/db/member.db').getMemberWithSubscription>) => (await import('@/db/member.db')).getMemberWithSubscription(...args),
 uploadSignedContract: async (...args: Parameters<typeof import('@/db/upload-file.db').uploadSignedContract>) => (await import('@/db/upload-file.db')).uploadSignedContract(...args),
 addCaisseContractToEntity: async (...args: Parameters<typeof import('@/db/member.db').addCaisseContractToEntity>) => (await import('@/db/member.db')).addCaisseContractToEntity(...args),
@@ -56,7 +58,7 @@ recomputeNow: async (...args: Parameters<typeof import('@/services/caisse/reader
 }
 export type CaisseMutationPorts = typeof browserCaissePorts
 export function createCaisseMutations(overrides: Partial<CaisseMutationPorts> = {}) {
-const { createContract, getContract, updateContract, addPayment, listPayments, updatePayment, addRefund, listRefunds, updateRefund, deleteRefund, getActiveSettings, createFile, compressImage, auth, resolveIsSuperAdmin, logAdminAction, finalizeRefundHandover, addCaisseContractToUser, deleteObject, ref, getStorageInstance, getGroupById, getAdminById, getMemberWithSubscription, uploadSignedContract, addCaisseContractToEntity, recomputeNow } = { ...browserCaissePorts, ...overrides }
+const { submitPreparedEarlyWithdrawal, createContract, getContract, updateContract, addPayment, listPayments, updatePayment, addRefund, listRefunds, updateRefund, deleteRefund, getActiveSettings, createFile, compressImage, auth, resolveIsSuperAdmin, logAdminAction, finalizeRefundHandover, addCaisseContractToUser, deleteObject, ref, getStorageInstance, getGroupById, getAdminById, getMemberWithSubscription, uploadSignedContract, addCaisseContractToEntity, recomputeNow } = { ...browserCaissePorts, ...overrides }
 
 
 /** Retire les clés à valeur `undefined` (Firestore rejette `undefined`). */
@@ -525,7 +527,7 @@ async function pay(input: { contractId: string; dueMonthIndex: number; memberId:
 }
 
 
-async function requestFinalRefund(contractId: string, reason?: string) {
+async function getFinalRefundQuote(contractId: string) {
   const c = await getContract(contractId)
   if (!c) throw new Error('Contrat introuvable')
   assertContractUnlocked(isCaisseSpecialeContractLocked(c.status))
@@ -552,6 +554,56 @@ async function requestFinalRefund(contractId: string, reason?: string) {
   // sans `contractEndAt` sont recalculés avec la même règle que l'échéancier.
   const deadlineAt =
     eligibility.endAt ?? new Date()
+  return { amountNominal, amountBonus, deadlineAt, memberId: c.memberId, cStatus: c.status }
+}
+
+async function requestFinalRefund(contractId: string, reason?: string, prepared?: {
+  draft?: EarlyWithdrawalDraft
+  pdf: File
+}) {
+  const { amountNominal, amountBonus, deadlineAt, memberId, cStatus } = await getFinalRefundQuote(contractId)
+  if (prepared) {
+    const { draft, pdf } = prepared
+    if (draft && draft.details.withdrawalAmount !== amountNominal + amountBonus) {
+      throw new Error('Le montant a changé. Préparez une nouvelle version à faire signer.')
+    }
+    if (pdf.type !== 'application/pdf' || !pdf.size || pdf.size > 10 * 1024 * 1024) {
+      throw new Error('Joignez un PDF signé de 10 Mo maximum.')
+    }
+    const upload = await createFile(pdf, memberId || contractId, `caisse/${contractId}/refunds/signed-documents`)
+    const document = {
+      id: draft?.revision ?? `${contractId}_final_refund_${Date.now()}`,
+      url: upload.url,
+      path: upload.path,
+      uploadedAt: new Date(),
+      uploadedBy: auth.currentUser?.uid || 'system',
+      originalFileName: pdf.name,
+      fileSize: pdf.size,
+      status: 'active',
+    }
+    if (draft) {
+      const { submitPreparedFinalRefund } = await import('@/db/caisse/early-withdrawal-draft.db')
+      await submitPreparedFinalRefund(contractId, draft, {
+        amountNominal, amountBonus, deadlineAt,
+        reason: draft.details.reason,
+        withdrawalAmount: amountNominal + amountBonus,
+        documentUrl: upload.url,
+        document,
+      })
+      return true
+    }
+
+    await addRefund(contractId, {
+      type: 'FINAL', amountNominal, amountBonus, deadlineAt, status: 'PENDING', reason: reason || '',
+      withdrawalAmount: amountNominal + amountBonus,
+      preparedRevision: document.id,
+      contractStatusBeforeSubmission: cStatus,
+      documentUrl: upload.url,
+      document,
+    })
+    await updateContract(contractId, { status: 'FINAL_REFUND_PENDING' })
+    return true
+  }
   await addRefund(contractId, { type: 'FINAL', amountNominal, amountBonus, deadlineAt, status: 'PENDING', reason: reason || '' })
   await updateContract(contractId, { status: 'FINAL_REFUND_PENDING' })
   return true
@@ -569,6 +621,7 @@ async function requestEarlyRefund(contractId: string, input?: {
   withdrawalProof?: File
   documentPdf?: File
   createdBy?: string
+  draftRevision?: string
 }) {
   const c = await getContract(contractId)
   if (!c) throw new Error('Contrat introuvable')
@@ -591,6 +644,19 @@ async function requestEarlyRefund(contractId: string, input?: {
     throw new Error('Une demande de retrait anticipé est déjà en cours pour ce contrat')
   }
   const amountNominal = sumContractNominalPaid(payments)
+  const preparedDetails = input?.draftRevision ? earlyWithdrawalDraftDetails.parse(input) : null
+  if (preparedDetails) {
+    const draft = c.earlyWithdrawalDraft as EarlyWithdrawalDraft | undefined
+    if (draft?.revision !== input?.draftRevision || !matchesEarlyWithdrawalDraft(preparedDetails, draft)) {
+      throw new Error('La préparation a changé. Téléchargez la dernière version à faire signer.')
+    }
+    if (!input?.documentPdf?.size || !input.withdrawalProof?.size) {
+      throw new Error('Joignez le PDF signé et le justificatif de la demande.')
+    }
+    if (preparedDetails.withdrawalAmount > amountNominal) {
+      throw new Error('Le montant dépasse le solde actuel. Enregistrez une nouvelle version à signer.')
+    }
+  }
   // Même bonus global que sur la fiche et dans le calendrier : taux du mois
   // complet retenu, plafonné par les versements et les impayés.
   const settings = await getActiveSettings((c as any).caisseType)
@@ -670,16 +736,11 @@ async function requestEarlyRefund(contractId: string, input?: {
   const processedBy = input?.createdBy || auth.currentUser?.uid || 'system'
   const processedTime = input?.withdrawalTime || `${processedAt.getHours().toString().padStart(2, '0')}:${processedAt.getMinutes().toString().padStart(2, '0')}`
 
-  await addRefund(contractId, {
+  const refundData = {
     type: 'EARLY',
     amountNominal,
     amountBonus,
-    deadlineAt: payoutDueAt,
-    payoutDueAt,
-    approvedAt,
-    approvedBy: processedBy,
-    approvedByName: processedByName,
-    status: 'APPROVED',
+
     reason: input?.reason?.trim() || '',
     withdrawalAmount,
     withdrawalMode: input?.withdrawalMode,
@@ -699,6 +760,21 @@ async function requestEarlyRefund(contractId: string, input?: {
     processedBy,
     processedByName,
     processedTime,
+  }
+  if (input?.draftRevision && preparedDetails) {
+    // La fiche soumise attend une validation. Le calendrier démarre à l’approbation.
+    await submitPreparedEarlyWithdrawal(contractId, input.draftRevision, preparedDetails, stripUndefined(refundData))
+    return true
+  }
+
+  await addRefund(contractId, {
+    ...refundData,
+    deadlineAt: payoutDueAt,
+    payoutDueAt,
+    approvedAt,
+    approvedBy: processedBy,
+    approvedByName: processedByName,
+    status: 'APPROVED',
   })
   // L'approbation met fin aux versements, mais la remise d'argent reste à
   // confirmer séparément. Le contrat ne sera CLOSED qu'à la remise effective.
@@ -1313,6 +1389,6 @@ async function payGroup(input: {
     totalAmount: newTotalAmount
   }
 }
-return { subscribe, pay, requestFinalRefund, requestEarlyRefund, approveRefund, markRefundPaid, cancelEarlyRefund, cancelFinalRefund, updatePaymentContribution, payGroup }
+return { subscribe, pay, getFinalRefundQuote, requestFinalRefund, requestEarlyRefund, approveRefund, markRefundPaid, cancelEarlyRefund, cancelFinalRefund, updatePaymentContribution, payGroup }
 }
-export const { subscribe, pay, requestFinalRefund, requestEarlyRefund, approveRefund, markRefundPaid, cancelEarlyRefund, cancelFinalRefund, updatePaymentContribution, payGroup } = createCaisseMutations()
+export const { subscribe, pay, getFinalRefundQuote, requestFinalRefund, requestEarlyRefund, approveRefund, markRefundPaid, cancelEarlyRefund, cancelFinalRefund, updatePaymentContribution, payGroup } = createCaisseMutations()

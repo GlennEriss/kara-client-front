@@ -4,6 +4,9 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal'
+import { DownloadRefundRequestButton } from '@/components/pdf/mutuelle/DownloadRefundRequestButton'
+import type { RefundRequestPdfData } from '@/components/pdf/mutuelle/DemandeRemboursementPDF'
+import { earlyWithdrawalDraftDetails, matchesEarlyWithdrawalDraft, type EarlyWithdrawalDraft, type EarlyWithdrawalDraftDetails } from '@/services/caisse/early-withdrawal-draft'
 import { RefundFileInput } from '@/components/refunds/RefundFileInput'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -22,6 +25,7 @@ import {
   type EarlyRefundCIFormData,
 } from '@/schemas/caisse-imprevue/early-refund-ci.schema'
 import { roundFcfa } from '@/utils/placementMoney'
+import { format } from 'date-fns'
 import { zodResolver } from '@hookform/resolvers/zod'
 import {
   AlertTriangle,
@@ -43,7 +47,10 @@ import React, { useEffect, useRef, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 
-export type EarlyWithdrawalRequestPayload = EarlyRefundCIFormData
+export type EarlyWithdrawalRequestPayload = EarlyRefundCIFormData & {
+  handoverDate?: string
+  handoverTime?: string
+}
 
 interface EarlyWithdrawalRequestModalProps {
   isOpen: boolean
@@ -65,7 +72,17 @@ interface EarlyWithdrawalRequestModalProps {
   description?: string
   submitLabel?: string
   /** Mode approbation : la remise réelle sera confirmée dans une seconde étape. */
+  collectFees?: boolean
+  separateHandover?: boolean
+  allowOtherMode?: boolean
   approvalOnly?: boolean
+  preparation?: {
+    draft?: EarlyWithdrawalDraft | null
+    save: (details: EarlyWithdrawalDraftDetails) => Promise<void>
+    discard: () => Promise<void>
+    pdf: (draft: EarlyWithdrawalDraft) => RefundRequestPdfData
+    filename: (draft: EarlyWithdrawalDraft) => string
+  }
 }
 
 export default function EarlyWithdrawalRequestModal({
@@ -84,6 +101,10 @@ export default function EarlyWithdrawalRequestModal({
   description = 'Remplissez tous les champs ci-dessous pour effectuer votre demande de retrait anticipé',
   submitLabel = 'Soumettre la demande',
   approvalOnly = false,
+  allowOtherMode = true,
+  separateHandover = false,
+  collectFees = true,
+  preparation,
 }: EarlyWithdrawalRequestModalProps) {
   const normalizedMaxAmount = Math.max(0, roundFcfa(maxAmount))
   const {
@@ -91,6 +112,7 @@ export default function EarlyWithdrawalRequestModal({
     handleSubmit,
     formState: { errors },
     watch,
+    getValues,
     setValue,
     reset,
   } = useForm<EarlyRefundCIFormData>({
@@ -100,8 +122,18 @@ export default function EarlyWithdrawalRequestModal({
 
   const [withdrawalProofFile, setWithdrawalProofFile] = useState<File | null>(null)
   const [documentPdfFile, setDocumentPdfFile] = useState<File | null>(null)
+  const [isPreparing, setIsPreparing] = useState(false)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const [confirmedSignature, setConfirmedSignature] = useState(false)
+  const [handoverDate, setHandoverDate] = useState('')
+  const [handoverTime, setHandoverTime] = useState('')
+  const draft = preparation?.draft
+  const draftAtOpening = useRef(draft)
+  draftAtOpening.current = draft
+  const draftMatchesForm = preparation ? matchesEarlyWithdrawalDraft(watch(), draft) : true
+  const busy = isSubmitting || isPreparing
   const withdrawalMode = watch('withdrawalMode')
-  const requiresFeesChoice = withdrawalMode === 'airtel_money' || withdrawalMode === 'mobicash'
+  const requiresFeesChoice = collectFees && (withdrawalMode === 'airtel_money' || withdrawalMode === 'mobicash')
   const requiresOtherModeLabel = withdrawalMode === 'other'
 
   const latestMaxAmountRef = useRef(normalizedMaxAmount)
@@ -114,10 +146,17 @@ export default function EarlyWithdrawalRequestModal({
     if (!isOpen) return
     reset({
       ...defaultEarlyRefundCIValues,
+      withdrawalDate: format(new Date(), 'yyyy-MM-dd'),
+      withdrawalTime: format(new Date(), 'HH:mm'),
       withdrawalAmount: latestMaxAmountRef.current,
+      ...draftAtOpening.current?.details,
     })
     setWithdrawalProofFile(null)
     setDocumentPdfFile(null)
+    setConfirmDiscard(false)
+    setConfirmedSignature(false)
+    setHandoverDate('')
+    setHandoverTime('')
   }, [isOpen, reset])
 
   // Montant verrouillé : il doit suivre le recalcul (la commission dépend de la
@@ -151,6 +190,7 @@ export default function EarlyWithdrawalRequestModal({
   }
 
   const handleDocumentPdfChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setConfirmedSignature(false)
     const file = e.target.files?.[0]
     if (file) {
       if (file.type !== 'application/pdf') {
@@ -186,7 +226,54 @@ export default function EarlyWithdrawalRequestModal({
       : withdrawalAmount <= normalizedMaxAmount),
   )
 
+  const savePreparation = async () => {
+    if (!preparation || busy) return
+    const result = earlyWithdrawalDraftDetails.safeParse(getValues())
+    if (!result.success) {
+      toast.error(result.error.issues[0]?.message || 'Renseignez les informations de la demande.')
+      return
+    }
+    if (!isAmountValid) {
+      toast.error('Saisissez un montant compatible avec le solde actuel.')
+      return
+    }
+    setIsPreparing(true)
+    try {
+      await preparation.save(result.data)
+      setDocumentPdfFile(null)
+      setConfirmedSignature(false)
+      setValue('documentPdf', undefined as any)
+      toast.success('Préparation enregistrée. Vous pouvez télécharger le PDF à signer.')
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Impossible d’enregistrer la préparation.')
+    } finally {
+      setIsPreparing(false)
+    }
+  }
+
+  const discardPreparation = async () => {
+    if (!preparation || busy) return
+    setIsPreparing(true)
+    try {
+      await preparation.discard()
+      toast.success('Préparation annulée.')
+      onClose()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Impossible d’annuler la préparation.')
+    } finally {
+      setIsPreparing(false)
+    }
+  }
+
   const handleFormSubmit = async (data: EarlyRefundCIFormData) => {
+    if (busy || (preparation && (!confirmedSignature || !matchesEarlyWithdrawalDraft(data, draft)))) return
+    if (separateHandover) {
+      const handedOverAt = new Date(`${handoverDate}T${handoverTime}:00`)
+      if (!handoverDate || !handoverTime || !Number.isFinite(handedOverAt.getTime()) || handedOverAt.getTime() > Date.now() + 60_000) {
+        toast.error('Indiquez la date et l’heure réelles de remise des fonds.')
+        return
+      }
+    }
     if (!withdrawalProofFile) {
       toast.error(approvalOnly ? 'Veuillez téléverser le justificatif de la demande' : 'Veuillez téléverser la preuve du retrait')
       return
@@ -204,12 +291,17 @@ export default function EarlyWithdrawalRequestModal({
       return
     }
 
-    await onSubmit({
-      ...data,
-      withdrawalAmount: submittedWithdrawalAmount,
-      withdrawalProof: withdrawalProofFile,
-      documentPdf: documentPdfFile,
-    })
+    try {
+      await onSubmit({
+        ...data,
+        withdrawalAmount: submittedWithdrawalAmount,
+        withdrawalProof: withdrawalProofFile,
+        documentPdf: documentPdfFile,
+        ...(separateHandover ? { handoverDate, handoverTime } : {}),
+      })
+    } catch {
+      return // L'appelant affiche l'erreur et le formulaire reste ouvert.
+    }
 
     reset(defaultEarlyRefundCIValues)
     setWithdrawalProofFile(null)
@@ -235,12 +327,50 @@ export default function EarlyWithdrawalRequestModal({
   }
 
   return (
-    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && !busy && onClose()}>
       <ModalContent className="w-[calc(100vw-1rem)] max-w-[calc(100vw-1rem)] sm:w-[95vw] sm:max-w-5xl lg:max-w-6xl">
         <ModalHeader icon={TrendingUp} title={title} description={description} />
 
         <ModalBody className="px-3 py-3 sm:px-6 sm:py-5">
         <form onSubmit={handleSubmit(handleFormSubmit)} className="space-y-6">
+          {preparation && (
+            <section className="space-y-3 rounded-xl border border-[#234D65]/20 bg-[#234D65]/5 p-4">
+              <h3 className="font-semibold text-[#234D65]">Préparation et signature</h3>
+              <p className="text-sm text-slate-600">
+                Enregistrez la préparation, téléchargez le PDF et faites-le signer par le membre et l’administration.
+                Vous pourrez revenir sur ce contrat pour joindre le document signé et soumettre la demande.
+              </p>
+              {draft && (
+                <p className="text-sm font-medium text-[#234D65]">
+                  En attente de signature · Réf. {draft.revision}
+                </p>
+              )}
+              {draft && !draftMatchesForm && (
+                <p className="text-sm text-amber-800">
+                  Les informations ont changé. Enregistrez une nouvelle version et faites signer le nouveau PDF.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {!draftMatchesForm && (
+                  <Button type="button" onClick={() => void savePreparation()} disabled={busy}>
+                    {draft ? 'Enregistrer une nouvelle version' : 'Enregistrer pour signature'}
+                  </Button>
+                )}
+                {draft && draftMatchesForm && (
+                  <DownloadRefundRequestButton data={preparation.pdf(draft)} fileName={preparation.filename(draft)} />
+                )}
+                {draft && (
+                  <Button type="button" variant="outline" disabled={busy} onClick={() => {
+                    if (confirmDiscard) void discardPreparation()
+                    else setConfirmDiscard(true)
+                  }}>
+                    {confirmDiscard ? 'Confirmer l’annulation' : 'Annuler la préparation'}
+                  </Button>
+                )}
+              </div>
+            </section>
+          )}
+
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
             <div className="flex items-start gap-3">
               <InfoIcon className="h-5 w-5 text-blue-600 mt-0.5" />
@@ -283,7 +413,7 @@ export default function EarlyWithdrawalRequestModal({
               <div>
                 <Label htmlFor="withdrawalDate" className="flex items-center gap-2 mb-2">
                   <Calendar className="h-4 w-4 text-muted-foreground" />
-                  {approvalOnly ? 'Date de la demande' : 'Date de retrait'} *
+                  {approvalOnly || separateHandover ? 'Date de la demande' : 'Date de retrait'} *
                 </Label>
                 <Input
                   id="withdrawalDate"
@@ -299,7 +429,7 @@ export default function EarlyWithdrawalRequestModal({
               <div>
                 <Label htmlFor="withdrawalTime" className="flex items-center gap-2 mb-2">
                   <Clock className="h-4 w-4 text-muted-foreground" />
-                  {approvalOnly ? 'Heure de la demande' : 'Heure de retrait'} * (HH:mm)
+                  {approvalOnly || separateHandover ? 'Heure de la demande' : 'Heure de retrait'} * (HH:mm)
                 </Label>
                 <Input
                   id="withdrawalTime"
@@ -338,7 +468,7 @@ export default function EarlyWithdrawalRequestModal({
                 ) : null}
                 <p className="text-xs text-muted-foreground mt-1">
                   {lockAmount
-                    ? 'Montant calculé pour le placement et verrouillé.'
+                    ? 'Montant calculé à partir du contrat.'
                     : `Maximum disponible : ${normalizedMaxAmount.toLocaleString('fr-FR')} FCFA`}
                 </p>
               </div>
@@ -352,6 +482,9 @@ export default function EarlyWithdrawalRequestModal({
                   value={withdrawalMode}
                   onValueChange={(value) => {
                     setValue('withdrawalMode', value as any, { shouldValidate: true })
+                    if (!collectFees && (value === 'airtel_money' || value === 'mobicash')) {
+                      setValue('withFees', false, { shouldValidate: true })
+                    }
                     if (value !== 'airtel_money' && value !== 'mobicash') {
                       setValue('withFees', undefined, { shouldValidate: true })
                     }
@@ -365,7 +498,7 @@ export default function EarlyWithdrawalRequestModal({
                     <SelectValue placeholder="Sélectionner un mode" />
                   </SelectTrigger>
                   <SelectContent>
-                    {WITHDRAWAL_MODES.map((mode) => (
+                    {WITHDRAWAL_MODES.filter(mode => allowOtherMode || mode.value !== 'other').map((mode) => (
                       <SelectItem key={mode.value} value={mode.value}>
                         <div className="flex items-center gap-2">
                           {getModeIcon(mode.value)}
@@ -421,11 +554,25 @@ export default function EarlyWithdrawalRequestModal({
             ) : null}
           </div>
 
+
           <div className="space-y-4 border-b pb-4">
             <h3 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
               <Upload className="h-5 w-5" />
               Pièces justificatives
             </h3>
+
+            {separateHandover && draftMatchesForm && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <Label htmlFor="actual-handover-date">Date réelle de remise *</Label>
+                  <Input id="actual-handover-date" type="date" max={format(new Date(), 'yyyy-MM-dd')} value={handoverDate} onChange={event => setHandoverDate(event.target.value)} />
+                </div>
+                <div>
+                  <Label htmlFor="actual-handover-time">Heure réelle de remise *</Label>
+                  <Input id="actual-handover-time" type="time" value={handoverTime} onChange={event => setHandoverTime(event.target.value)} />
+                </div>
+              </div>
+            )}
 
             <div>
               <Label htmlFor="withdrawalProof" className="flex items-center gap-2 mb-2">
@@ -437,7 +584,7 @@ export default function EarlyWithdrawalRequestModal({
                   id="withdrawalProof"
                   accept="image/jpeg,image/png,image/webp"
                   onChange={handleWithdrawalProofChange}
-                  disabled={isSubmitting}
+                  disabled={busy || !draftMatchesForm}
                 />
                 {withdrawalProofFile ? (
                   <div className="flex items-center flex-wrap gap-2 text-sm text-green-600 bg-green-50 p-2 rounded-md">
@@ -463,10 +610,11 @@ export default function EarlyWithdrawalRequestModal({
               </Label>
               <div className="space-y-2">
                 <RefundFileInput
+                  key={draft?.revision}
                   id="documentPdf"
                   accept="application/pdf"
                   onChange={handleDocumentPdfChange}
-                  disabled={isSubmitting}
+                  disabled={busy || !draftMatchesForm}
                 />
                 {documentPdfFile ? (
                   <div className="flex items-center flex-wrap gap-2 text-sm text-green-600 bg-green-50 p-2 rounded-md">
@@ -481,6 +629,18 @@ export default function EarlyWithdrawalRequestModal({
               <p className="text-xs text-muted-foreground mt-1">
                 Téléversez le document PDF signé par le membre et l'administration (format PDF uniquement, max 10MB)
               </p>
+              {draft && draftMatchesForm && documentPdfFile && (
+                <label className="mt-3 flex items-start gap-2 text-sm text-slate-700">
+                  <input
+                    type="checkbox"
+                    checked={confirmedSignature}
+                    onChange={event => setConfirmedSignature(event.target.checked)}
+                    disabled={busy}
+                    className="mt-1 accent-[#234D65]"
+                  />
+                  <span>Je confirme que le PDF est signé et porte la référence {draft.revision}.</span>
+                </label>
+              )}
             </div>
           </div>
 
@@ -522,14 +682,17 @@ export default function EarlyWithdrawalRequestModal({
         </ModalBody>
 
         <ModalFooter className="grid grid-cols-2 px-3 py-3 sm:flex sm:px-6 sm:py-4 [&>button]:min-w-0 [&>button]:whitespace-normal">
-          <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
-            Annuler
+          <Button type="button" variant="outline" onClick={onClose} disabled={busy}>
+            {preparation ? 'Fermer' : 'Annuler'}
           </Button>
           <Button
             type="button"
             onClick={handleSubmit(handleFormSubmit)}
             disabled={
-              isSubmitting ||
+              busy ||
+              !draftMatchesForm ||
+              (separateHandover && (!handoverDate || !handoverTime)) ||
+              (Boolean(preparation) && !confirmedSignature) ||
               !watch('reason') ||
               !watch('withdrawalDate') ||
               !watch('withdrawalTime') ||

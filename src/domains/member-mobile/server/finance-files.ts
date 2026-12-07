@@ -195,7 +195,9 @@ export async function memberFinanceFile(
           amount: draft.amount,
           paymentMode: memberPaymentLabels[draft.mode],
           reason: draft.reason,
-          requestedAt: new Date(),
+          requestedAt: typeof draft.day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(draft.day) ? draft.day : new Date(),
+          preparationReference: typeof draft.reference === 'string' && /^[A-Za-z0-9-]{1,40}$/.test(draft.reference)
+            ? draft.reference : undefined,
         },
       },
       logoSrc: await nativePdfLogo(),

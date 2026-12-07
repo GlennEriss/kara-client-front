@@ -41,7 +41,7 @@ export default function PlacementEarlyExitQuittanceModal({
   const [isMobile, setIsMobile] = useState(false)
   
   const { data: memberData, isLoading: memberLoading } = useMember(placement.benefactorId)
-  const { data: commissions = [] } = usePlacementCommissions(placement.id)
+  const { data: commissions = [], isLoading: commissionsLoading } = usePlacementCommissions(placement.id)
   const { completion, setCompletion } = useDocumentCompletion(isOpen, placement.id)
   const capitalToReturn = roundFcfa(placement.amount)
   const commissionDue = roundFcfa(earlyExit.commissionDue)
@@ -137,6 +137,25 @@ export default function PlacementEarlyExitQuittanceModal({
           </div>
         ) : (
           <div className="space-y-6">
+            <div className="rounded-xl border border-[#234D65]/20 bg-[#234D65]/5 p-4">
+              <Button
+                onClick={handleDownloadPDF}
+                disabled={isGeneratingPDF || commissionsLoading}
+                className="min-h-11 w-full bg-[#234D65] text-white hover:bg-[#1c3e52] sm:w-auto"
+              >
+                {isGeneratingPDF ? (
+                  <>
+                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    Génération...
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4 mr-2" />
+                    Télécharger le PDF à signer
+                  </>
+                )}
+              </Button>
+            </div>
             {/* Avertissement */}
             <div className="bg-gradient-to-br from-yellow-50 to-orange-50 rounded-lg p-4 border-2 border-yellow-200">
               <div className="flex items-start gap-3">
@@ -229,7 +248,6 @@ export default function PlacementEarlyExitQuittanceModal({
               />
             </div>
 
-            {/* Bouton de téléchargement */}
             <div className="flex justify-end gap-3 pt-4 border-t">
               <Button
                 variant="outline"
@@ -237,23 +255,6 @@ export default function PlacementEarlyExitQuittanceModal({
                 disabled={isGeneratingPDF}
               >
                 Fermer
-              </Button>
-              <Button
-                onClick={handleDownloadPDF}
-                disabled={isGeneratingPDF}
-                className="bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-500 text-white"
-              >
-                {isGeneratingPDF ? (
-                  <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                    Génération...
-                  </>
-                ) : (
-                  <>
-                    <Download className="w-4 h-4 mr-2" />
-                    Télécharger PDF
-                  </>
-                )}
               </Button>
             </div>
           </div>

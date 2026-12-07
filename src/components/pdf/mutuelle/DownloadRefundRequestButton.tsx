@@ -36,7 +36,7 @@ export function DownloadRefundRequestButton({ data, fileName }: { data: RefundRe
   }
 
   return (
-    <Button type="button" variant="outline" size="sm" onClick={handleDownload} disabled={isGenerating}>
+    <Button type="button" variant="outline" size="lg" className="min-h-11 w-full whitespace-normal border-[#234D65] bg-white text-[#234D65] sm:w-auto" onClick={handleDownload} disabled={isGenerating}>
       {isGenerating ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <FileDown className="mr-2 h-4 w-4" />}
       {isGenerating ? 'Préparation du document…' : 'Télécharger la demande à faire signer'}
     </Button>

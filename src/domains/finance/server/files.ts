@@ -1,3 +1,4 @@
+import { renderRefundPreparationPdf, refundPdfInput } from './refund-request-pdf'
 import { countElapsedCaisseInstallments } from '@/services/caisse/contractDates'
 import type { CreditContract } from '@/types/types'
 import { businessWallTime, withBusinessDates } from '@/domains/mobile/server/calendar-dates'
@@ -36,6 +37,7 @@ const schema = z
       'attachment',
       'export',
       'contract',
+      'refund-template',
       'quittance',
     ]),
     id: identifier.optional(),
@@ -114,6 +116,40 @@ export async function getFinanceFile(
           query.data.blank === 'true',
         ),
       )
+    if (query.data.type === 'refund-template') {
+      if (module.data !== 'caisse-speciale' && module.data !== 'caisse-imprevue') {
+        return mobileJson({ error: 'Cette section ne propose pas de demande de remboursement.' }, 400)
+      }
+      const input = refundPdfInput.parse(JSON.parse(query.data.filters || '{}'))
+      const detail = await financeContractDetail(services, module.data, id.data)
+      const record = detail.record
+      const cs = module.data === 'caisse-speciale'
+      const member = record.memberId ? await services.members.getMemberById(record.memberId) : null
+      const nominal = cs
+        ? Number(record.nominalPaid || 0)
+        : detail.payments.reduce((sum: number, payment: { accumulatedAmount?: number }) => sum + Number(payment.accumulatedAmount || 0), 0)
+      const quote = input.refundType === 'FINAL' && cs ? await services.cs.getFinalRefundQuote(id.data) : null
+      const amount = input.refundType === 'FINAL' ? (quote ? quote.amountNominal + quote.amountBonus : nominal) : input.amount
+      if (!amount || (input.refundType === 'EARLY' && amount > nominal)) {
+        throw new Error('Le montant demandé doit être compris dans le total des versements.')
+      }
+      return mobileJson(await renderRefundPreparationPdf({
+        productLabel: cs ? 'Caisse Spéciale' : 'Caisse Imprévue',
+        member: {
+          ...member,
+          lastName: member?.lastName || record.memberLastName || record.memberName,
+          firstName: member?.firstName || record.memberFirstName,
+          matricule: member?.matricule || record.memberId || record.groupeId,
+        },
+        contract: {
+          id: id.data,
+          formula: record.caisseType || record.subscriptionCILabel || record.subscriptionCICode,
+          durationMonths: record.monthsPlanned || record.subscriptionCIDuration,
+          startDate: record.contractStartAt || record.firstPaymentDate,
+          endDate: record.contractEndAt,
+        },
+      }, input, amount))
+    }
     if (query.data.type === 'export') {
       if (
         query.data.kind === 'settings' &&

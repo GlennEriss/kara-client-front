@@ -1410,6 +1410,7 @@ export interface RefundDocument {
  */
 export interface RefundWithDocument {
   id: string
+  preparedRevision?: string
   type: 'FINAL' | 'EARLY' | 'DEFAULT'
   status: 'PENDING' | 'APPROVED' | 'PAID' | 'ARCHIVED'
   amountNominal: number
@@ -1434,6 +1435,7 @@ export interface RefundWithDocument {
  */
 export interface CaisseContract {
   id?: string
+  earlyWithdrawalDraft?: import('@/services/caisse/early-withdrawal-draft').EarlyWithdrawalDraft
   memberId: string
   groupeId?: string
   contractType: 'INDIVIDUAL' | 'GROUP'

@@ -29,6 +29,7 @@ import { useCaisseContract } from '@/hooks/useCaisseContracts'
 import { useRefundsCS } from '@/hooks/caisse-speciale/useRefundsCS'
 import { useDeclaredVersementsCS } from '@/hooks/caisse-speciale/useDeclaredVersementsCS'
 
+import { CaisseSpecialeEarlyWithdrawalReview } from '@/components/contract/CaisseSpecialeEarlyWithdrawalReview'
 import ValidateRefundCSModal from '@/components/caisse-speciale/ValidateRefundCSModal'
 import CancelFinalRefundButton from '@/components/contract/CancelFinalRefundButton'
 import { useQueryClient } from '@tanstack/react-query'
@@ -237,7 +238,7 @@ export default function ContractCSRefundsPage() {
                             </div>
 
                             <div className="flex items-center gap-2 flex-wrap">
-                              {isPending && (
+                              {isPending && !refund.preparedRevision && (
                                 <Button
                                   size="sm"
                                   variant="outline"
@@ -270,7 +271,7 @@ export default function ContractCSRefundsPage() {
                                   }}
                                 />
                               )}
-                              {(refund.documentUrl || refund.proofUrl) && (
+                              {!refund.preparedRevision && (refund.documentUrl || refund.proofUrl) && (
                                 <a
                                   href={refund.documentUrl ?? refund.proofUrl}
                                   target="_blank"
@@ -279,6 +280,14 @@ export default function ContractCSRefundsPage() {
                                   <Button size="sm" variant="outline" className="gap-1.5 border-gray-300 text-gray-600 hover:bg-gray-50">
                                     <FileText className="h-3.5 w-3.5" />
                                     Document membre
+                                  </Button>
+                                </a>
+                              )}
+                              {!isPending && refund.preparedRevision && refund.document?.url && (
+                                <a href={refund.document.url} target="_blank" rel="noopener noreferrer">
+                                  <Button size="sm" variant="outline" className="gap-1.5">
+                                    <FileText className="h-3.5 w-3.5" />
+                                    PDF signé
                                   </Button>
                                 </a>
                               )}
@@ -297,6 +306,18 @@ export default function ContractCSRefundsPage() {
                             </div>
                           </div>
 
+                          {isPending && refund.preparedRevision && (
+                            <CaisseSpecialeEarlyWithdrawalReview
+                              contractId={contractId}
+                              refund={refund}
+                              onChanged={async () => {
+                                await Promise.all([
+                                  queryClient.invalidateQueries({ queryKey: ['refundsCS', contractId] }),
+                                  queryClient.invalidateQueries({ queryKey: ['caisse-contract', contractId] }),
+                                ])
+                              }}
+                            />
+                          )}
                           <RefundPayoutCountdown refund={refund} />
 
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 p-4 bg-gray-50 rounded-lg text-sm">

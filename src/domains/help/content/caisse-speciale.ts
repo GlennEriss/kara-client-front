@@ -62,7 +62,9 @@ export const caisseSpecialeHelp: HelpTopic = {
           title: 'Rendre l’épargne',
           items: [
             'Remboursement final : dès le terme du contrat, même si les cotisations sont incomplètes, ou dès que toutes les échéances sont soldées. Le montant reprend les sommes réellement versées et le bonus applicable. Faites valider la demande, puis confirmez la remise avec sa date, son moyen et sa preuve.',
-            'Retrait anticipé : après validation, un délai maximal de 30 jours commence. Le compte à rebours reste visible tant que l’argent n’a pas été remis.',
+            'Retrait anticipé : cliquez sur « Préparer un retrait anticipé », renseignez les informations et enregistrez pour signature. Téléchargez le PDF et faites-le signer par le membre et l’administration. Tant que la préparation attend la signature, les versements restent ouverts.',
+            'Revenez sur le contrat et cliquez sur « Reprendre · En attente de signature ». Joignez le PDF signé de la version affichée et le justificatif de la demande, puis soumettez pour validation. Toute modification des informations exige une nouvelle version du PDF à signer.',
+            'Après approbation, le délai de 30 jours commence. Le compte à rebours reste visible jusqu’à la remise des fonds.',
             'À l’échéance, un admin peut confirmer la remise. Le superadmin peut la confirmer avant la fin des 30 jours. Le contrat n’est clôturé qu’après saisie de la remise effective et téléversement de la preuve.',
             'Dans la liste des contrats, le filtre « Retrait anticipé » distingue les dossiers en cours (argent non remis) des retraits finalisés (remise effectuée).',
             'Cliquez sur « Générer le procès-verbal de liquidation » : l’aperçu PDF s’ouvre immédiatement. Complétez les informations manquantes, contrôlez le montant, puis téléchargez le document pour signature.',
@@ -87,7 +89,7 @@ export const caisseSpecialeHelp: HelpTopic = {
             },
             { term: 'Pénalités et bonus', text: 'Les pénalités sont retirées du bonus, jamais de l’épargne elle-même.' },
             { term: 'Remboursement final', text: 'Disponible au terme du contrat même si des cotisations restent impayées, ou lorsque toutes les échéances sont soldées. Seules les sommes versées et le bonus applicable sont remboursés ; une seule demande à la fois.' },
-            { term: 'Retrait anticipé', text: 'Possible dès qu’au moins un versement a été fait ; le contrat est alors clos.' },
+            { term: 'Retrait anticipé', text: 'Possible après au moins un versement si les échéances ne sont pas toutes soldées. Le contrat est clôturé à la confirmation de la remise des fonds.' },
             {
               term: 'Procès-verbal de liquidation',
               text: 'Il peut être préparé avant la demande. Sans remboursement enregistré, la date et le mode de règlement restent à compléter ; si une demande existe, ses informations sont reprises automatiquement.',
