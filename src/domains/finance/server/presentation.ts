@@ -51,6 +51,7 @@ import type { CreditContract, CreditPayment } from '@/types/types'
 import type { FinanceModule } from '../actions'
 import type { FinanceServices } from './services'
 import { enrichFinanceRows, financeCollection } from './read-model'
+import { financeContractTotals } from './selection-totals'
 
 type Row = Record<string, any>
 export interface PresentationFilters {
@@ -376,6 +377,7 @@ export async function presentedContracts(
         ? filtered[start + input.limit - 1].id
         : null,
     summary: summarizePresentedRows(filtered, module),
+    totals: financeContractTotals(filtered, module, now),
     ...(statusCandidates ? { availableStatuses: [...new Set<string>(
       statusCandidates.map(row => row.status).filter(status => status && !['DRAFT', 'SIMULATED'].includes(status)),
     )] } : {}),

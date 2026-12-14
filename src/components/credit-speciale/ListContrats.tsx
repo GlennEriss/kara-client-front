@@ -59,6 +59,8 @@ import {
     Upload,
     User,
 } from 'lucide-react'
+import { TotalsTags } from '@/components/ui/totals-tags'
+import { creditContractTotals } from '@/lib/totals/selection-totals'
 import { useRouter, useSearchParams } from 'next/navigation'
 import React, { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -1401,6 +1403,7 @@ const ListContrats = ({
   const totalPages = Math.ceil(filteredContrats.length / itemsPerPage)
   const startIndex = (currentPage - 1) * itemsPerPage
   const endIndex = startIndex + itemsPerPage
+  const selectionTotals = React.useMemo(() => creditContractTotals(filteredContrats), [filteredContrats])
   const visibleContrats = filteredContrats.slice(startIndex, endIndex)
   const cardSummaries = useCreditCardSummaries(visibleContrats)
   const currentContrats = visibleContrats
@@ -1576,6 +1579,14 @@ const ListContrats = ({
       </Card>
 
       {renderPagination()}
+
+      {/* Totaux de la sélection : suivent l’onglet, les filtres et la recherche */}
+      <TotalsTags
+        items={selectionTotals}
+        count={filteredContrats.length}
+        unitLabel="contrats"
+        isLoading={isLoading}
+      />
 
       {/* Onglets de contrat - proche de la liste (comme caisse spéciale) */}
       <Tabs

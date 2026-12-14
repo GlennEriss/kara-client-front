@@ -74,6 +74,8 @@ const ViewContractCIModal = dynamic(() => import('./ViewContractCIModal'), {
 import ViewRefundDocumentCIModal from './ViewRefundDocumentCIModal'
 import ViewUploadedContractCIModal from './ViewUploadedContractCIModal'
 import type { EarlyWithdrawalFilter } from '@/domains/financial/refunds/earlyWithdrawalFilter'
+import { TotalsTags } from '@/components/ui/totals-tags'
+import { useCaisseImprevueContractTotals } from '@/hooks/useSelectionTotals'
 
 const STATUS_COLORS: Record<ContractCIStatus, string> = {
   ACTIVE: 'bg-green-100 text-green-700 border-green-200',
@@ -504,6 +506,7 @@ export default function ListContractsCISection() {
 
   const listScope: ContractListScope = activeTab === 'all' ? 'all' : activeTab === 'rescinded' ? 'closed' : 'open'
   const { data: contractsPage, isLoading, error, refetch } = useContractsCIPage(effectiveFilters, listScope, currentPage, itemsPerPage)
+  const selectionTotals = useCaisseImprevueContractTotals(effectiveFilters, listScope)
   const currentContracts = useMemo(() => contractsPage?.items ?? [], [contractsPage])
   const totalContracts = contractsPage?.total ?? 0
 
@@ -1088,6 +1091,15 @@ export default function ListContractsCISection() {
       </Card>
 
       {renderPagination()}
+
+      {/* Totaux de la sélection : suivent l’onglet, les filtres et la recherche */}
+      <TotalsTags
+        items={selectionTotals.data?.items ?? []}
+        count={selectionTotals.data?.count}
+        unitLabel="contrats"
+        isLoading={selectionTotals.isPending}
+        error={selectionTotals.isError}
+      />
 
       {/* Onglets pour filtrer par type de contrat (rattachés à la liste) */}
       <Tabs

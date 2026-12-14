@@ -20,6 +20,7 @@ import { findCreditPenaltyHistoryRow } from '@/utils/credit-penalty-history'
 import { getCreditPaymentCycleNumber } from '@/utils/credit-speciale-history'
 import { creditDetailExtras } from './detail-extras'
 import { isCreditModule, creditTypeForModule } from '../credit-module'
+import { financeDemandTotals } from './selection-totals'
 import { firebaseCollectionNames as names } from '@/constantes/firebase-collection-names'
 import { fromFirestore } from '@/domains/mobile/server/calendar-service'
 import { creditContractSummary } from '@/utils/credit-contract-summary'
@@ -139,6 +140,11 @@ export interface FinanceListInput {
   type?: string
   settingsSort?: 'recent' | 'effective' | 'nameAsc'
 }
+/** Les totaux décrivent toute la sélection : on les envoie avec la première page seulement. */
+function firstPage(input: FinanceListInput) {
+  return !input.cursor && (input.page ?? 1) <= 1
+}
+
 export async function listFinanceRows(
   services: FinanceServices,
   module: FinanceModule,
@@ -177,9 +183,20 @@ export async function listFinanceRows(
       limit: all ? null : input.limit,
       caisseType: input.type as any,
     })
+    const totalsRows = all
+      ? result.items
+      : firstPage(input)
+        ? (await services.caisseSpeciale.getDemandsWithFilters({
+            search: input.search,
+            status: input.status as any,
+            limit: null,
+            caisseType: input.type as any,
+          })).items
+        : null
     return {
       items: await enrichFinanceRows(services, module, result.items),
       total: result.total,
+      ...(totalsRows ? { totals: financeDemandTotals(totalsRows, module) } : {}),
       nextCursor:
         !all && input.page * input.limit < result.total
           ? String(result.items.at(-1)?.id)
@@ -196,8 +213,22 @@ export async function listFinanceRows(
       all ? null : { limit: input.limit, page: input.page, cursor: input.cursor },
       { sortBy: 'date', sortOrder: 'desc' },
     )
+    const totalsRows = all
+      ? result.items
+      : firstPage(input)
+        ? (await services.ciDemandService.getPaginatedDemands(
+            {
+              searchQuery: input.search,
+              status: input.status as any,
+              paymentFrequency: input.type as any,
+            },
+            null,
+            { sortBy: 'date', sortOrder: 'desc' },
+          )).items
+        : null
     return {
       items: await enrichFinanceRows(services, module, result.items),
+      ...(totalsRows ? { totals: financeDemandTotals(totalsRows, module) } : {}),
       total: result.pagination.total,
       nextCursor: result.pagination.hasNextPage ? result.pagination.nextCursor || null : null,
     }
@@ -254,6 +285,7 @@ export async function listFinanceRows(
     items: await enrichFinanceRows(services, module, page),
     total,
     ...(settings ? { settings } : {}),
+    ...(scope === 'demand' && (all || firstPage(input)) ? { totals: financeDemandTotals(rows, module) } : {}),
     nextCursor: !all && start + input.limit < total ? String(page.at(-1)?.id) : null,
   }
 }

@@ -68,6 +68,8 @@ const PlacementFinalQuittanceModal = dynamic(
   { ssr: false },
 )
 import ViewPlacementDocumentModal from './ViewPlacementDocumentModal'
+import { TotalsTags } from '@/components/ui/totals-tags'
+import { placementTotals } from '@/lib/totals/selection-totals'
 
 // Composant wrapper pour le modal de paiement de commission
 function PayCommissionModalWrapper({
@@ -650,6 +652,8 @@ export default function PlacementList() {
     }
     setPage(1)
   }, [filters, activeTab])
+
+  const selectionTotals = useMemo(() => placementTotals(filteredByTab), [filteredByTab])
 
   const stats = useMemo(() => {
     const total = filteredByTab.length
@@ -1527,6 +1531,14 @@ export default function PlacementList() {
               onFiltersChange={handleFiltersChange}
               onReset={handleResetFilters}
               resultCount={filteredByTab.length}
+            />
+
+            {/* Totaux de la sélection : suivent l’onglet et les filtres */}
+            <TotalsTags
+              items={selectionTotals}
+              count={filteredByTab.length}
+              unitLabel="placements"
+              isLoading={isLoading}
             />
 
             {/* Liste des placements */}

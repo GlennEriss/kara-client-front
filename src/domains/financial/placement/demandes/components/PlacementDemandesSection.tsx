@@ -64,6 +64,8 @@ import ReopenDemandModal from '@/components/placement/ReopenDemandModal'
 import { useMember } from '@/hooks/useMembers'
 import ConvertDemandToPlacementModal from '@/components/placement/ConvertDemandToPlacementModal'
 import type { ConvertDemandToPlacementInput } from '@/schemas/placement.schema'
+import { TotalsTags } from '@/components/ui/totals-tags'
+import { usePlacementDemandTotals } from '@/hooks/useSelectionTotals'
 
 type ViewMode = 'grid' | 'list'
 type TabValue = 'all' | 'pending' | 'approved' | 'rejected' | 'converted'
@@ -400,6 +402,7 @@ export function PlacementDemandesSection() {
   }
 
   const { data: demandes = [], isLoading, error } = usePlacementDemands(queryFilters)
+  const selectionTotals = usePlacementDemandTotals(queryFilters)
   const globalStatsFilters: PlacementDemandFilters = {}
   const { data: statsData } = usePlacementDemandsStats(globalStatsFilters)
   const { convert } = usePlacementDemandMutations()
@@ -464,6 +467,15 @@ export function PlacementDemandesSection() {
   return (
     <div className="space-y-8 animate-in fade-in-0 duration-500">
       <StatisticsPlacementDemandes />
+
+      {/* Totaux de la sélection : suivent l’onglet, les filtres et la recherche */}
+      <TotalsTags
+        items={selectionTotals.data?.items ?? []}
+        count={selectionTotals.data?.count}
+        unitLabel="demandes"
+        isLoading={selectionTotals.isPending}
+        error={selectionTotals.isError}
+      />
 
       <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as TabValue)} className="w-full">
         <div className="hidden lg:block">

@@ -35,6 +35,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import routes from '@/constantes/routes'
 import { CaisseContractsService } from '@/domains/financial/caisse-speciale/contrats/services/CaisseContractsService'
+import { TotalsTags } from '@/components/ui/totals-tags'
+import { useCaisseSpecialeContractTotals } from '@/hooks/useSelectionTotals'
 import { mapWithConcurrency } from '@/utils/mapWithConcurrency'
 import { getUserById, getUsersByIds } from '@/db/user.db'
 import type { CaisseContract } from '@/services/caisse/types'
@@ -1384,6 +1386,7 @@ const ListContracts = () => {
   const { data: contractsPage, isLoading, error, refetch } = useCaisseContracts(effectiveFilters, pagination)
   const statsFilters = React.useMemo(() => ({}), [])
   const { data: stats } = useCaisseContractsStats(statsFilters)
+  const selectionTotals = useCaisseSpecialeContractTotals(effectiveFilters)
 
   const contractsData = contractsPage?.items || []
   const totalCount = contractsPage?.total || 0
@@ -2233,6 +2236,15 @@ const ListContracts = () => {
       </Card>
 
       {renderPagination()}
+
+      {/* Totaux de la sélection : suivent l’onglet, les filtres et la recherche */}
+      <TotalsTags
+        items={selectionTotals.data?.items ?? []}
+        count={selectionTotals.data?.count}
+        unitLabel="contrats"
+        isLoading={selectionTotals.isPending}
+        error={selectionTotals.isError}
+      />
 
       {/* Onglets pour filtrer par type et période (rattachés à la liste) */}
       <Tabs
