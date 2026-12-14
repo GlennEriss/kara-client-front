@@ -89,6 +89,7 @@ import { DocumentRepository } from '@/domains/infrastructure/documents/repositor
 import { getUserById } from '@/db/user.db'
 import { formatAdminName } from '@/utils/formatAdminName'
 import { useQueries } from '@tanstack/react-query'
+import { openPendingWindow } from '@/lib/open-pending-window'
 
 // Hook pour détecter le responsive
 function useIsMobile() {
@@ -322,7 +323,9 @@ export function MembershipRequestsPageV2() {
       return
     }
 
-    // 2) Sinon, on tente de récupérer le PDF dans la collection Firestore "documents" (type ADHESION)
+    // 2) Sinon, on tente de récupérer le PDF dans la collection Firestore "documents" (type ADHESION).
+    // Onglet ouvert avant l'appel réseau : Safari iOS bloque un window.open tardif.
+    const pendingWindow = openPendingWindow()
     try {
       const repo = new DocumentRepository()
       const memberId = request.matricule || request.id
@@ -338,12 +341,14 @@ export function MembershipRequestsPageV2() {
 
       const doc = result.documents?.[0]
       if (doc?.url) {
-        window.open(doc.url, '_blank', 'noopener,noreferrer')
+        pendingWindow.navigate(doc.url)
         return
       }
 
+      pendingWindow.close()
       toast.error('PDF non disponible', { description: 'Aucun PDF d\'adhésion validé n\'a été trouvé pour cette demande' })
     } catch (error) {
+      pendingWindow.close()
       console.error('Erreur lors de la récupération du PDF validé:', error)
       toast.error('PDF non disponible', { description: 'Impossible de récupérer le PDF d\'adhésion validé' })
     }
