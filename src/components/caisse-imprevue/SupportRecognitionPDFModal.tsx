@@ -273,7 +273,7 @@ const SupportRecognitionPDFModal: React.FC<SupportRecognitionPDFModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="!w-[95vw] !max-w-[1400px] max-h-[95vh] lg:max-h-[95vh] overflow-y-auto lg:overflow-hidden bg-white border-0 shadow-2xl">
+      <DialogContent className="!w-[95vw] !max-w-[1400px] max-h-[95dvh] lg:max-h-[95dvh] overflow-y-auto lg:overflow-hidden bg-white border-0 shadow-2xl">
         {/* Header */}
         <DialogHeader className="flex flex-row items-center justify-between space-y-0 pb-4 lg:pb-6 border-b border-gray-200">
           <div className="space-y-1 flex-1 min-w-0">
@@ -314,7 +314,7 @@ const SupportRecognitionPDFModal: React.FC<SupportRecognitionPDFModalProps> = ({
         </DialogHeader>
 
         {/* Contenu principal */}
-        <div className="flex-1 h-[calc(95vh-120px)] lg:h-[calc(95vh-150px)] overflow-hidden">
+        <div className="flex-1 h-[calc(95dvh-120px)] lg:h-[calc(95dvh-150px)] overflow-hidden">
           {/* Version mobile */}
           <div className="lg:hidden h-full">
             <div className="h-full flex flex-col items-center justify-center text-center space-y-4 p-4">

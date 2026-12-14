@@ -43,7 +43,7 @@ export function InfoField({
           <Button
             variant="ghost"
             size="sm"
-            className="opacity-0 group-hover:opacity-100 transition-all duration-300 h-8 w-8 p-0 flex-shrink-0"
+            className="pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-within:opacity-100 transition-all duration-300 h-8 w-8 p-0 flex-shrink-0"
             onClick={() => {
               navigator.clipboard.writeText(String(value))
               toast.success('Copié !', { duration: 2000 })

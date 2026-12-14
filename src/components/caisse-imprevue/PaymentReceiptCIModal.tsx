@@ -500,7 +500,7 @@ export default function PaymentReceiptCIModal({
       {selectedImage && (
         <Dialog open={!!selectedImage} onOpenChange={() => setSelectedImage(null)}>
           <DialogContent showCloseButton={false} className="w-[95vw] sm:max-w-5xl max-h-[95dvh] p-0">
-            <div className="relative w-full h-[90vh] bg-black">
+            <div className="relative w-full h-[90dvh] bg-black">
               <Button
                 variant="ghost"
                 size="icon"

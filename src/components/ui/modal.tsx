@@ -12,7 +12,7 @@ import {
 
 /**
  * Primitive de modale au format "membre" (kara-members-front) :
- *  - DialogContent sans padding, en flex-col, hauteur bornée (max-h-[90vh])
+ *  - DialogContent sans padding, en flex-col, hauteur bornée (max-h-[90dvh])
  *  - header sticky bordé (icône optionnelle dans un carré de marque)
  *  - corps scrollable
  *  - footer sticky bordé

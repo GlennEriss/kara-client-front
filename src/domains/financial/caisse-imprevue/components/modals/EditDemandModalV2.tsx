@@ -95,7 +95,7 @@ export function EditDemandModalV2({
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
       <DialogContent
-        className="w-[95vw] max-w-[95vw] sm:max-w-[600px] sm:w-full max-h-[90vh] overflow-y-auto"
+        className="w-[95vw] max-w-[95vw] sm:max-w-[600px] sm:w-full max-h-[90dvh] overflow-y-auto"
         data-testid="edit-demand-modal"
       >
         <DialogHeader>

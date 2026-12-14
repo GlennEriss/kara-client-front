@@ -79,7 +79,7 @@ export default function CharityMediaLightbox({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-7xl w-[95vw] h-[95vh] p-0 gap-0 bg-black/95">
+      <DialogContent className="max-w-7xl w-[95vw] h-[95dvh] p-0 gap-0 bg-black/95">
         <DialogTitle className="sr-only">
           {media.title ? `Aperçu du média ${media.title}` : 'Aperçu du média'}
         </DialogTitle>
@@ -147,6 +147,7 @@ export default function CharityMediaLightbox({
                 controls
                 className="max-w-full max-h-full"
                 autoPlay
+                playsInline
               >
                 Votre navigateur ne supporte pas la lecture de vidéos.
               </video>

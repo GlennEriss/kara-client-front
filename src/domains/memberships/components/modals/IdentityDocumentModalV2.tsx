@@ -182,7 +182,7 @@ export function IdentityDocumentModalV2({
   const ImageViewer = ({ url, alt, label, badgeColor, isMobile = false }: { url: string; alt: string; label: string; badgeColor: string; isMobile?: boolean }) => (
     <div className={cn(
       'relative w-full flex items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl overflow-hidden group',
-      isMobile ? 'min-h-[40vh] max-h-[50vh]' : 'min-h-[400px] max-h-[600px]'
+      isMobile ? 'min-h-[40dvh] max-h-[50dvh]' : 'min-h-[400px] max-h-[600px]'
     )}>
       <img
         src={url}
@@ -190,7 +190,7 @@ export function IdentityDocumentModalV2({
         className={cn(
           'max-w-full max-h-full object-contain transition-all duration-300',
           'cursor-zoom-in hover:shadow-2xl',
-          isMobile && 'max-h-[50vh]'
+          isMobile && 'max-h-[50dvh]'
         )}
         style={{
           transform: `scale(${zoom}) rotate(${rotation}deg)`,
@@ -222,7 +222,7 @@ export function IdentityDocumentModalV2({
   const EmptyState = ({ message, isMobile = false }: { message: string; isMobile?: boolean }) => (
     <div className={cn(
       'flex flex-col items-center justify-center space-y-4 p-8',
-      isMobile ? 'min-h-[40vh]' : 'min-h-[400px]'
+      isMobile ? 'min-h-[40dvh]' : 'min-h-[400px]'
     )}>
       <div className="w-24 h-24 rounded-full bg-gradient-to-br from-gray-200 to-gray-300 flex items-center justify-center shadow-inner">
         <AlertCircle className="w-12 h-12 text-gray-400" />
@@ -249,7 +249,7 @@ export function IdentityDocumentModalV2({
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className={cn(
-        '!w-[95vw] !max-w-[1400px] max-h-[95vh] overflow-y-auto',
+        '!w-[95vw] !max-w-[1400px] max-h-[95dvh] overflow-y-auto',
         'bg-gradient-to-br from-white to-gray-50/50 border-0 shadow-2xl',
         'flex flex-col',
         isFullscreen && '!max-w-full !w-full !h-full !max-h-full'

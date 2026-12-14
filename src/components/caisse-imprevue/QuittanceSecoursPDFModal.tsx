@@ -128,7 +128,7 @@ const QuittanceSecoursPDFModal: React.FC<QuittanceSecoursPDFModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="!w-[95vw] !max-w-[1400px] max-h-[95vh] overflow-y-auto lg:overflow-hidden bg-white">
+      <DialogContent className="!w-[95vw] !max-w-[1400px] max-h-[95dvh] overflow-y-auto lg:overflow-hidden bg-white">
         <DialogHeader className="flex flex-row items-center justify-between space-y-0 border-b border-gray-200 pb-4">
           <DialogTitle className="flex items-center gap-2 text-lg lg:text-xl">
             <HeartHandshake className="h-5 w-5 text-[#234D65]" />
@@ -187,7 +187,7 @@ const QuittanceSecoursPDFModal: React.FC<QuittanceSecoursPDFModalProps> = ({
         </div>
 
         {/* Desktop : panneau de remplissage + aperçu */}
-        <div className="hidden h-[calc(95vh-150px)] gap-4 lg:flex">
+        <div className="hidden h-[calc(95dvh-150px)] gap-4 lg:flex">
           <Card className="h-full w-[420px] overflow-y-auto border border-gray-200 shadow-sm">
             <CardContent className="space-y-4 p-4">
               <div className="flex items-center gap-2">

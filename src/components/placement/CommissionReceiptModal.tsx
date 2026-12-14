@@ -294,7 +294,7 @@ export default function CommissionReceiptModal({
         <Dialog open={!!selectedImage} onOpenChange={() => setSelectedImage(null)}>
           <DialogContent className="w-[95vw] sm:max-w-5xl max-h-[95dvh] p-0">
             <DialogTitle className="sr-only">Aperçu de l&apos;image</DialogTitle>
-            <div className="relative w-full h-[90vh] bg-black">
+            <div className="relative w-full h-[90dvh] bg-black">
               <Button
                 variant="ghost"
                 size="icon"

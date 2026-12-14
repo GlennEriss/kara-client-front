@@ -71,7 +71,7 @@ export default function DownloadContractCIModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="max-w-[95vw] md:max-w-[900px] max-h-[90vh] overflow-hidden flex flex-col">
+      <DialogContent className="max-w-[95vw] md:max-w-[900px] max-h-[90dvh] overflow-hidden flex flex-col">
         <DialogHeader className="flex-shrink-0">
           <DialogTitle className="flex items-center gap-2">
             <FileText className="h-5 w-5 text-[#234D65]" />
@@ -85,7 +85,7 @@ export default function DownloadContractCIModal({
         {/* Preview du contrat avec scroll */}
         <div className="flex-1 overflow-y-auto border rounded-lg bg-gray-50 p-4">
           <div className="bg-white shadow-lg mx-auto" style={{ maxWidth: '210mm' }}>
-            <PDFViewer style={{ width: '100%', height: '80vh' }}>
+            <PDFViewer style={{ width: '100%', height: '80dvh' }}>
               <CaisseImprevuePDFV3 contract={contractWithMember ?? contract} />
             </PDFViewer>
           </div>

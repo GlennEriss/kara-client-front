@@ -11,6 +11,7 @@ import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 import { AlertCircle, BarChart3, Calendar, CheckCircle2, Clock, History, TrendingUp } from "lucide-react"
 import { useShownAmount } from "./useShownAmount"
+import { MobilePdfOpenBar } from "@/components/documents/MobilePdfOpenBar"
 
 interface CommissionSidebarContentPlacementProps {
   commission: CalendarCommissionItem
@@ -292,6 +293,7 @@ export function CommissionSidebarContentPlacement({
             <h3 className="font-bold text-gray-900">Reçu de paiement</h3>
           </div>
           <div className="p-4">
+            <MobilePdfOpenBar url={receiptUrl} canOpen={canDownloadDocuments} />
             <iframe
               src={pdfPreviewUrl(receiptUrl, canDownloadDocuments)}
               className="w-full h-[500px] border rounded-xl"

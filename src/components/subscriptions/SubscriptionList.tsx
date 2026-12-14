@@ -349,7 +349,7 @@ export default function SubscriptionList() {
                         {previewUrl && (
                           <iframe
                             src={`${previewUrl}#toolbar=1`}
-                            className="w-full h-[70vh] rounded-lg border"
+                            className="w-full h-[70dvh] rounded-lg border"
                           />
                         )}
                     </div>

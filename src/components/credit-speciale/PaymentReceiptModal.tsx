@@ -412,7 +412,7 @@ export default function PaymentReceiptModal({
               alt="Preuve de paiement"
               width={1200}
               height={800}
-              className="object-contain max-h-[90vh]"
+              className="object-contain max-h-[90dvh]"
             />
             <Button
               variant="ghost"

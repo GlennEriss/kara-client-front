@@ -236,7 +236,7 @@ export default function ExportDemandesModal({ isOpen, onClose }: ExportDemandesM
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex h-[96vh] w-[98vw] max-w-none flex-col overflow-hidden rounded-3xl border border-[#234D65]/20 bg-white p-0 shadow-[0_30px_90px_-30px_rgba(20,35,51,0.55)] sm:w-[96vw] sm:max-w-[96vw] xl:w-[80vw] xl:max-w-[1000px] md:h-[94vh]">
+      <DialogContent className="flex h-[96dvh] w-[98vw] max-w-none flex-col overflow-hidden rounded-3xl border border-[#234D65]/20 bg-white p-0 shadow-[0_30px_90px_-30px_rgba(20,35,51,0.55)] sm:w-[96vw] sm:max-w-[96vw] xl:w-[80vw] xl:max-w-[1000px] md:h-[94dvh]">
         <DialogHeader className="border-b border-white/20 bg-gradient-to-r from-[#1f455b] via-[#234D65] to-[#2c5a73] px-5 py-5 text-white md:px-7 md:py-6">
           <div className="flex items-start gap-3">
             <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/30 bg-white/15">

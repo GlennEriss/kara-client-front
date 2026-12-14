@@ -21,7 +21,7 @@ export default function UpdateMembershipPage() {
 
     if (isLoading) {
         return (
-            <div className="flex h-[50vh] w-full items-center justify-center">
+            <div className="flex h-[50dvh] w-full items-center justify-center">
                 <Loader2 className="h-8 w-8 animate-spin text-kara-primary-dark" />
             </div>
         )
@@ -29,7 +29,7 @@ export default function UpdateMembershipPage() {
 
     if (error || !request) {
         return (
-            <div className="flex h-[50vh] w-full flex-col items-center justify-center gap-4">
+            <div className="flex h-[50dvh] w-full flex-col items-center justify-center gap-4">
                 <h2 className="text-xl font-semibold text-red-600">Erreur lors du chargement</h2>
                 <p className="text-gray-600">Impossible de charger la demande d'adhésion.</p>
             </div>

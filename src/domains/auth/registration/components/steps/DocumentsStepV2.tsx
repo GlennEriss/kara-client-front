@@ -246,7 +246,7 @@ export default function DocumentsStepV2() {
         ) : preview ? (
           <>
             <img src={preview} alt={isBack ? 'Aperçu du verso du document d\'identité' : 'Aperçu du recto du document d\'identité'} className="w-full h-full object-cover" />
-            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-end justify-center pb-4">
+            <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-within:opacity-100 transition-opacity flex items-end justify-center pb-4">
               <div className="flex gap-2">
                 <button
                   type="button"

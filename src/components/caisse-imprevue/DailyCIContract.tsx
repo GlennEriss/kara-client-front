@@ -1043,7 +1043,7 @@ export default function DailyCIContract({ contract, document: _document, isLoadi
                   Récapitulatif mensuel
                 </CardTitle>
               </CardHeader>
-              <CardContent className="p-4 h-[calc(100vh-400px)] min-h-[600px] overflow-y-auto" ref={monthSliderRef}>
+              <CardContent className="p-4 h-[calc(100dvh-400px)] min-h-[600px] overflow-y-auto" ref={monthSliderRef}>
                 <div className="space-y-3">
                   {Array.from({ length: contract.subscriptionCIDuration || 0 }).map((_, monthIndex) => {
                     const total = getTotalForMonth(monthIndex)

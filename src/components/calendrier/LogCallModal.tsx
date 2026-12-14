@@ -166,7 +166,7 @@ export function LogCallModal({ open, target, channel, onRecorded, onCancel, foll
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next && !busy) onCancel() }}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-lg max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Phone className="h-4 w-4 text-[#234D65]" />

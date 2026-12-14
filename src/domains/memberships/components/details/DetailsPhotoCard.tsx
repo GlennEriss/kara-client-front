@@ -36,7 +36,7 @@ export function DetailsPhotoCard({ request }: DetailsPhotoCardProps) {
               className="w-full h-48 lg:h-72 object-cover rounded-xl border-2 border-gray-200 shadow-lg group-hover:shadow-2xl transition-all duration-300"
               data-testid="details-identity-photo"
             />
-            <div className="absolute top-3 right-3 lg:top-4 lg:right-4 opacity-0 group-hover:opacity-100 transition-all duration-300 z-20 flex gap-1 lg:gap-2">
+            <div className="absolute top-3 right-3 lg:top-4 lg:right-4 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-within:opacity-100 transition-all duration-300 z-20 flex gap-1 lg:gap-2">
               <Button
                 size="sm"
                 className="bg-white/90 hover:bg-white text-gray-700 border-0 shadow-xl h-8 lg:h-10 px-2 lg:px-4 text-xs"

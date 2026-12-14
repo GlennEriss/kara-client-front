@@ -788,7 +788,7 @@ export default function DailyContract({ id }: Props) {
                   Récapitulatif mensuel
                 </CardTitle>
               </CardHeader>
-              <CardContent className="p-4 h-[calc(100vh-340px)] min-h-[540px] overflow-y-auto">
+              <CardContent className="p-4 h-[calc(100dvh-340px)] min-h-[540px] overflow-y-auto">
                 <div className="space-y-3">
                   {Array.from({ length: totalMonths }).map((_, monthIndex) => {
                     const total = getTotalForMonth(monthIndex)
@@ -1643,7 +1643,7 @@ export default function DailyContract({ id }: Props) {
 
       {/* Modal des détails du versement */}
       <Dialog open={showPaymentDetailsModal} onOpenChange={setShowPaymentDetailsModal}>
-        <DialogContent className="w-[95vw] max-w-lg mx-auto max-h-[90vh] flex flex-col">
+        <DialogContent className="w-[95vw] max-w-lg mx-auto max-h-[90dvh] flex flex-col">
           <DialogHeader className="flex-shrink-0">
             <div className="flex items-start justify-between">
               <div className="flex-1">
@@ -2414,7 +2414,7 @@ export default function DailyContract({ id }: Props) {
 
       {/* Modal de versement en retard */}
       <Dialog open={showLatePaymentModal} onOpenChange={setShowLatePaymentModal}>
-        <DialogContent className="w-[95vw] max-w-lg mx-auto max-h-[90vh] flex flex-col">
+        <DialogContent className="w-[95vw] max-w-lg mx-auto max-h-[90dvh] flex flex-col">
           <DialogHeader className="flex-shrink-0">
             <DialogTitle className="text-lg lg:text-xl">Versement en retard</DialogTitle>
             <DialogDescription className="text-sm lg:text-base">

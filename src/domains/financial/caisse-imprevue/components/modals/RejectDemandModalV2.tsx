@@ -89,7 +89,7 @@ export function RejectDemandModalV2({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3 sm:space-y-4 py-2 sm:py-4 max-h-[calc(100vh-12rem)] overflow-y-auto">
+        <div className="space-y-3 sm:space-y-4 py-2 sm:py-4 max-h-[calc(100dvh-12rem)] overflow-y-auto">
           <div className="space-y-2">
             <Label htmlFor="reject-reason" className="text-sm font-medium">
               Motif de refus <span className="text-red-500">*</span>

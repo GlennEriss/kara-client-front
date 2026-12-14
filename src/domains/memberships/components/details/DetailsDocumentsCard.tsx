@@ -166,7 +166,7 @@ export function DetailsDocumentsCard({
                   data-testid="details-identity-document-front"
                   unoptimized
                 />
-                <div className="absolute top-2 right-2 lg:top-3 lg:right-3 opacity-0 group-hover:opacity-100 transition-all duration-300 z-20 flex gap-1 lg:gap-2">
+                <div className="absolute top-2 right-2 lg:top-3 lg:right-3 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-within:opacity-100 transition-all duration-300 z-20 flex gap-1 lg:gap-2">
                   <Button
                     size="sm"
                     className="bg-white/90 hover:bg-white text-gray-700 border-0 shadow-lg h-8 lg:h-9 px-2 lg:px-3 text-xs"
@@ -204,7 +204,7 @@ export function DetailsDocumentsCard({
                   data-testid="details-identity-document-back"
                   unoptimized
                 />
-                <div className="absolute top-2 right-2 lg:top-3 lg:right-3 opacity-0 group-hover:opacity-100 transition-all duration-300 z-20 flex gap-1 lg:gap-2">
+                <div className="absolute top-2 right-2 lg:top-3 lg:right-3 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-within:opacity-100 transition-all duration-300 z-20 flex gap-1 lg:gap-2">
                   <Button
                     size="sm"
                     className="bg-white/90 hover:bg-white text-gray-700 border-0 shadow-lg h-8 lg:h-9 px-2 lg:px-3 text-xs"

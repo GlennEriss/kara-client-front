@@ -807,7 +807,7 @@ export default function CharityContributionsSection({ eventId }: CharityContribu
           <ModalContent size="2xl" className="w-[95vw]">
             <ModalHeader icon={FileText} title="Preuve de contribution" />
             <ModalBody>
-            <div className="relative w-full h-[70vh] bg-gray-100 rounded-lg overflow-hidden">
+            <div className="relative w-full h-[70dvh] bg-gray-100 rounded-lg overflow-hidden">
               {proofToView.endsWith('.pdf') || proofToView.includes('application/pdf') ? (
                 <iframe
                   src={proofToView}
