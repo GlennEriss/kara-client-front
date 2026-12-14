@@ -34,7 +34,9 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import routes from '@/constantes/routes'
-import { getUserById } from '@/db/user.db'
+import { CaisseContractsService } from '@/domains/financial/caisse-speciale/contrats/services/CaisseContractsService'
+import { mapWithConcurrency } from '@/utils/mapWithConcurrency'
+import { getUserById, getUsersByIds } from '@/db/user.db'
 import type { CaisseContract } from '@/services/caisse/types'
 import { getGroupById } from '@/db/group.db'
 import { listRefunds } from '@/db/caisse/refunds.db'
@@ -1562,19 +1564,30 @@ const ListContracts = () => {
   }
 
   const buildExportData = async () => {
-    const groupIds = new Set(contractsData.flatMap(contract =>
+    const contracts = await CaisseContractsService.getInstance().getContractsForExport(effectiveFilters)
+    const groupIds = [...new Set(contracts.flatMap(contract =>
       isGroupContract(contract) && contract.groupeId ? [contract.groupeId] : []
-    ))
-    const missingMemberIds = new Set(contractsData.flatMap(contract => {
+    ))]
+    const memberIds = [...new Set(contracts.flatMap(contract => {
       const id = normalizeMemberId(contract.memberId)
-      return !isGroupContract(contract) && id && !membersMap.has(id) ? [id] : []
-    }))
-    const [groups, membersByDocumentId] = await Promise.all([
-      Promise.all(Array.from(groupIds, async id => [id, await getGroupById(id, true)] as const)).then(entries => new Map(entries)),
-      Promise.all(Array.from(missingMemberIds, async id => [id, await getUserById(id)] as const)).then(entries => new Map(entries)),
+      return !isGroupContract(contract) && id ? [id] : []
+    }))]
+    const [groupEntries, members] = await Promise.all([
+      mapWithConcurrency(groupIds, 6, async id => [id, await getGroupById(id, true)] as const),
+      getUsersByIds(memberIds),
     ])
+    const groups = new Map(groupEntries)
+    const exportMembers = new Map(membersMap)
+    for (const member of members) {
+      if (member.id) exportMembers.set(normalizeMemberId(member.id), member)
+      if (member.matricule) exportMembers.set(normalizeMemberId(member.matricule), member)
+    }
+    const missingIds = memberIds.filter(id => !exportMembers.has(id))
+    const fallbackMembers = new Map(await mapWithConcurrency(missingIds, 6, async id =>
+      [id, await getUserById(id)] as const
+    ))
     const today = new Date()
-    return contractsData.map((contract: any) => {
+    return contracts.map((contract: any) => {
       const _toISO = (v: any) => {
         try {
           if (!v) return ''
@@ -1596,7 +1609,7 @@ const ListContracts = () => {
       }
 
       const memberId = normalizeMemberId(contract.memberId)
-      const member = membersMap.get(memberId) ?? membersByDocumentId.get(memberId)
+      const member = exportMembers.get(memberId) ?? fallbackMembers.get(memberId)
       const displayName = isGroupContract(contract)
         ? groups.get(contract.groupeId)?.name
         : [member?.firstName, member?.lastName].filter(Boolean).join(' ')
@@ -1628,14 +1641,15 @@ const ListContracts = () => {
   }
 
   const exportToExcel = async () => {
-    if (contractsData.length === 0) {
-      toast.error('Aucun contrat à exporter')
-      return
-    }
+    if (isLoading || error) return
 
     setIsExporting(true)
     try {
       const exportData = await buildExportData()
+      if (!exportData.length) {
+        toast.error('Aucun contrat à exporter')
+        return
+      }
       const XLSX = await import('xlsx')
       const worksheet = XLSX.utils.json_to_sheet(exportData)
       worksheet['!cols'] = Object.keys(exportData[0] || {}).map(() => ({ wch: 22 }))
@@ -1643,7 +1657,7 @@ const ListContracts = () => {
       XLSX.utils.book_append_sheet(workbook, worksheet, 'Contrats')
       const filename = `contrats-caisse-speciale-${new Date().toISOString().split('T')[0]}.xlsx`
       XLSX.writeFile(workbook, filename)
-      toast.success('Exporter Excel généré')
+      toast.success(`Export Excel généré · ${exportData.length} contrat(s)`)
     } catch (error) {
       console.error('Erreur lors de l\'export:', error)
       toast.error('Erreur lors de l\'export Excel')
@@ -1653,10 +1667,7 @@ const ListContracts = () => {
   }
 
   const exportToPDF = async () => {
-    if (contractsData.length === 0) {
-      toast.error('Aucun contrat à exporter')
-      return
-    }
+    if (isLoading || error) return
 
     setIsExporting(true)
     try {
@@ -1682,6 +1693,11 @@ const ListContracts = () => {
         row['Date de création'],
         row['Type de caisse'],
       ])
+
+      if (!rows.length) {
+        toast.error('Aucun contrat à exporter')
+        return
+      }
 
       doc.setFont('times', 'bold')
       doc.setTextColor(20, 33, 50)
@@ -1772,7 +1788,7 @@ const ListContracts = () => {
 
       const filename = `contrats-caisse-speciale-${new Date().toISOString().split('T')[0]}.pdf`
       doc.save(filename)
-      toast.success('Exporter PDF généré')
+      toast.success(`Export PDF généré · ${rows.length} contrat(s)`)
     } catch (error) {
       console.error('Erreur lors de l\'export:', error)
       toast.error('Erreur lors de l\'export PDF')
@@ -2164,7 +2180,7 @@ const ListContracts = () => {
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={isExporting || membersLoading || contractsData.length === 0}
+                    disabled={isExporting || isLoading || Boolean(error) || totalCount === 0}
                     className="h-10 w-full sm:w-auto rounded-xl border-2 border-emerald-300 bg-white px-4 text-emerald-700 cursor-pointer transition-all duration-200 hover:border-emerald-400 hover:bg-emerald-50 disabled:opacity-50"
                   >
                     {isExporting ? (

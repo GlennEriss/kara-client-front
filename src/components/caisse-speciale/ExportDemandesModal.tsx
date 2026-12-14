@@ -82,7 +82,7 @@ export default function ExportDemandesModal({ isOpen, onClose }: ExportDemandesM
   const fetchDemandsForExport = useCallback(async () => {
     const filters: CaisseSpecialeDemandFilters = {
       page: 1,
-      limit: scopeMode === 'quantity' ? Math.max(1, Math.min(10000, quantity)) : 5000,
+      limit: null,
       createdAtFrom: scopeMode === 'period' && dateStart ? new Date(dateStart) : undefined,
       createdAtTo: scopeMode === 'period' && dateEnd ? new Date(`${dateEnd}T23:59:59`) : undefined,
     }
@@ -94,11 +94,12 @@ export default function ExportDemandesModal({ isOpen, onClose }: ExportDemandesM
       ? (items ?? [])
       : (items ?? []).filter((d) => activeStatuses.includes(d.status))
 
-    return [...byStatus].sort((a, b) => {
+    const sorted = [...byStatus].sort((a, b) => {
       const dateA = a.createdAt ? new Date(a.createdAt).getTime() : 0
       const dateB = b.createdAt ? new Date(b.createdAt).getTime() : 0
       return sortBy === 'date_asc' ? dateA - dateB : dateB - dateA
     })
+    return scopeMode === 'quantity' ? sorted.slice(0, Math.max(1, Math.min(10000, quantity))) : sorted
   }, [scopeMode, quantity, dateStart, dateEnd, service, statusFilters, sortBy])
 
   const calculatePreview = useCallback(async () => {

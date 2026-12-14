@@ -1,11 +1,13 @@
 'use client'
 
+import { listCallLogs } from '@/services/call-logs/callLog'
+
 /**
  * Journal des relances : tous les contacts avec les retardataires, filtrables,
  * avec le résumé d'activité (qui a appelé, combien, avec quel résultat).
  */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useListUrlSync } from '@/hooks/useListUrlSync'
 import { PageHero } from '@/components/ui/page-hero'
@@ -71,11 +73,11 @@ export default function CallLogPage() {
     return Array.from(set).sort()
   }, [logs])
 
-  const filtered = useMemo(() => {
+  const filterLogs = useCallback((rows: Awaited<ReturnType<typeof listCallLogs>>) => {
     const s = search.trim().toLowerCase()
     const fromTs = from ? new Date(`${from}T00:00:00`).getTime() : null
     const toTs = to ? new Date(`${to}T23:59:59`).getTime() : null
-    return logs.filter((l) => {
+    return rows.filter((l) => {
       if (outcomeFilter !== 'all' && l.outcome !== outcomeFilter) return false
       if (channelFilter !== 'all' && l.channel !== channelFilter) return false
       if (productFilter !== 'all' && l.product !== productFilter) return false
@@ -88,7 +90,8 @@ export default function CallLogPage() {
       }
       return true
     })
-  }, [logs, search, outcomeFilter, channelFilter, productFilter, from, to])
+  }, [search, outcomeFilter, channelFilter, productFilter, from, to])
+  const filtered = useMemo(() => filterLogs(logs), [filterLogs, logs])
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
   const currentPage = Math.min(page, totalPages)
@@ -104,20 +107,23 @@ export default function CallLogPage() {
   const byCaller = stats.byCaller
 
   const handleExportExcel = async () => {
-    if (filtered.length === 0) {
-      toast.info('Aucune relance à exporter')
-      return
-    }
     try {
+      const logsToExport = await listCallLogs(null)
+      const exportRows = filterLogs(logsToExport)
+      if (!exportRows.length) {
+        toast.info('Aucune relance à exporter')
+        return
+      }
+      const exportStats = callLogSummary(exportRows, logsToExport)
       await exportRowsToExcel({
         fileName: 'journal_relances',
         sheetName: 'Relances',
         title: 'Journal des relances',
         period: { from, to },
-        extraMeta: [`${stats.calls} appel(s)`, `joignabilité ${stats.reachRate} %`],
+        extraMeta: [`${exportStats.calls} appel(s)`, `joignabilité ${exportStats.reachRate} %`],
         header: ['Date', 'Heure', 'Membre / Groupe', 'Matricule', 'Produit', 'Canal', 'Issue', 'Promesse', 'Montant dû (FCFA)', 'Par', 'Commentaire'],
         colWidths: [12, 8, 26, 14, 18, 12, 20, 12, 18, 22, 60],
-        rows: filtered.map((l) => [
+        rows: exportRows.map((l) => [
           format(l.createdAt, 'dd/MM/yyyy', { locale: fr }),
           format(l.createdAt, 'HH:mm', { locale: fr }),
           l.name,
@@ -140,11 +146,14 @@ export default function CallLogPage() {
   }
 
   const handleExportPdf = async () => {
-    if (filtered.length === 0) {
-      toast.info('Aucune relance à exporter')
-      return
-    }
     try {
+      const logsToExport = await listCallLogs(null)
+      const exportRows = filterLogs(logsToExport)
+      if (!exportRows.length) {
+        toast.info('Aucune relance à exporter')
+        return
+      }
+      const exportStats = callLogSummary(exportRows, logsToExport)
       const { jsPDF } = await import('jspdf')
       const autoTable = (await import('jspdf-autotable')).default
       const doc = new jsPDF('landscape')
@@ -153,14 +162,14 @@ export default function CallLogPage() {
       doc.text('Journal des relances', 14, 14)
       doc.setFontSize(10)
       doc.text(
-        `Généré le ${format(new Date(), 'dd/MM/yyyy', { locale: fr })} • ${filtered.length} contact(s) • ${stats.calls} appel(s) • joignabilité ${stats.reachRate}%`,
+        `Généré le ${format(new Date(), 'dd/MM/yyyy', { locale: fr })} • ${exportRows.length} contact(s) • ${exportStats.calls} appel(s) • joignabilité ${exportStats.reachRate}%`,
         14,
         20,
       )
 
       autoTable(doc, {
         head: [['Date', 'Membre', 'Produit', 'Canal', 'Issue', 'Par', 'Commentaire']],
-        body: filtered.map((l) => [
+        body: exportRows.map((l) => [
           format(l.createdAt, 'dd/MM/yy HH:mm', { locale: fr }),
           l.name,
           l.product,

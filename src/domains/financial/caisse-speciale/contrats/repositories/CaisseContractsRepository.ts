@@ -333,7 +333,7 @@ export class CaisseContractsRepository implements ICaisseContractsRepository {
 
   private async getPaginatedWithSearchMerge(
     filters: ContractFilters,
-    pagination: PaginationParams,
+    pagination: PaginationParams | null,
     normalizedQuery: string
   ): Promise<PaginatedContracts> {
     const { db, collection, query, where, orderBy, fbLimit, getDocs } = this.firestore
@@ -361,7 +361,8 @@ export class CaisseContractsRepository implements ICaisseContractsRepository {
       Boolean(normalizedFilters.overdueOnly) ||
       Boolean(normalizedFilters.earlyWithdrawal && normalizedFilters.earlyWithdrawal !== 'all')
 
-    const fetchLimit = needsClientSideFiltering ? 1000 : Math.min(100, pagination.limit * 3)
+    const fetchLimit = pagination ? (needsClientSideFiltering ? 1000 : Math.min(100, pagination.limit * 3)) : null
+    const limitConstraints = fetchLimit === null ? [] : [fbLimit(fetchLimit)]
     const searchWords = normalizedQuery.split(/\s+/).filter(Boolean)
 
     const buildPrefixConstraints = (searchField: string) => {
@@ -375,7 +376,7 @@ export class CaisseContractsRepository implements ICaisseContractsRepository {
     }
 
     const queries: Promise<any>[] = searchFields.map((field) =>
-      getDocs(query(collectionRef, ...buildPrefixConstraints(field), fbLimit(fetchLimit)))
+      getDocs(query(collectionRef, ...buildPrefixConstraints(field), ...limitConstraints))
     )
 
     if (searchWords.length >= 1) {
@@ -387,7 +388,7 @@ export class CaisseContractsRepository implements ICaisseContractsRepository {
             ...baseForWords,
             where('searchableWords', 'array-contains', searchWords[0]),
             orderBy('createdAt', 'desc'),
-            fbLimit(fetchLimit)
+            ...limitConstraints
           )
         )
       )
@@ -423,10 +424,12 @@ export class CaisseContractsRepository implements ICaisseContractsRepository {
     filtered = await this.applyEarlyWithdrawalFilter(filtered, normalizedFilters)
 
     let startIndex = 0
-    if (pagination.cursor) {
+    if (pagination?.cursor) {
       const idx = filtered.findIndex((c) => c.id === pagination.cursor)
       startIndex = idx >= 0 ? idx + 1 : 0
     }
+
+    if (!pagination) return { items: filtered, total: filtered.length, nextCursor: null }
 
     const pageItems = filtered.slice(startIndex, startIndex + pagination.limit)
     const nextCursor = pageItems.length === pagination.limit ? pageItems[pageItems.length - 1].id || null : null
@@ -440,7 +443,7 @@ export class CaisseContractsRepository implements ICaisseContractsRepository {
 
   async getContractsWithFilters(
     filters: ContractFilters = {},
-    pagination: PaginationParams = { limit: 12 }
+    pagination: PaginationParams | null = { limit: 12 }
   ): Promise<PaginatedContracts> {
     const { db, collection, query, orderBy, fbLimit, startAfter, getDocs, getDoc, doc, getCountFromServer } = this.firestore
 
@@ -477,15 +480,14 @@ export class CaisseContractsRepository implements ICaisseContractsRepository {
       constraints.push(orderBy('createdAt', 'desc'))
     }
 
-    if (pagination.cursor) {
+    if (pagination?.cursor) {
       const cursorDoc = await getDoc(doc(db, this.collectionName, pagination.cursor))
       if (cursorDoc.exists()) {
         constraints.push(startAfter(cursorDoc))
       }
     }
 
-    const fetchLimit = needsClientSideFiltering ? 1000 : pagination.limit + 1
-    constraints.push(fbLimit(fetchLimit))
+    if (pagination) constraints.push(fbLimit(needsClientSideFiltering ? 1000 : pagination.limit + 1))
 
     const q = query(collectionRef, ...constraints)
     const snapshot = await getDocs(q)
@@ -500,6 +502,8 @@ export class CaisseContractsRepository implements ICaisseContractsRepository {
     filtered = this.applyAmountFilters(filtered, normalizedFilters)
     filtered = await this.applyPaymentCountFilters(filtered, normalizedFilters)
     filtered = await this.applyEarlyWithdrawalFilter(filtered, normalizedFilters)
+    if (!pagination) return { items: filtered, total: filtered.length, nextCursor: null }
+
     const hasNextPage = !needsClientSideFiltering && filtered.length > pagination.limit
     if (hasNextPage) filtered.pop()
 

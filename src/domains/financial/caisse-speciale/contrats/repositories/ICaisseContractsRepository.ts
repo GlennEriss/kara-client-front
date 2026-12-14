@@ -3,7 +3,7 @@ import type { ContractFilters, PaginationParams, PaginatedContracts, ContractSta
 import type { ContractPayment, CreateCaisseContractInput, ContractPdfMetadata, UploadContractPdfInput } from '../entities/contract.types'
 
 export interface ICaisseContractsRepository {
-  getContractsWithFilters(filters?: ContractFilters, pagination?: PaginationParams): Promise<PaginatedContracts>
+  getContractsWithFilters(filters?: ContractFilters, pagination?: PaginationParams | null): Promise<PaginatedContracts>
   getContractsStats(filters?: ContractFilters): Promise<ContractStats>
   getContractById(id: string): Promise<CaisseContract | null>
   createContract(input: CreateCaisseContractInput): Promise<string>

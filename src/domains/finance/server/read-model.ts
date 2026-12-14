@@ -143,6 +143,7 @@ export async function listFinanceRows(
   services: FinanceServices,
   module: FinanceModule,
   input: FinanceListInput,
+  all = false,
 ) {
   const scope =
     input.kind === 'demands'
@@ -161,7 +162,7 @@ export async function listFinanceRows(
         status: input.status as any,
         caisseType: input.type as any,
       },
-      { limit: input.limit, cursor: input.cursor },
+      all ? null : { limit: input.limit, cursor: input.cursor },
     )
     return {
       ...result,
@@ -173,14 +174,14 @@ export async function listFinanceRows(
       search: input.search,
       status: input.status as any,
       page: input.page,
-      limit: input.limit,
+      limit: all ? null : input.limit,
       caisseType: input.type as any,
     })
     return {
       items: await enrichFinanceRows(services, module, result.items),
       total: result.total,
       nextCursor:
-        input.page * input.limit < result.total
+        !all && input.page * input.limit < result.total
           ? String(result.items.at(-1)?.id)
           : null,
     }
@@ -192,13 +193,13 @@ export async function listFinanceRows(
         status: input.status as any,
         paymentFrequency: input.type as any,
       },
-      { limit: input.limit, page: input.page, cursor: input.cursor },
+      all ? null : { limit: input.limit, page: input.page, cursor: input.cursor },
       { sortBy: 'date', sortOrder: 'desc' },
     )
     return {
       items: await enrichFinanceRows(services, module, result.items),
       total: result.pagination.total,
-      nextCursor: result.pagination.nextCursor || null,
+      nextCursor: result.pagination.hasNextPage ? result.pagination.nextCursor || null : null,
     }
   }
   // Existing repositories perform the same search and business filters as the site.
@@ -248,12 +249,12 @@ export async function listFinanceRows(
     : 0
   if (input.cursor && start === 0)
     throw new Error('La liste a changé. Actualisez les dossiers.')
-  const page = rows.slice(start, start + input.limit)
+  const page = all ? rows : rows.slice(start, start + input.limit)
   return {
     items: await enrichFinanceRows(services, module, page),
     total,
     ...(settings ? { settings } : {}),
-    nextCursor: start + input.limit < total ? String(page.at(-1)?.id) : null,
+    nextCursor: !all && start + input.limit < total ? String(page.at(-1)?.id) : null,
   }
 }
 export async function financeContractDetail(

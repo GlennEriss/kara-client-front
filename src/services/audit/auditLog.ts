@@ -102,11 +102,11 @@ function toDate(value: unknown): Date {
  * Le filtrage fin (module, action, admin, date, recherche) est effectué côté
  * client sur cette fenêtre — suffisant pour un journal, et sans index composite.
  */
-export async function listAuditLogs(max = 500): Promise<AuditLog[]> {
+export async function listAuditLogs(max: number | null = 500): Promise<AuditLog[]> {
   const q = query(
     collection(db, firebaseCollectionNames.auditLogs),
     orderBy('createdAt', 'desc'),
-    fbLimit(max),
+    ...(max === null ? [] : [fbLimit(max)]),
   )
   const snap = await getDocs(q)
   return snap.docs.map((d) => {

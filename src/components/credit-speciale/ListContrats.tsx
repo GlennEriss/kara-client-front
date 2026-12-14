@@ -957,7 +957,9 @@ const ListContrats = ({
   }
 
   const exportToExcel = async () => {
-    if (!filteredContrats || filteredContrats.length === 0) {
+    if (isLoading || error) return
+    const contractsToExport = filteredContrats
+    if (contractsToExport.length === 0) {
       toast.error('Aucun contrat à exporter')
       return
     }
@@ -965,7 +967,7 @@ const ListContrats = ({
     setIsExporting(true)
     try {
       const XLSX = await import('xlsx')
-      const rows = buildExportRows()
+      const rows = buildExportRows(contractsToExport)
       
       const headers = [
         'ID',
@@ -1034,7 +1036,9 @@ const ListContrats = ({
   }
 
   const exportToPDF = async () => {
-    if (!filteredContrats || filteredContrats.length === 0) {
+    if (isLoading || error) return
+    const contractsToExport = filteredContrats
+    if (contractsToExport.length === 0) {
       toast.error('Aucun contrat à exporter')
       return
     }
@@ -1072,12 +1076,12 @@ const ListContrats = ({
       doc.setFontSize(10)
       doc.text(`Type: ${tabLabel}`, horizontalMargin, 20)
       doc.text(`Généré le ${new Date().toLocaleDateString('fr-FR')}`, horizontalMargin, 24)
-      doc.text(`Total: ${filteredContrats.length} contrat(s)`, horizontalMargin, 28)
+      doc.text(`Total: ${contractsToExport.length} contrat(s)`, horizontalMargin, 28)
       doc.setDrawColor(35, 77, 101)
       doc.setLineWidth(0.3)
       doc.line(horizontalMargin, 31, pageWidth - horizontalMargin, 31)
 
-      const rows = buildExportRows().map((row) => [
+      const rows = buildExportRows(contractsToExport).map((row) => [
         row[0],  // ID Contrat
         row[2],  // Client
         row[3],  // Statut
@@ -1373,8 +1377,8 @@ const ListContrats = ({
     return roundedAmount.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
   }
 
-  const buildExportRows = () => {
-    return filteredContrats.map((contrat: CreditContract) => [
+  const buildExportRows = (contracts: CreditContract[]) => {
+    return contracts.map((contrat: CreditContract) => [
       contrat.id,
       getCreditTypeLabel(contrat.creditType),
       `${contrat.clientFirstName} ${contrat.clientLastName}`,
@@ -1528,7 +1532,7 @@ const ListContrats = ({
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={isExporting || filteredContrats.length === 0}
+                    disabled={isExporting || isLoading || Boolean(error) || filteredContrats.length === 0}
                     className="h-10 w-full sm:w-auto rounded-xl border-2 border-emerald-300 bg-white px-4 text-emerald-700 cursor-pointer transition-all duration-200 hover:border-emerald-400 hover:bg-emerald-50 disabled:opacity-50"
                   >
                     {isExporting ? (
@@ -1539,7 +1543,7 @@ const ListContrats = ({
                     ) : (
                       <>
                         <Download className="w-4 h-4 mr-2" />
-                        Exporter
+                        Exporter ({filteredContrats.length})
                         <ChevronDown className="ml-2 h-4 w-4" />
                       </>
                     )}

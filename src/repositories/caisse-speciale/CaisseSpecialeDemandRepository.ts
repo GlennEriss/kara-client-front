@@ -115,7 +115,7 @@ export class CaisseSpecialeDemandRepository implements ICaisseSpecialeDemandRepo
         const pageSize = filters.limit || 12;
         const currentPage = filters.page || 1;
         const start = (currentPage - 1) * pageSize;
-        const items = filtered.slice(start, start + pageSize);
+        const items = filters.limit === null ? filtered : filtered.slice(start, start + pageSize);
         return { items, total };
     }
 
@@ -307,22 +307,23 @@ export class CaisseSpecialeDemandRepository implements ICaisseSpecialeDemandRepo
             const baseQuery = query(colRef, ...constraints);
 
             let total = 0;
-            try {
-                const countSnapshot = await getCountFromServer(baseQuery);
-                total = countSnapshot.data().count;
-            } catch (countError) {
-      if (this.strict) throw countError
-
-                console.warn("getCountFromServer failed:", countError);
+            if (filters?.limit !== null) {
+                try {
+                    const countSnapshot = await getCountFromServer(baseQuery);
+                    total = countSnapshot.data().count;
+                } catch (countError) {
+                    if (this.strict) throw countError;
+                    console.warn("getCountFromServer failed:", countError);
+                }
             }
 
             const pageSize = filters?.limit || 12;
             const currentPage = filters?.page || 1;
             const offset = (currentPage - 1) * pageSize;
 
-            let paginatedQuery = query(baseQuery, limit(pageSize));
+            let paginatedQuery = filters?.limit === null ? baseQuery : query(baseQuery, limit(pageSize));
 
-            if (offset > 0) {
+            if (filters?.limit !== null && offset > 0) {
                 const offsetQuery = query(baseQuery, limit(offset));
                 const offsetSnapshot = await getDocs(offsetQuery);
                 if (offsetSnapshot.docs.length > 0) {
@@ -348,7 +349,7 @@ export class CaisseSpecialeDemandRepository implements ICaisseSpecialeDemandRepo
 
             const extendedFilteredDemands = this.applyExtendedDemandFilters(filteredDemands, filters);
             const sortedDemands = this.sortDemands(extendedFilteredDemands, filters);
-            return { items: sortedDemands, total };
+            return { items: sortedDemands, total: filters?.limit === null ? sortedDemands.length : total };
         } catch (error) {
       if (this.strict) throw error
 
@@ -384,7 +385,7 @@ export class CaisseSpecialeDemandRepository implements ICaisseSpecialeDemandRepo
 
         const [snap1, snap2, snap3] = await Promise.all(
             searchFields.map((field) =>
-                getDocs(query(colRef, ...buildConstraints(field), limit(fetchLimit)))
+                getDocs(query(colRef, ...buildConstraints(field), ...(filters.limit === null ? [] : [limit(fetchLimit)])))
             )
         );
 
@@ -419,7 +420,7 @@ export class CaisseSpecialeDemandRepository implements ICaisseSpecialeDemandRepo
         const pageSize = filters.limit || 12;
         const currentPage = filters.page || 1;
         const start = (currentPage - 1) * pageSize;
-        const items = filtered.slice(start, start + pageSize);
+        const items = filters.limit === null ? filtered : filtered.slice(start, start + pageSize);
 
         return { items, total };
     }

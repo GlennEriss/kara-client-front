@@ -453,7 +453,7 @@ export class DocumentRepository implements IDocumentRepository {
      * @param {DocumentFilters} filters - Filtres optionnels
      * @returns {Promise<Document[]>}
      */
-    async getAllDocuments(filters?: any): Promise<Document[]> {
+    async getAllDocuments(filters?: any, options?: { throwOnError?: boolean }): Promise<Document[]> {
         try {
             const { collection, query, where, getDocs, db, orderBy } = await this.firestore();
 
@@ -511,7 +511,7 @@ export class DocumentRepository implements IDocumentRepository {
             return documents;
 
         } catch (error) {
-      if (this.strict) throw error
+      if (this.strict || options?.throwOnError) throw error
 
             console.error("Erreur lors de la récupération de tous les documents:", error);
             return [];

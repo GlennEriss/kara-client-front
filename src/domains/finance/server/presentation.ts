@@ -310,15 +310,15 @@ export async function presentedContracts(
   services: FinanceServices,
   module: FinanceModule,
   input: PresentationFilters & { cursor?: string; limit: number },
+  all = false,
 ) {
-  // Explicit ceiling: never show a partial scan as a global statistic.
-  let source = services.db
-    .collection(financeCollection(module, 'contract'))
-    .limit(5001)
-  if (isCreditModule(module))
-    source = source.where('creditType', '==', creditTypeForModule(module))
-  const snapshot = await source.get()
-  if (snapshot.size > 5000)
+  // La liste interactive vérifie son plafond avant de présenter un total.
+  const collection = services.db.collection(financeCollection(module, 'contract'))
+  const source = isCreditModule(module)
+    ? collection.where('creditType', '==', creditTypeForModule(module))
+    : collection
+  const snapshot = await (all ? source : source.limit(5001)).get()
+  if (!all && snapshot.size > 5000)
     throw new Error(
       'Le volume nécessite une agrégation serveur. Les statistiques ne sont pas disponibles.',
     )
@@ -369,10 +369,10 @@ export async function presentedContracts(
   if (input.cursor && start === 0)
     throw new Error('La liste a changé. Actualisez les dossiers.')
   return {
-    items: filtered.slice(start, start + input.limit),
+    items: all ? filtered : filtered.slice(start, start + input.limit),
     total: filtered.length,
     nextCursor:
-      start + input.limit < filtered.length
+      !all && start + input.limit < filtered.length
         ? filtered[start + input.limit - 1].id
         : null,
     summary: summarizePresentedRows(filtered, module),

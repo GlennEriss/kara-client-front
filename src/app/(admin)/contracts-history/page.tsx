@@ -17,6 +17,8 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { Document, DocumentFormat, DocumentType } from '@/domains/infrastructure/documents/entities/document.types'
 import { useDocuments } from '@/domains/infrastructure/documents/hooks'
+import { getUsersByIds } from '@/db/user.db'
+import { mapWithConcurrency } from '@/utils/mapWithConcurrency'
 import { RepositoryFactory } from '@/factories/RepositoryFactory'
 import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
@@ -115,6 +117,7 @@ export default function ContractsHistoryPage() {
   // État de pagination
   const [currentPage, setCurrentPage] = useState(1)
   const pageSize = 20
+  const [isExporting, setIsExporting] = useState(false)
 
   // État pour le modal de prévisualisation
   const [selectedDocument, setSelectedDocument] = useState<Document | null>(null)
@@ -190,30 +193,23 @@ export default function ContractsHistoryPage() {
     })
   }, [documents, memberInfos, fetchMemberInfo])
 
-  // Filtrer les documents côté client pour inclure la recherche par nom de membre
-  const filteredDocuments = useMemo(() => {
-    if (!filters.searchQuery) return documents
-
-    const searchLower = filters.searchQuery.toLowerCase()
-    
-    return documents.filter((doc: Document) => {
-      // Recherche dans les champs du document
-      const matchesDocument = 
-        doc.libelle?.toLowerCase().includes(searchLower) ||
-        doc.id?.toLowerCase().includes(searchLower) ||
-        doc.memberId?.toLowerCase().includes(searchLower)
-
-      // Recherche dans le nom du membre
-      const memberInfo = memberInfos[doc.memberId]
-      const matchesMember = memberInfo && (
-        memberInfo.firstName?.toLowerCase().includes(searchLower) ||
-        memberInfo.lastName?.toLowerCase().includes(searchLower) ||
-        `${memberInfo.firstName} ${memberInfo.lastName}`.toLowerCase().includes(searchLower)
-      )
-
-      return matchesDocument || matchesMember
+  const filterBySearch = useCallback((rows: Document[], names: typeof memberInfos) => {
+    const search = filters.searchQuery.trim().toLowerCase()
+    if (!search) return rows
+    return rows.filter((document) => {
+      const member = names[document.memberId]
+      return [
+        document.libelle, document.id, document.memberId,
+        member?.firstName, member?.lastName,
+        member && `${member.firstName} ${member.lastName}`,
+      ].some(value => value?.toLowerCase().includes(search))
     })
-  }, [documents, filters.searchQuery, memberInfos])
+  }, [filters.searchQuery])
+
+  const filteredDocuments = useMemo(
+    () => filterBySearch(documents, memberInfos),
+    [documents, filterBySearch, memberInfos],
+  )
 
   // Fonction pour réinitialiser les filtres
   const resetFilters = () => {
@@ -253,10 +249,44 @@ export default function ContractsHistoryPage() {
     openDocument({ url: document.url, filename, title: document.libelle || document.type || 'Document' })
   }
 
+  const loadExportDocuments = async () => {
+    const { limit: _limit, page: _page, ...exportFilters } = queryFilters
+    const rows = await RepositoryFactory.getDocumentRepository().getAllDocuments(exportFilters, { throwOnError: true })
+    const memberIds = [...new Set(rows.map(row => row.memberId).filter(Boolean))]
+    const names = { ...memberInfos }
+    for (const member of await getUsersByIds(memberIds.filter(id => !names[id]))) {
+      if (member.id) names[member.id] = member
+      if (member.matricule) names[member.matricule] = member
+    }
+    const repository = RepositoryFactory.getMemberRepository()
+    await mapWithConcurrency(memberIds.filter(id => !names[id]), 6, async id => {
+      const member = await repository.getMemberById(id)
+      if (member) names[id] = member
+    })
+    return { rows: filterBySearch(rows, names), names }
+  }
+
+  const exportDocuments = async (save: (rows: Document[], names: typeof memberInfos) => Promise<void>) => {
+    setIsExporting(true)
+    try {
+      const { rows, names } = await loadExportDocuments()
+      if (!rows.length) {
+        toast.info('Aucun document à exporter')
+        return
+      }
+      await save(rows, names)
+    } catch (error) {
+      console.error('Erreur lors de l’export des contrats', error)
+      toast.error('Impossible d’exporter l’historique des contrats')
+    } finally {
+      setIsExporting(false)
+    }
+  }
+
   // Exporter Excel
-  const handleExportExcel = async () => {
-    const exportData = filteredDocuments.map((doc: Document) => {
-      const memberInfo = memberInfos[doc.memberId]
+  const saveExcel = async (rows: Document[], names: typeof memberInfos) => {
+    const exportData = rows.map((doc: Document) => {
+      const memberInfo = names[doc.memberId]
       const memberName = memberInfo 
         ? `${memberInfo.firstName} ${memberInfo.lastName}` 
         : doc.memberId
@@ -284,7 +314,7 @@ export default function ContractsHistoryPage() {
   }
 
   // Exporter PDF
-  const handleExportPDF = async () => {
+  const savePDF = async (rows: Document[], names: typeof memberInfos) => {
     const { jsPDF } = await import('jspdf')
     const autoTable = (await import('jspdf-autotable')).default
     const doc = new jsPDF('landscape', 'mm', 'a4')
@@ -297,11 +327,11 @@ export default function ContractsHistoryPage() {
     doc.setFontSize(10)
     doc.setTextColor(100, 100, 100)
     doc.text(`Exporté le ${format(new Date(), 'dd MMMM yyyy à HH:mm', { locale: fr })}`, 14, 22)
-    doc.text(`Total: ${filteredDocuments.length} document(s)`, 14, 27)
+    doc.text(`Total: ${rows.length} document(s)`, 14, 27)
 
     // Table des documents
-    const tableData = filteredDocuments.map((document: Document) => {
-      const memberInfo = memberInfos[document.memberId]
+    const tableData = rows.map((document: Document) => {
+      const memberInfo = names[document.memberId]
       const memberName = memberInfo 
         ? `${memberInfo.firstName} ${memberInfo.lastName}` 
         : document.memberId.substring(0, 15)
@@ -369,8 +399,8 @@ export default function ContractsHistoryPage() {
           <div className="flex gap-2">
             <Button
               variant="outline"
-              onClick={handleExportExcel}
-              disabled={filteredDocuments.length === 0}
+              onClick={() => void exportDocuments(saveExcel)}
+              disabled={isExporting || isLoading || totalDocuments === 0}
               className="bg-white/10 hover:bg-white/20 border-white/20 text-white gap-2"
             >
               <Download className="h-4 w-4" />
@@ -378,8 +408,8 @@ export default function ContractsHistoryPage() {
             </Button>
             <Button
               variant="outline"
-              onClick={handleExportPDF}
-              disabled={filteredDocuments.length === 0}
+              onClick={() => void exportDocuments(savePDF)}
+              disabled={isExporting || isLoading || totalDocuments === 0}
               className="bg-white/10 hover:bg-white/20 border-white/20 text-white gap-2"
             >
               <Download className="h-4 w-4" />

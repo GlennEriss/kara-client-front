@@ -25,7 +25,7 @@ export interface IDocumentRepository extends IRepository {
     getDocumentById(id: string): Promise<Document | null>;
     getDocumentsByContractId(contractId: string): Promise<Document[]>;
     getDocumentsByMemberId(memberId: string): Promise<Document[]>;
-    getAllDocuments(filters?: DocumentFilters): Promise<Document[]>;
+    getAllDocuments(filters?: DocumentFilters, options?: { throwOnError?: boolean }): Promise<Document[]>;
     getPaginatedDocuments(filters?: DocumentFilters): Promise<PaginatedDocuments>;
     getDocuments(params: DocumentListQuery): Promise<DocumentListResult>;
     updateDocument(id: string, data: Partial<Omit<Document, 'id' | 'createdAt'>>): Promise<Document | null>;

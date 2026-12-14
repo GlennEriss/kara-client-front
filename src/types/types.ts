@@ -1591,7 +1591,7 @@ export interface CaisseSpecialeDemandFilters {
   sortBy?: 'date' | 'alphabetical' | 'requestedAmount'
   sortOrder?: 'asc' | 'desc'
   page?: number
-  limit?: number
+  limit?: number | null
 }
 
 /**

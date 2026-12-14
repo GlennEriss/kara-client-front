@@ -63,6 +63,7 @@ export async function readRows(
   module: AdminModule,
   dataset: Dataset,
   caller: MobileCaller,
+  all = false,
 ): Promise<Record<string, any>[]> {
   if (module.key === 'member-requests' && dataset.key === 'duplicates')
     return plain(await services.duplicates.getUnresolvedGroups()).map(
@@ -88,11 +89,8 @@ export async function readRows(
     )
   }
   if (module.key === 'journal') {
-    const snapshot = await services.db
-      .collection(dataset.collection)
-      .orderBy('createdAt', 'desc')
-      .limit(500)
-      .get()
+    const ordered = services.db.collection(dataset.collection).orderBy('createdAt', 'desc')
+    const snapshot = await (all ? ordered : ordered.limit(500)).get()
     return directoryRows(
       services,
       module.key,
@@ -100,11 +98,9 @@ export async function readRows(
       snapshot.docs.map((d) => ({ ...plain(d.data()), id: d.id })),
     )
   }
-  const snap = await services.db
-    .collection(dataset.collection)
-    .limit(10001)
-    .get()
-  if (snap.size > 10000)
+  const source = services.db.collection(dataset.collection)
+  const snap = await (all ? source : source.limit(10001)).get()
+  if (!all && snap.size > 10000)
     throw Error(
       'Le volume de cette section nécessite une recherche plus précise.',
     )
