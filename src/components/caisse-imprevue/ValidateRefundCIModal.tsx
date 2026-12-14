@@ -16,6 +16,7 @@ import { fr } from 'date-fns/locale'
 import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
 import { EARLY_REFUND_PAYOUT_DAYS } from '@/utils/refund-payout'
+import { invalidateAppStats } from '@/lib/invalidateAppStats'
 
 function formatAmount(value: number): string {
   return new Intl.NumberFormat('fr-FR').format(value) + ' FCFA'
@@ -95,6 +96,7 @@ export default function ValidateRefundCIModal({ open, onClose, contractId, refun
       })
 
       toast.success('Demande de remboursement approuvée')
+      invalidateAppStats(queryClient)
       queryClient.invalidateQueries({ queryKey: ['refundsCI', contractId] })
       queryClient.invalidateQueries({ queryKey: ['contractCI', contractId] })
       queryClient.invalidateQueries({ queryKey: ['contractsCI'] })
@@ -123,6 +125,7 @@ export default function ValidateRefundCIModal({ open, onClose, contractId, refun
       })
 
       toast.success('Demande de remboursement refusée')
+      invalidateAppStats(queryClient)
       queryClient.invalidateQueries({ queryKey: ['refundsCI', contractId] })
       queryClient.invalidateQueries({ queryKey: ['contractCI', contractId] })
       queryClient.invalidateQueries({ queryKey: ['contractsCI'] })

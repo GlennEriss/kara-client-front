@@ -14,6 +14,7 @@ import { toast } from "sonner"
 import { CommissionSidebarActionsPlacement } from "./CommissionSidebarActionsPlacement"
 import { CommissionSidebarContentPlacement } from "./CommissionSidebarContentPlacement"
 import { CommissionSidebarHeaderPlacement } from "./CommissionSidebarHeaderPlacement"
+import { invalidateAppStats } from '@/lib/invalidateAppStats'
 
 interface CommissionSidebarPlacementProps {
   commission: CalendarCommissionItem
@@ -89,6 +90,7 @@ export function CommissionSidebarPlacement({
       })
 
       toast.success("Commission payée avec succès")
+      invalidateAppStats(queryClient)
       setShowPayModal(false)
       onClose()
     } catch (error: any) {

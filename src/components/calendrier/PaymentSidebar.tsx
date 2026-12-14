@@ -20,6 +20,7 @@ import { PaymentSidebarActions } from "./PaymentSidebarActions"
 import { PaymentSidebarContent } from "./PaymentSidebarContent"
 import { PaymentSidebarHeader } from "./PaymentSidebarHeader"
 import { CalendarContractLink } from "./CalendarContractLink"
+import { invalidateAppStats } from '@/lib/invalidateAppStats'
 
 interface PaymentSidebarProps {
   payment: CalendarPaymentItem
@@ -111,6 +112,7 @@ export function PaymentSidebar({ payment, onClose }: PaymentSidebarProps) {
       })
 
       toast.success("Versement enregistré avec succès")
+      invalidateAppStats(queryClient)
       setShowPaymentModal(false)
 
       // Invalider les queries pour rafraîchir les données
@@ -118,7 +120,7 @@ export function PaymentSidebar({ payment, onClose }: PaymentSidebarProps) {
         queryKey: ["calendar-caisse-speciale"],
       })
       queryClient.invalidateQueries({
-        queryKey: ["contract", payment.contract.id],
+        queryKey: ["caisse-contract", payment.contract.id],
       })
 
       onClose()

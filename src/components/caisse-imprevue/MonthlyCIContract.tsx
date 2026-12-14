@@ -62,6 +62,8 @@ import RefundDocumentLinkCI from './RefundDocumentLinkCI'
 import RepaySupportCIModal from './RepaySupportCIModal'
 import RequestSupportCIModal from './RequestSupportCIModal'
 import SupportHistorySection from './SupportHistorySection'
+import { invalidateAppStats } from '@/lib/invalidateAppStats'
+import { useQueryClient } from '@tanstack/react-query'
 
 interface MonthlyCIContractProps {
   contract: ContractCI
@@ -259,6 +261,8 @@ export default function MonthlyCIContract({ contract, document: _document, isLoa
 
   // Récupérer les paiements depuis Firestore
   const { data: payments = [] } = usePaymentsCI(contract.id)
+  // Demandes et validations de remboursement : écritures directes, hors `useMutation`.
+  const queryClient = useQueryClient()
   // Seul le dernier versement se supprime (puis le précédent) : comme au crédit spécial.
   const latestVersement = latestCaisseImprevueVersement(payments)
   const createVersementMutation = useCreateVersement()
@@ -1295,6 +1299,7 @@ export default function MonthlyCIContract({ contract, document: _document, isLoa
                       setConfirmApproveRefundId(null)
                       await reloadRefunds()
                       toast.success('Remboursement approuvé')
+                      invalidateAppStats(queryClient)
                     } catch (err: any) {
                       toast.error(err?.message || 'Erreur lors de l\'approbation')
                     }
@@ -1360,9 +1365,11 @@ export default function MonthlyCIContract({ contract, document: _document, isLoa
                         if (refundType === 'FINAL') {
                           await requestFinalRefund(contract.id, refundReasonInput)
                           toast.success('Remboursement final demandé')
+                          invalidateAppStats(queryClient)
                         } else {
                           await requestEarlyRefund(contract.id, { reason: refundReasonInput })
                           toast.success('Retrait anticipé demandé')
+                          invalidateAppStats(queryClient)
                         }
 
                         await reloadRefunds()

@@ -52,6 +52,37 @@ export const APP_STATS_QUERY_KEYS: readonly (readonly string[])[] = [
   ['calendar-credit-speciale'],
   ['overdue-payments'],
   ['upcoming-payouts'],
+  ['upcoming-payments'],
+  ['member-activity-summary'],
+  ['financialReport'],
+  ['financialReportDetails'],
+  ['memberFinancialReport'],
+  // Fiches détail et leurs sous-listes (versements, remboursements, aides…).
+  // Seules les requêtes affichées sont relancées ; les autres sont marquées
+  // périmées et se rechargent à leur prochain affichage. Sans elles, un
+  // versement saisi depuis le calendrier n'apparaissait sur la fiche qu'après
+  // actualisation de la page.
+  ['caisse-contract'],
+  ['caisse-contract-payments'],
+  ['contract-payment-stats'],
+  ['refundsCS'],
+  ['declaredVersementsCS'],
+  ['contractCI'],
+  ['paymentsCI'],
+  ['refundsCI'],
+  ['declaredVersementsCI'],
+  ['support-ci-active'],
+  ['support-ci-history'],
+  ['support-ci-eligibility'],
+  ['creditContract'],
+  ['creditContractsFixedPhase'],
+  ['creditPayments'],
+  ['creditInstallments'],
+  ['creditPenalties'],
+  ['creditHistory'],
+  ['guarantorRemunerations'],
+  ['guarantorPayments'],
+  ['placement'],
 ]
 
 /**

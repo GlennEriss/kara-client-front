@@ -14,6 +14,7 @@ import { getAdminById } from '@/db/admin.db'
 import { ServiceFactory } from '@/factories/ServiceFactory'
 import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
+import { invalidateAppStats } from '@/lib/invalidateAppStats'
 
 function formatAmount(value: number): string {
   return new Intl.NumberFormat('fr-FR').format(value) + ' FCFA'
@@ -79,6 +80,7 @@ export default function ValidateDeclaredVersementCSModal({ open, onClose, contra
       }
 
       toast.success('Déclaration validée')
+      invalidateAppStats(queryClient)
       queryClient.invalidateQueries({ queryKey: ['declaredVersementsCS', contractId] })
       handleClose()
       await onSuccess?.()
@@ -119,6 +121,7 @@ export default function ValidateDeclaredVersementCSModal({ open, onClose, contra
       }
 
       toast.success('Déclaration refusée')
+      invalidateAppStats(queryClient)
       queryClient.invalidateQueries({ queryKey: ['declaredVersementsCS', contractId] })
       setRejectionReason('')
       setShowRejectForm(false)

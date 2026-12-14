@@ -16,6 +16,7 @@ import { fr } from 'date-fns/locale'
 import { toast } from 'sonner'
 import { useQueryClient } from '@tanstack/react-query'
 import { EARLY_REFUND_PAYOUT_DAYS } from '@/utils/refund-payout'
+import { invalidateAppStats } from '@/lib/invalidateAppStats'
 
 function formatAmount(value: number): string {
   return new Intl.NumberFormat('fr-FR').format(value) + ' FCFA'
@@ -96,6 +97,7 @@ export default function ValidateRefundCSModal({ open, onClose, contractId, refun
       })
 
       toast.success('Demande de remboursement approuvée')
+      invalidateAppStats(queryClient)
       queryClient.invalidateQueries({ queryKey: ['refundsCS', contractId] })
       handleClose()
       await onSuccess?.()
@@ -126,6 +128,7 @@ export default function ValidateRefundCSModal({ open, onClose, contractId, refun
       await recomputeNow(contractId)
 
       toast.success('Demande de remboursement archivée')
+      invalidateAppStats(queryClient)
       queryClient.invalidateQueries({ queryKey: ['refundsCS', contractId] })
       setArchiveReason('')
       setShowArchiveForm(false)
