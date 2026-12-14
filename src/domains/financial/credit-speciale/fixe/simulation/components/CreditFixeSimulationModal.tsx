@@ -33,7 +33,7 @@ export default function CreditFixeSimulationModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="!max-w-[92vw] !w-[92vw] max-h-[95vh] overflow-y-auto">
+      <DialogContent className="!max-w-[92vw] !w-[92vw] max-h-[95dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-2xl font-bold text-[#224D62] flex items-center gap-2">
             <Calculator className="h-6 w-6" />

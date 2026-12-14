@@ -52,6 +52,8 @@ import {
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { invalidateAppStats } from '@/lib/invalidateAppStats'
 import { toast } from 'sonner'
 import PaymentCSModal, { PaymentCSFormData } from './PaymentCSModal'
 import PdfDocumentModal from './PdfDocumentModal'
@@ -83,7 +85,17 @@ export default function FreeContract({ id }: Props) {
   // Actions sensibles (modifier/supprimer un versement) : SuperAdmin uniquement.
   const isSuperAdmin = useIsSuperAdmin()
   const deletePaymentMutation = useDeleteContractPayment()
-  const { data, isLoading, isError, error, refetch } = useCaisseContract(id)
+  const queryClient = useQueryClient()
+  const { data, isLoading, isError, error, refetch: refetchContract } = useCaisseContract(id)
+
+  // Les opérations de cette fiche (versement, remboursement, document…) passent
+  // par les services et non par `useMutation` : le rafraîchissement global ne se
+  // déclenchait pas, et listes, calendrier et tableau de bord n'affichaient le
+  // changement qu'après actualisation de la page.
+  const refetch = useCallback(async () => {
+    invalidateAppStats(queryClient)
+    return refetchContract()
+  }, [queryClient, refetchContract])
   const { user } = useAuth()
   const { data: member } = useMember((data as any)?.memberId)
 

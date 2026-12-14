@@ -42,7 +42,8 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertCircle, AlertTriangle, Banknote, Building2, Calendar, CalendarDays, CheckCircle, CheckCircle2, Clock, CreditCard, DollarSign, Download, ExternalLink, Eye, FileText, History, Loader2, RefreshCw, Smartphone, Trash2, TrendingUp, Upload, XCircle } from 'lucide-react'
 import { useRouter } from 'next/navigation'
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useState } from 'react'
+import { invalidateAppStats } from '@/lib/invalidateAppStats'
 import { useForm } from 'react-hook-form'
 import { toast } from 'sonner'
 import PdfDocumentModal from './PdfDocumentModal'
@@ -89,7 +90,7 @@ export default function DailyContract({ id }: Props) {
     isLoading,
     isError,
     error,
-    refetch,
+    refetch: refetchContract,
     daysWithStatus,
     getPaymentForDate,
     getMonthIndexFromStart,
@@ -100,6 +101,15 @@ export default function DailyContract({ id }: Props) {
     isGroupContract,
     totalMonths,
   } = useContractCalendar(id, currentMonth)
+
+  // Les opérations de cette fiche (versement, remboursement, document…) passent
+  // par les services et non par `useMutation` : le rafraîchissement global ne se
+  // déclenchait pas, et listes, calendrier et tableau de bord n'affichaient le
+  // changement qu'après actualisation de la page.
+  const refetch = useCallback(async () => {
+    invalidateAppStats(queryClient)
+    return refetchContract()
+  }, [queryClient, refetchContract])
 
   const { user } = useAuth()
   const { data: member } = useMember((data as any)?.memberId)
@@ -788,7 +798,7 @@ export default function DailyContract({ id }: Props) {
                   Récapitulatif mensuel
                 </CardTitle>
               </CardHeader>
-              <CardContent className="p-4 h-[calc(100vh-340px)] min-h-[540px] overflow-y-auto">
+              <CardContent className="p-4 h-[calc(100dvh-340px)] min-h-[540px] overflow-y-auto">
                 <div className="space-y-3">
                   {Array.from({ length: totalMonths }).map((_, monthIndex) => {
                     const total = getTotalForMonth(monthIndex)
@@ -1643,7 +1653,7 @@ export default function DailyContract({ id }: Props) {
 
       {/* Modal des détails du versement */}
       <Dialog open={showPaymentDetailsModal} onOpenChange={setShowPaymentDetailsModal}>
-        <DialogContent className="w-[95vw] max-w-lg mx-auto max-h-[90vh] flex flex-col">
+        <DialogContent className="w-[95vw] max-w-lg mx-auto max-h-[90dvh] flex flex-col">
           <DialogHeader className="flex-shrink-0">
             <div className="flex items-start justify-between">
               <div className="flex-1">
@@ -2414,7 +2424,7 @@ export default function DailyContract({ id }: Props) {
 
       {/* Modal de versement en retard */}
       <Dialog open={showLatePaymentModal} onOpenChange={setShowLatePaymentModal}>
-        <DialogContent className="w-[95vw] max-w-lg mx-auto max-h-[90vh] flex flex-col">
+        <DialogContent className="w-[95vw] max-w-lg mx-auto max-h-[90dvh] flex flex-col">
           <DialogHeader className="flex-shrink-0">
             <DialogTitle className="text-lg lg:text-xl">Versement en retard</DialogTitle>
             <DialogDescription className="text-sm lg:text-base">

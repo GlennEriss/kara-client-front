@@ -37,6 +37,8 @@ import {
     StatisticsV2,
 } from './index'
 import { StatusFilterChips } from './StatusFilterChips'
+import { TotalsTags } from '@/components/ui/totals-tags'
+import { useCaisseImprevueDemandTotals } from '@/hooks/useSelectionTotals'
 
 function useLocalDebounce<T>(value: T, delay: number): T {
   const [debouncedValue, setDebouncedValue] = useState<T>(value)
@@ -120,6 +122,7 @@ export function ListDemandesV2({
     pagination,
     sort
   )
+  const selectionTotals = useCaisseImprevueDemandTotals(effectiveFilters)
 
   const handleTabChange = (value: string) => {
     setActiveTab(value)
@@ -518,6 +521,15 @@ export function ListDemandesV2({
           </div>
         </CardContent>
       </Card>
+
+      {/* Totaux de la sélection : suivent l’onglet, les filtres et la recherche */}
+      <TotalsTags
+        items={selectionTotals.data?.items ?? []}
+        count={selectionTotals.data?.count}
+        unitLabel="demandes"
+        isLoading={selectionTotals.isPending}
+        error={selectionTotals.isError}
+      />
 
       {/* Liste des demandes */}
       {isLoading ? (

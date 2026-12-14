@@ -39,7 +39,7 @@ const isDashboardPath = (pathname: string) => pathname === '/dashboard' || pathn
 export function AccessDenied() {
   const router = useRouter()
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4 p-6 text-center">
+    <div className="flex min-h-[60dvh] flex-col items-center justify-center gap-4 p-6 text-center">
       <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-red-50">
         <ShieldAlert className="h-8 w-8 text-red-500" />
       </div>

@@ -88,7 +88,7 @@ export default function CreditPenaltyReceiptModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="w-[95vw] max-w-5xl max-h-[90vh] overflow-hidden">
+      <DialogContent className="w-[95vw] max-w-5xl max-h-[90dvh] overflow-hidden">
         <DialogHeader>
           <DialogTitle>Facture de la pénalité</DialogTitle>
           <DialogDescription>
@@ -96,7 +96,7 @@ export default function CreditPenaltyReceiptModal({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[72vh] overflow-y-auto pr-2 space-y-4">
+        <div className="max-h-[72dvh] overflow-y-auto pr-2 space-y-4">
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center justify-between text-base">

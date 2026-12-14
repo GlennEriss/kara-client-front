@@ -70,7 +70,7 @@ export function DetailsContactCard({ request }: DetailsContactCardProps) {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="opacity-0 group-hover:opacity-100 transition-all duration-300 h-8 w-8 p-0 flex-shrink-0"
+                    className="pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-within:opacity-100 transition-all duration-300 h-8 w-8 p-0 flex-shrink-0"
                     onClick={() => {
                       navigator.clipboard.writeText(contact)
                       toast.success('Numéro copié !', { duration: 2000 })

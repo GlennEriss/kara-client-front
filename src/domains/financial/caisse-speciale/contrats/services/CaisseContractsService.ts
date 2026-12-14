@@ -35,8 +35,13 @@ export class CaisseContractsService {
     return CaisseContractsService.instance
   }
 
-  async getContractsWithFilters(filters?: ContractFilters, pagination?: PaginationParams): Promise<PaginatedContracts> {
+  async getContractsWithFilters(filters?: ContractFilters, pagination?: PaginationParams | null): Promise<PaginatedContracts> {
     return this.repo.getContractsWithFilters(filters, pagination)
+  }
+
+  async getContractsForExport(filters: ContractFilters) {
+    const result = await this.repo.getContractsWithFilters(filters, null)
+    return result.items
   }
 
   async getContractsStats(filters?: ContractFilters): Promise<ContractStats> {

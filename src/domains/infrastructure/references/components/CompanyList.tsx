@@ -506,7 +506,7 @@ export default function CompanyList() {
 
       {/* Modal création / édition */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="sm:max-w-[800px] max-h-[90vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-[800px] max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editingCompany ? 'Modifier une entreprise' : 'Nouvelle entreprise'}</DialogTitle>
             <DialogDescription>Renseignez les informations de l'entreprise</DialogDescription>

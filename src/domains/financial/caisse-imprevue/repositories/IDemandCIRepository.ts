@@ -25,7 +25,7 @@ export interface IDemandCIRepository {
    */
   getPaginated(
     filters?: DemandFilters,
-    pagination?: PaginationParams,
+    pagination?: PaginationParams | null,
     sort?: SortParams
   ): Promise<PaginatedDemands>
 

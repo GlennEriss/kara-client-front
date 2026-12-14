@@ -188,11 +188,11 @@ function mapCallLog(id: string, data: Record<string, any>): CallLog {
  * contact », ce qui est le comportement voulu : une relance d'il y a un an
  * n'informe plus sur la situation courante.
  */
-async function listCallLogs(max = 1000): Promise<CallLog[]> {
+async function listCallLogs(max: number | null = 1000): Promise<CallLog[]> {
   const q = query(
     collection(db, firebaseCollectionNames.callLogs),
     orderBy('createdAt', 'desc'),
-    fbLimit(max),
+    ...(max === null ? [] : [fbLimit(max)]),
   )
   const snap = await getDocs(q)
   return snap.docs.map((d) => mapCallLog(d.id, d.data() as Record<string, any>))

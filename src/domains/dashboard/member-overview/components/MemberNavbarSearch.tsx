@@ -140,7 +140,7 @@ export function MemberNavbarSearch() {
       {selectedMemberId && (
         <Suspense fallback={
           <Dialog open={panelOpen} onOpenChange={setPanelOpen}>
-            <ModalContent size="4xl" className="max-h-[88vh] w-[94vw]">
+            <ModalContent size="4xl" className="max-h-[88dvh] w-[94vw]">
               <ModalHeader title="Dossier membre" description="Chargement des informations du membre…" icon={UserRound} />
               <ModalBody role="status" className="flex items-center gap-2 text-sm text-gray-500">
                 <Loader2 className="h-4 w-4 animate-spin" />

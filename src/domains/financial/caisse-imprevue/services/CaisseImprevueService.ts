@@ -280,7 +280,7 @@ export class CaisseImprevueService {
    */
   async getPaginatedDemands(
     filters?: DemandFilters,
-    pagination?: PaginationParams,
+    pagination?: PaginationParams | null,
     sort?: SortParams
   ): Promise<PaginatedDemands> {
     return await this.demandRepository.getPaginated(filters, pagination, sort)

@@ -295,7 +295,7 @@ export class DemandCIRepository implements IDemandCIRepository {
    */
   private async getPaginatedWithSearchMerge(
     filters: DemandFilters,
-    pagination: PaginationParams,
+    pagination: PaginationParams | null,
     sort: SortParams,
     normalizedQuery: string
   ): Promise<PaginatedDemands> {
@@ -307,9 +307,7 @@ export class DemandCIRepository implements IDemandCIRepository {
       'searchableTextFirstNameFirst',
       'searchableTextMatriculeFirst',
     ] as const
-    const fetchLimit = this.hasAdvancedFilters(filters)
-      ? 2000
-      : Math.min(200, pagination.limit * 6) // Suffisant pour déduplication
+    const fetchLimit = pagination ? (this.hasAdvancedFilters(filters) ? 2000 : Math.min(200, pagination.limit * 6)) : null
 
     const buildConstraints = (searchField: string) => {
       const c: any[] = []
@@ -342,7 +340,7 @@ export class DemandCIRepository implements IDemandCIRepository {
 
     const [snap1, snap2, snap3] = await Promise.all(
       searchFields.map((field) =>
-        getDocs(query(collectionRef, ...buildConstraints(field), fbLimit(fetchLimit)))
+        getDocs(query(collectionRef, ...buildConstraints(field), ...(fetchLimit === null ? [] : [fbLimit(fetchLimit)])))
       )
     )
 
@@ -359,12 +357,12 @@ export class DemandCIRepository implements IDemandCIRepository {
 
     const filteredItems = this.applyAdvancedFilters(merged, filters)
     const sortedItems = this.sortDemands(filteredItems, filters, sort)
-    return this.paginateDemands(sortedItems, pagination)
+    return this.paginateDemands(sortedItems, pagination ?? { page: 1, limit: Math.max(1, sortedItems.length) })
   }
 
   async getPaginated(
     filters: DemandFilters = {},
-    pagination: PaginationParams = { page: 1, limit: 10 },
+    pagination: PaginationParams | null = { page: 1, limit: 10 },
     sort: SortParams = { sortBy: 'date', sortOrder: 'desc' }
   ): Promise<PaginatedDemands> {
     const { db, collection, query, where, orderBy, fbLimit, startAfter, getDocs, doc, getDoc, getCountFromServer } = this.firestore
@@ -397,7 +395,7 @@ export class DemandCIRepository implements IDemandCIRepository {
         constraints.push(where('decisionMadeBy', '==', filters.decisionMadeBy))
       }
 
-      if (hasAdvancedFilters) {
+      if (hasAdvancedFilters || pagination === null) {
         constraints.push(orderBy('createdAt', 'desc'))
         const baseSnapshot = await getDocs(query(collectionRef, ...constraints))
         const baseItems: CaisseImprevueDemand[] = []
@@ -407,7 +405,7 @@ export class DemandCIRepository implements IDemandCIRepository {
 
         const filteredItems = this.applyAdvancedFilters(baseItems, filters)
         const sortedItems = this.sortDemands(filteredItems, filters, sort)
-        return this.paginateDemands(sortedItems, pagination)
+        return this.paginateDemands(sortedItems, pagination ?? { page: 1, limit: Math.max(1, sortedItems.length) })
       }
 
       if (sort.sortBy === 'date') {

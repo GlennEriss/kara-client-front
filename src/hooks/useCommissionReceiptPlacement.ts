@@ -3,6 +3,7 @@
 import { useState } from "react"
 import { CommissionPaymentPlacement } from "@/types/types"
 import { RepositoryFactory } from "@/factories/RepositoryFactory"
+import { openPendingWindow } from "@/lib/open-pending-window"
 
 export function useCommissionReceiptPlacement(commission: CommissionPaymentPlacement) {
   const [receiptUrl, setReceiptUrl] = useState<string | null>(null)
@@ -40,9 +41,19 @@ export function useCommissionReceiptPlacement(commission: CommissionPaymentPlace
   }
 
   const downloadReceipt = async () => {
-    const url = receiptUrl || (await generateReceipt())
-    if (url) {
-      window.open(url, "_blank")
+    if (receiptUrl) {
+      window.open(receiptUrl, "_blank")
+      return
+    }
+    // Onglet ouvert avant l'appel Firestore : Safari iOS bloque un window.open tardif.
+    const pendingWindow = openPendingWindow()
+    try {
+      const url = await generateReceipt()
+      if (url) pendingWindow.navigate(url)
+      else pendingWindow.close()
+    } catch (error) {
+      pendingWindow.close()
+      throw error
     }
   }
 

@@ -16,7 +16,7 @@ const Homepage = () => {
   const { toggleMenu, scrollToSection, toggleText, handleRegister } = actions
 
   return (
-    <div className="h-screen bg-white font-montserrat">
+    <div className="h-dvh bg-white font-montserrat">
       {/* Navigation */}
       <nav className={`fixed w-full z-50 transition-all duration-500 ${isScrolled ? 'py-3 navbar-scrolled' : 'py-4'}`} aria-label="Navigation principale">
         <div className="container mx-auto px-4 lg:px-6">

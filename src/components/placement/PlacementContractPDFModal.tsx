@@ -56,7 +56,7 @@ export default function PlacementContractPDFModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="!w-[95vw] !max-w-[1400px] max-h-[95vh] lg:max-h-[95vh] overflow-y-auto lg:overflow-hidden bg-white border-0 shadow-2xl">
+      <DialogContent className="!w-[95vw] !max-w-[1400px] max-h-[95dvh] lg:max-h-[95dvh] overflow-y-auto lg:overflow-hidden bg-white border-0 shadow-2xl">
         <DialogHeader className="flex flex-row items-center justify-between space-y-0 pb-4 lg:pb-6 border-b border-gray-200">
           <div className="flex items-center gap-3">
             <div className="p-2 lg:p-3 rounded-xl bg-gradient-to-br from-[#234D65] to-[#2c5a73] shadow-lg flex-shrink-0">
@@ -89,7 +89,7 @@ export default function PlacementContractPDFModal({
           </Button>
         </DialogHeader>
 
-        <div className="flex-1 h-[calc(95vh-120px)] lg:h-[calc(95vh-150px)] overflow-hidden">
+        <div className="flex-1 h-[calc(95dvh-120px)] lg:h-[calc(95dvh-150px)] overflow-hidden">
           {memberLoading ? (
             <div className="h-full flex items-center justify-center">
               <div className="text-center space-y-3">

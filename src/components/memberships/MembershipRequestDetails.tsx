@@ -26,6 +26,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useParams } from 'next/navigation'
 import { useState } from 'react'
 import { toast } from 'sonner'
+import { openPendingWindow } from '@/lib/open-pending-window'
 
 export default function MembershipRequestDetails() {
   const params = useParams()
@@ -55,7 +56,9 @@ export default function MembershipRequestDetails() {
       return
     }
 
-    // Sinon, essayer de résoudre l'URL (fallback)
+    // Sinon, essayer de résoudre l'URL (fallback). Onglet ouvert avant l'appel
+    // réseau : Safari iOS bloque un window.open tardif.
+    const pendingWindow = openPendingWindow()
     try {
       const url = await resolveAdhesionPdfUrl({
         id: request.id,
@@ -65,13 +68,15 @@ export default function MembershipRequestDetails() {
       })
 
       if (url) {
-        window.open(url, '_blank', 'noopener,noreferrer')
-        } else {
+        pendingWindow.navigate(url)
+      } else {
+        pendingWindow.close()
         toast.error('PDF non disponible', {
           description: 'Aucun PDF d\'adhésion validé n\'a été trouvé pour cette demande',
         })
       }
     } catch (err) {
+      pendingWindow.close()
       console.error('Erreur lors de la résolution du PDF:', err)
       toast.error('Erreur', {
         description: 'Impossible d\'ouvrir le PDF d\'adhésion',

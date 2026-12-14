@@ -432,7 +432,7 @@ export function MembershipsListPage() {
           </DialogHeader>
           <div className="hidden md:block">
             {previewUrl && (
-              <iframe src={`${previewUrl}#toolbar=1`} className="w-full h-[70vh] rounded-lg border" />
+              <iframe src={`${previewUrl}#toolbar=1`} className="w-full h-[70dvh] rounded-lg border" />
             )}
           </div>
           <div className="md:hidden space-y-3">

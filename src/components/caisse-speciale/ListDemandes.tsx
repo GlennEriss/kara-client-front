@@ -63,6 +63,8 @@ import RejectDemandModal from './RejectDemandModal'
 import ReopenDemandModal from './ReopenDemandModal'
 import StatisticsCaisseSpecialeDemandes from './StatisticsCaisseSpecialeDemandes'
 import { StatusFilterBadgesCarousel } from './StatusFilterBadgesCarousel'
+import { TotalsTags } from '@/components/ui/totals-tags'
+import { useCaisseSpecialeDemandTotals } from '@/hooks/useSelectionTotals'
 
 type ViewMode = 'grid' | 'list'
 type DemandSortOption =
@@ -640,6 +642,7 @@ const ListDemandes = () => {
   }
 
   const { data, isLoading, error } = useCaisseSpecialeDemands(queryFilters)
+  const selectionTotals = useCaisseSpecialeDemandTotals(queryFilters)
   const demandes = data?.items ?? []
   const totalCount = data?.total ?? 0
   
@@ -1129,6 +1132,15 @@ const ListDemandes = () => {
       </Card>
 
       {renderPagination()}
+
+      {/* Totaux de la sélection : suivent l’onglet, les filtres et la recherche */}
+      <TotalsTags
+        items={selectionTotals.data?.items ?? []}
+        count={selectionTotals.data?.count}
+        unitLabel="demandes"
+        isLoading={selectionTotals.isPending}
+        error={selectionTotals.isError}
+      />
 
       {/* Tabs de statut (rattachés à la liste) */}
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as any)} className="w-full">

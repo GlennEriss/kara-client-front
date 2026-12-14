@@ -71,6 +71,8 @@ import ReopenDemandModal from './ReopenDemandModal'
 import StatisticsCreditDemandes from './StatisticsCreditDemandes'
 import ValidateDemandModal from './ValidateDemandModal'
 import { getDefaultGuarantorRate } from '@/utils/guarantor-commission'
+import { TotalsTags } from '@/components/ui/totals-tags'
+import { creditDemandTotals } from '@/lib/totals/selection-totals'
 
 type ViewMode = 'grid' | 'list'
 type DemandTab = 'all' | 'pending' | 'approved' | 'rejected'
@@ -1031,6 +1033,7 @@ const ListDemandes = ({
   const startIndex = (currentPage - 1) * itemsPerPage
   const endIndex = startIndex + itemsPerPage
   const currentDemandes = filteredDemandes.slice(startIndex, endIndex)
+  const selectionTotals = React.useMemo(() => creditDemandTotals(filteredDemandes), [filteredDemandes])
 
   // Stats
   const stats = React.useMemo(() => {
@@ -1257,6 +1260,14 @@ const ListDemandes = ({
       </Card>
 
       {renderPagination()}
+
+      {/* Totaux de la sélection : suivent l’onglet, les filtres et la recherche */}
+      <TotalsTags
+        items={selectionTotals}
+        count={filteredDemandes.length}
+        unitLabel="demandes"
+        isLoading={isLoading}
+      />
 
       {/* Tabs de statut (rattachés à la liste) */}
       <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as DemandTab)} className="w-full">

@@ -90,7 +90,7 @@ export function ReopenDemandModalV2({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3 sm:space-y-4 py-2 sm:py-4 max-h-[calc(100vh-12rem)] overflow-y-auto">
+        <div className="space-y-3 sm:space-y-4 py-2 sm:py-4 max-h-[calc(100dvh-12rem)] overflow-y-auto">
           {/* Motif de rejet initial */}
           {previousRejectReason && (
             <div className="space-y-2 rounded-lg bg-red-50 p-3 sm:p-4">

@@ -274,7 +274,7 @@ const DocumentSignableWorkspace: React.FC<DocumentSignableWorkspaceProps> = ({
       </div>
 
       {/* Desktop : panneau de remplissage + aperçu */}
-      <div className="hidden lg:flex h-[calc(100vh-360px)] min-h-[540px] gap-4">
+      <div className="hidden lg:flex h-[calc(100dvh-360px)] min-h-[540px] gap-4">
         {!isAgent && (
           <Card className="w-[400px] h-full overflow-y-auto border border-gray-200 shadow-sm">
             <CardContent className="p-4 space-y-4">

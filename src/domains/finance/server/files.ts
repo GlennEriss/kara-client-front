@@ -165,23 +165,10 @@ export async function getFinanceFile(
         kind,
         page: 1,
       })
-      const result =
-        kind === 'contracts' && query.data.filters
-          ? await presentedContracts(services, module.data, {
-              ...selection,
-              limit: 500,
-            })
-          : await listFinanceRows(services, module.data, {
-              ...selection,
-              limit: 500,
-            })
-      if (result.nextCursor)
-        return mobileJson(
-          {
-            error: 'L’export est limité à 500 dossiers. Réduisez la sélection.',
-          },
-          400,
-        )
+      const fullSelection = { ...selection, cursor: undefined, limit: 1 }
+      const result = kind === 'contracts'
+        ? await presentedContracts(services, module.data, fullSelection, true)
+        : await listFinanceRows(services, module.data, fullSelection, true)
       const exportDate = businessWallTime(new Date())
       const rows = result.items.map((row) =>
         kind === 'settings'

@@ -12,6 +12,7 @@ vi.mock('@/domains/auth/hooks/useAuth', () => ({
 vi.mock('next/navigation', () => ({ usePathname: () => '/memberships' }))
 
 import { isStoredDocumentUrl, useFileAccessAudit } from '../useFileAccessAudit'
+import { openPendingWindow } from '@/lib/open-pending-window'
 
 /** Ancre équipée comme le font jsPDF, xlsx et `downloadFile`. */
 function anchor(download?: string) {
@@ -98,6 +99,22 @@ describe('useFileAccessAudit', () => {
     window.open('about:blank', '_blank')
     window.open('https://wa.me/24177123456?text=bonjour', '_blank')
     expect(logAdminAction).not.toHaveBeenCalled()
+    unmount()
+  })
+
+  it('journalise un document chargé dans un onglet ouvert d\'avance (Safari iOS)', () => {
+    const { unmount } = renderHook(() => useFileAccessAudit())
+    const tab = { closed: false, opener: {}, location: { href: '' }, close: vi.fn() }
+    const open = vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window)
+    const pending = openPendingWindow()
+    open.mockRestore()
+
+    pending.navigate('https://firebasestorage.googleapis.com/v0/b/x/o/adhesion.pdf?alt=media')
+
+    expect(tab.opener).toBeNull()
+    expect(tab.location.href).toContain('adhesion.pdf')
+    expect(logAdminAction).toHaveBeenCalledTimes(1)
+    expect((logAdminAction.mock.calls[0]![0] as any).action).toBe('view')
     unmount()
   })
 

@@ -10,6 +10,7 @@ import { format } from "date-fns"
 import { fr } from "date-fns/locale"
 import { Calendar, CheckCircle2, Clock, CreditCard, PiggyBank, Receipt, User } from "lucide-react"
 import { useShownAmount } from "./useShownAmount"
+import { MobilePdfOpenBar } from "@/components/documents/MobilePdfOpenBar"
 
 interface PaymentSidebarContentCIProps {
   payment: CalendarPaymentItemCI
@@ -366,6 +367,7 @@ export function PaymentSidebarContentCI({
             <CreditCard className="h-4 w-4 text-[#234D65]" />
             Reçu de paiement
           </h4>
+          <MobilePdfOpenBar url={receiptUrl} canOpen={canDownloadDocuments} />
           <iframe
             src={pdfPreviewUrl(receiptUrl, canDownloadDocuments)}
             className="w-full h-[500px] border border-gray-200 rounded-xl"

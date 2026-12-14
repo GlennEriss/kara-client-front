@@ -17,6 +17,7 @@ import { PaymentSidebarActionsCI } from "./PaymentSidebarActionsCI"
 import { PaymentSidebarContentCI } from "./PaymentSidebarContentCI"
 import { PaymentSidebarHeaderCI } from "./PaymentSidebarHeaderCI"
 import { CalendarContractLink } from "./CalendarContractLink"
+import { invalidateAppStats } from '@/lib/invalidateAppStats'
 
 interface PaymentSidebarCIProps {
   payment: CalendarPaymentItemCI
@@ -64,6 +65,7 @@ export function PaymentSidebarCI({ payment, onClose }: PaymentSidebarCIProps) {
       )
 
       toast.success("Versement enregistré avec succès")
+      invalidateAppStats(queryClient)
       setShowPaymentModal(false)
 
       // Invalider les queries pour rafraîchir les données

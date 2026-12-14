@@ -272,7 +272,7 @@ export function MemberOverviewPanel({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <ModalContent size="4xl" className="max-h-[88vh] w-[94vw]">
+      <ModalContent size="4xl" className="max-h-[88dvh] w-[94vw]">
         <ModalHeader
           icon={UserRound}
           title="Vue consolidée du membre"

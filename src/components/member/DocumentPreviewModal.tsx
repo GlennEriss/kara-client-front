@@ -53,7 +53,7 @@ export function DocumentPreviewModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="!w-[95vw] !max-w-5xl max-h-[95vh] overflow-hidden border-0 bg-white shadow-2xl">
+      <DialogContent className="!w-[95vw] !max-w-5xl max-h-[95dvh] overflow-hidden border-0 bg-white shadow-2xl">
         <DialogHeader className="space-y-2">
           <DialogTitle className="text-2xl font-bold text-[#234D65] flex items-center gap-2">
             <FileText className="h-5 w-5" />
@@ -101,7 +101,7 @@ export function DocumentPreviewModal({
                 </div>
               </div>
             ) : (
-              <div className="h-[70vh] overflow-hidden rounded-xl border border-gray-200 bg-white">
+              <div className="h-[70dvh] overflow-hidden rounded-xl border border-gray-200 bg-white">
                 {iframeError ? (
                   <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
                     <Alert className="max-w-lg border-0 bg-gradient-to-r from-red-50 to-rose-50">

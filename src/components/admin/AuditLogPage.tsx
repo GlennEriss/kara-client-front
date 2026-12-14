@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { useListUrlSync } from '@/hooks/useListUrlSync'
 import { PageHero } from '@/components/ui/page-hero'
@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { ListPagination } from '@/components/ui/list-pagination'
 import { StatsCard } from '@/components/ui/stats-card'
 import { useAuditLogs } from '@/hooks/useAuditLog'
-import { AUDIT_ACTION_LABELS, type AuditAction, type AuditLog } from '@/services/audit/auditLog'
+import { AUDIT_ACTION_LABELS, listAuditLogs, type AuditAction, type AuditLog } from '@/services/audit/auditLog'
 import { PERMISSION_MODULES } from '@/constantes/permissions'
 import { exportRowsToExcel } from '@/utils/excel-export'
 import { toast } from 'sonner'
@@ -70,11 +70,11 @@ export default function AuditLogPage() {
     return Array.from(set).sort()
   }, [logs])
 
-  const filtered = useMemo(() => {
+  const filterLogs = useCallback((rows: Awaited<ReturnType<typeof listAuditLogs>>) => {
     const s = search.trim().toLowerCase()
     const fromTs = from ? new Date(`${from}T00:00:00`).getTime() : null
     const toTs = to ? new Date(`${to}T23:59:59`).getTime() : null
-    return logs.filter((l) => {
+    return rows.filter((l) => {
       if (actionFilter !== 'all' && l.action !== actionFilter) return false
       if (moduleFilter !== 'all' && l.module !== moduleFilter) return false
       const ts = l.createdAt.getTime()
@@ -86,7 +86,8 @@ export default function AuditLogPage() {
       }
       return true
     })
-  }, [logs, search, actionFilter, moduleFilter, from, to])
+  }, [search, actionFilter, moduleFilter, from, to])
+  const filtered = useMemo(() => filterLogs(logs), [filterLogs, logs])
 
   // Réinitialiser la page quand les filtres changent.
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE))
@@ -105,11 +106,13 @@ export default function AuditLogPage() {
   const moduleLabel = (key: string) => MODULE_LABELS[key] || key || '—'
 
   const handleExportExcel = async () => {
-    if (filtered.length === 0) {
-      toast.info('Aucune entrée à exporter')
-      return
-    }
     try {
+      const logsToExport = await listAuditLogs(null)
+      const exportRows = filterLogs(logsToExport)
+      if (!exportRows.length) {
+        toast.info('Aucune entrée à exporter')
+        return
+      }
       await exportRowsToExcel({
         fileName: 'journalisation',
         sheetName: 'Journalisation',
@@ -118,7 +121,7 @@ export default function AuditLogPage() {
         extraMeta: [`${stats.admins} administrateur(s)`],
         header: ['Date', 'Heure', 'Administrateur', 'Email', 'Action', 'Module', 'Type de cible', 'Identifiant cible', 'Description'],
         colWidths: [12, 8, 24, 28, 14, 22, 16, 24, 70],
-        rows: filtered.map((l) => [
+        rows: exportRows.map((l) => [
           format(l.createdAt, 'dd/MM/yyyy', { locale: fr }),
           format(l.createdAt, 'HH:mm', { locale: fr }),
           l.adminName,

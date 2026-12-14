@@ -163,7 +163,7 @@ export async function getAdminFile(
       if (['placements', 'vehicles', 'bienfaiteur'].includes(key))
         validateActivityQuery(filters)
       const rows = filterRows(
-        await readRows(access.services, access.module, dataset, access.caller),
+        await readRows(access.services, access.module, dataset, access.caller, true),
         filters,
         key,
       ).map((r) =>
@@ -202,10 +202,6 @@ export async function getAdminFile(
                   ),
                 ),
       )
-      if (rows.length > 2000)
-        throw Error(
-          'Limitez l’export à 2 000 résultats en précisant les filtres.',
-        )
       const columns = [...new Set(rows.flatMap((r) => Object.keys(r)))]
       if (input.format === 'csv') {
         const cell = (v: unknown) =>

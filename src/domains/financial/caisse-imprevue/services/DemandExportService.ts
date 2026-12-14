@@ -53,71 +53,12 @@ export class DemandExportService {
   async fetchDemandsForExport(options: ExportDemandsOptions): Promise<CaisseImprevueDemand[]> {
     const { scopeMode, dateStart, dateEnd, quantity, statusFilters, sortBy } = options
 
-    let demands: CaisseImprevueDemand[] = []
-
-    // Récupérer selon le périmètre
-    if (scopeMode === 'all') {
-      // Récupérer toutes les demandes
-      let page = 1
-      const pageSize = 100
-      while (true) {
-        const result = await this.demandRepository.getPaginated(
-          {},
-          { page, limit: pageSize },
-          { sortBy: 'date', sortOrder: 'desc' }
-        )
-        if (!result.items || result.items.length === 0) break
-        demands.push(...result.items)
-        if (!result.pagination.hasNextPage) break
-        page++
-      }
-    } else if (scopeMode === 'period') {
-      // Récupérer par période
-      let page = 1
-      const pageSize = 100
-      while (true) {
-        const result = await this.demandRepository.getPaginated(
-          { dateStart, dateEnd },
-          { page, limit: pageSize },
-          { sortBy: 'date', sortOrder: 'desc' }
-        )
-        if (!result.items || result.items.length === 0) break
-
-        // Filtrer côté client par dates
-        const filtered = result.items.filter((d) => {
-          const createdAt = d.createdAt instanceof Date ? d.createdAt : new Date(d.createdAt)
-          const start = dateStart ? new Date(dateStart) : null
-          const end = dateEnd ? new Date(dateEnd) : null
-          if (start && end) {
-            end.setHours(23, 59, 59, 999)
-            return createdAt >= start && createdAt <= end
-          }
-          return true
-        })
-
-        demands.push(...filtered)
-        if (!result.pagination.hasNextPage) break
-        page++
-      }
-    } else if (scopeMode === 'quantity') {
-      // Récupérer N premières demandes
-      let page = 1
-      const pageSize = 100
-      while (demands.length < (quantity || 100)) {
-        const result = await this.demandRepository.getPaginated(
-          {},
-          { page, limit: pageSize },
-          { sortBy: 'date', sortOrder: 'desc' }
-        )
-        if (!result.items || result.items.length === 0) break
-        demands.push(...result.items)
-        if (demands.length >= (quantity || 100)) break
-        if (!result.pagination.hasNextPage) break
-        page++
-      }
-      // Limiter à la quantité demandée
-      demands = demands.slice(0, quantity || 100)
-    }
+    const { items } = await this.demandRepository.getPaginated(
+      scopeMode === 'period' ? { dateStart, dateEnd } : {},
+      null,
+      { sortBy: 'date', sortOrder: 'desc' },
+    )
+    let demands = items
 
     // Appliquer les filtres de statut
     if (statusFilters) {
@@ -151,7 +92,7 @@ export class DemandExportService {
       })
     }
 
-    return demands
+    return scopeMode === 'quantity' ? demands.slice(0, quantity || 100) : demands
   }
 
   /**

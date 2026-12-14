@@ -360,7 +360,7 @@ export function WeeklyCallPlan() {
         />
 
         <Dialog open={!!selectedBatch} onOpenChange={(open) => !open && setSelectedBatchId(null)}>
-          <DialogContent className="!max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogContent className="!max-w-4xl max-h-[90dvh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle>Détail du lot d&apos;appels</DialogTitle>
               <DialogDescription>

@@ -25,6 +25,7 @@ import { usePathname } from 'next/navigation'
 import { useAuth } from '@/domains/auth/hooks/useAuth'
 import { logAdminAction } from '@/services/audit/auditLog'
 import { moduleForPath } from '@/constantes/permissions'
+import { DOCUMENT_OPENED_EVENT } from '@/lib/open-pending-window'
 
 /** Deux déclenchements rapprochés du même fichier = un seul téléchargement. */
 const DEDUPE_WINDOW_MS = 1500
@@ -125,6 +126,17 @@ export function useFileAccessAudit() {
       if (isStoredDocumentUrl(href)) record('view', fileNameFromUrl(href as string))
     }
 
+    // Document chargé dans un onglet ouvert d'avance (voir `openPendingWindow`).
+    const onDocumentOpened = (event: Event) => {
+      try {
+        const url = (event as CustomEvent<{ url?: string }>).detail?.url
+        if (isStoredDocumentUrl(url)) record('view', fileNameFromUrl(url as string))
+      } catch {
+        /* idem */
+      }
+    }
+    window.addEventListener(DOCUMENT_OPENED_EVENT, onDocumentOpened)
+
     listeners += 1
     if (!installed) {
       const proto = HTMLAnchorElement.prototype
@@ -171,6 +183,7 @@ export function useFileAccessAudit() {
     }
 
     return () => {
+      window.removeEventListener(DOCUMENT_OPENED_EVENT, onDocumentOpened)
       listeners -= 1
       if (listeners === 0 && installed) {
         HTMLAnchorElement.prototype.click = installed.click

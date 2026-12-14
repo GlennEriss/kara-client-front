@@ -567,7 +567,7 @@ export default function AdminCaisseSettingsPage() {
         {/* Modal d'édition */}
         {editId && (
           <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-2 sm:p-4 overflow-y-auto">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[95vh] sm:max-h-[90vh] overflow-hidden my-4 sm:my-0 flex flex-col">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[95dvh] sm:max-h-[90dvh] overflow-hidden my-4 sm:my-0 flex flex-col">
               <div className="bg-gradient-to-r from-[#234D65] to-[#2c5a73] p-4 sm:p-6 shrink-0">
                 <div className="flex items-start sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0">

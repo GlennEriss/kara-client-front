@@ -11,6 +11,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Calendar, Loader2 } from 'lucide-react'
 import React, { useState } from 'react'
 import { toast } from 'sonner'
+import { invalidateAppStats } from '@/lib/invalidateAppStats'
 
 interface RestMonthModalProps {
   isOpen: boolean
@@ -48,6 +49,7 @@ export default function RestMonthModal({
       const service = ServiceFactory.getCreditSpecialeService()
       await service.recordRestMonth(creditId, monthNumber, trimmed, user.uid, user.displayName)
       toast.success('Mois de repos enregistré.')
+      invalidateAppStats(queryClient)
       setReason('')
       onClose()
       onSuccess?.()
