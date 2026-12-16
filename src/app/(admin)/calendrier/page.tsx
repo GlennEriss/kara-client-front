@@ -209,7 +209,7 @@ function CalendrierPageContent() {
         </div>
       </div>}
 
-      {activeTab !== "vehicles" && <div id="call-plan"><WeeklyCallPlan /></div>}
+      {activeTab !== "vehicles" && <div id="call-plan"><WeeklyCallPlan key={`${searchParams.get('vue') ?? ''}:${searchParams.get('date') ?? ''}`} initialView={searchParams.get('vue') === 'rapports' ? 'reports' : undefined} initialDate={searchParams.get('date')} /></div>}
 
       {/* Contenu principal */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
@@ -371,7 +371,7 @@ function CalendrierPageContent() {
 
       {/* Remises d'argent à venir (CS + CI + Placement) : dues 30 jours après le
           dernier versement (contrat cotisé), la fin du placement, ou la demande
-          de retrait anticipé. Masquées à l'agent de recouvrement. */}
+          de retrait anticipé. Masquées au chargé de relance. */}
       {canSeeAmounts && (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6">
           <UpcomingPayoutsList />

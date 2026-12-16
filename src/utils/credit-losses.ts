@@ -30,7 +30,10 @@ export const SIMPLE_CREDIT_LOSS_RATE = SIMPLE_CREDIT_PENALTY_RATE
 export function buildPostTermPenaltyHistory(contract: CreditContract, payments: CreditPayment[], asOf = new Date()) {
   if (!['FIXE', 'AIDE'].includes(contract.creditType)) return []
   const cycles = getCreditContractCycles(contract)
-  const endedAt = contract.writeOff?.writtenOffAt ?? contract.closedAt ?? contract.dischargedAt ?? (contract.status === 'TRANSFORMED' ? contract.transformedAt : undefined)
+  // La transformation automatique d'un crédit aide (dernière échéance saisie avec un reste)
+  // n'arrête pas les pénalités : le membre doit toujours l'argent tant que le
+  // contrat n'est pas soldé, clôturé ou passé en perte.
+  const endedAt = contract.writeOff?.writtenOffAt ?? contract.closedAt ?? contract.dischargedAt
   const finalCutoff = endedAt && new Date(endedAt) < asOf ? new Date(endedAt) : asOf
   return cycles.flatMap((cycle, index) => {
     const next = cycles[index + 1]?.startedAt
@@ -58,14 +61,48 @@ export function computePostTermPenaltyBalance(contract: CreditContract, payments
   return { history, gross, paid, net: Math.max(0, gross - paid) }
 }
 
+/** Reste à rembourser du cycle en cours d'un crédit fixe / aide, à la date donnée. */
+function simpleCreditCycleRemaining(contract: CreditContract, payments: CreditPayment[], asOf: Date) {
+  const cycle = getCreditContractCycles(contract).filter(cycle => new Date(cycle.startedAt) <= asOf).at(-1)
+  if (!cycle) return null
+  const paid = payments.filter(payment => getCreditPaymentCycleNumber(contract, payment) === cycle.cycleNumber && payment.amount > 0 && new Date(payment.paymentDate) <= asOf).reduce((sum, payment) => sum + payment.amount, 0)
+  return { cycle, remaining: Math.max(0, customRound(cycle.totalAmount - paid)) }
+}
+
 /** Somme non remboursée au-delà du terme, distincte des pénalités. */
 export function simpleCreditUnreturnedAmount(contract: CreditContract, payments: CreditPayment[], asOf = new Date()) {
-  const cycle = getCreditContractCycles(contract).filter(cycle => new Date(cycle.startedAt) <= asOf).at(-1)
-  if (!cycle) return 0
-  const end = addContractMonths(new Date(cycle.firstPaymentDate), Math.max(1, cycle.duration) - 1)
+  const current = simpleCreditCycleRemaining(contract, payments, asOf)
+  if (!current) return 0
+  const end = addContractMonths(new Date(current.cycle.firstPaymentDate), Math.max(1, current.cycle.duration) - 1)
   if (!Number.isFinite(end.getTime()) || end >= asOf) return 0
-  const paid = payments.filter(payment => getCreditPaymentCycleNumber(contract, payment) === cycle.cycleNumber && payment.amount > 0 && new Date(payment.paymentDate) <= asOf).reduce((sum, payment) => sum + payment.amount, 0)
-  return Math.max(0, customRound(cycle.totalAmount - paid))
+  return current.remaining
+}
+
+export interface TransformedAideShortfall {
+  /** Reste à rembourser (capital), base des pénalités : hors manque à gagner. */
+  remaining: number
+  /** Pénalités après terme générées depuis le terme. */
+  generated: number
+  /** Manque à gagner : pénalités après terme pas encore payées (les intérêts, sans le capital). */
+  total: number
+}
+
+/** Nombre d'échéances prévues d'un crédit fixe / aide (échéancier personnalisé compris). */
+export function simpleCreditPlannedInstallments(contract: Pick<CreditContract, 'duration' | 'customSchedule'>): number {
+  const customMonths = (contract.customSchedule ?? []).map((entry, index) => entry.month || index + 1)
+  return Math.max(1, Number(contract.duration) || 0, ...customMonths)
+}
+
+/**
+ * Manque à gagner d'un crédit aide passé automatiquement en « Transformé » :
+ * les pénalités après terme non payées (les intérêts perdus), sans le capital
+ * restant. Suivi dès la transformation, même à 0 FCFA.
+ */
+export function transformedAideShortfall(contract: CreditContract, payments: CreditPayment[], asOf = new Date()): TransformedAideShortfall | null {
+  if (contract.creditType !== 'AIDE' || contract.status !== 'TRANSFORMED') return null
+  const remaining = simpleCreditCycleRemaining(contract, payments, asOf)?.remaining ?? 0
+  const balance = computePostTermPenaltyBalance(contract, payments, asOf)
+  return { remaining, generated: balance.gross, total: balance.net }
 }
 
 export interface SimpleCreditScheduleItem {

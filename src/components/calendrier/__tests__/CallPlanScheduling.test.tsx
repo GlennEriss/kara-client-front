@@ -7,7 +7,7 @@ import { LogCallModal } from '../LogCallModal'
 import { WeeklyCallPlan } from '../WeeklyCallPlan'
 import type { CallPlanItem } from '@/services/call-logs/callPlan'
 
-const mock = vi.hoisted(() => ({ reschedule: vi.fn(), record: vi.fn(), schedule: vi.fn(), complete: vi.fn(), superAdmin: true, plans: [] as unknown[], overdue: [] as unknown[] }))
+const mock = vi.hoisted(() => ({ reschedule: vi.fn(), record: vi.fn(), schedule: vi.fn(), complete: vi.fn(), saveReport: vi.fn(), superAdmin: true, plans: [] as unknown[], overdue: [] as unknown[], myReport: null as unknown, reports: [] as unknown[] }))
 vi.mock('@/hooks/useCallPlans', () => ({
   useRescheduleCallPlan: () => ({ mutateAsync: mock.reschedule, isPending: false }),
   useScheduleCallBatch: () => ({ mutateAsync: mock.schedule, isPending: false }),
@@ -15,6 +15,11 @@ vi.mock('@/hooks/useCallPlans', () => ({
   useOverdueCallPlans: () => ({ data: mock.overdue, isLoading: false }),
   useCompleteCallPlan: () => ({ mutate: mock.complete }),
   useDeleteCallPlan: () => ({ mutate: vi.fn(), isPending: false }),
+}))
+vi.mock('@/hooks/useCallReports', () => ({
+  useMyCallReport: () => ({ data: mock.myReport, isLoading: false }),
+  useCallReports: () => ({ data: mock.reports, isLoading: false, isError: false }),
+  useSaveCallReport: () => ({ mutate: mock.saveReport, isPending: false }),
 }))
 vi.mock('@/hooks/useCallLogs', () => ({ useRecordCall: () => ({ record: mock.record, isPending: false }) }))
 vi.mock('@/hooks/useMyAccess', () => ({ useMyAccess: () => ({ isSuperAdmin: mock.superAdmin, canSeeAmounts: true }) }))
@@ -25,7 +30,7 @@ const target = { personKey: 'uid:m1', name: 'Jeanne', product: 'Crédit Spécial
 const plan = { ...target, id: 'appel-1', batchId: 'lot-1', status: 'planned', scheduledDate: '2026-11-06', assignee } as CallPlanItem
 
 beforeEach(() => {
-  vi.clearAllMocks(); mock.superAdmin = true; mock.plans = []; mock.overdue = []
+  vi.clearAllMocks(); mock.superAdmin = true; mock.plans = []; mock.overdue = []; mock.myReport = null; mock.reports = []
   mock.reschedule.mockResolvedValue(1); mock.record.mockResolvedValue('log-1'); mock.schedule.mockResolvedValue(1)
   vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-08T12:00:00+01:00'))
   vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} })
@@ -87,6 +92,39 @@ describe('choix de date et report', () => {
     fireEvent.change(screen.getByLabelText('Date de la relance'), { target: { value: '2026-12-04' } })
     fireEvent.click(screen.getByRole('button', { name: 'Replanifier' }))
     await waitFor(() => expect(mock.reschedule).toHaveBeenCalledWith({ batchId: 'lot-1', scheduledDate: '2026-12-04', reason: '' }))
+  })
+})
+
+describe('rapport du jour du chargé de relance', () => {
+  const report = { id: 'agent-1_2026-11-08', date: '2026-11-08', authorId: 'agent-1', authorName: 'Agent A', text: '8 appels, 3 promesses.', createdAt: new Date('2026-11-08T17:00:00+01:00'), updatedAt: new Date('2026-11-08T17:00:00+01:00'), editableUntil: new Date('2026-11-08T23:59:59.999+01:00') }
+
+  it('propose de rédiger le rapport le jour des appels et l’envoie', () => {
+    mock.superAdmin = false; mock.plans = [{ ...plan, scheduledDate: '2026-11-08' }]
+    render(<WeeklyCallPlan />)
+    fireEvent.click(screen.getByRole('button', { name: 'Rédiger le rapport' }))
+    fireEvent.change(screen.getByLabelText('Texte du rapport'), { target: { value: '8 appels, 3 promesses.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Envoyer le rapport' }))
+    expect(mock.saveReport).toHaveBeenCalledWith('8 appels, 3 promesses.', expect.any(Object))
+    expect(screen.queryByRole('button', { name: 'Rapports' })).not.toBeInTheDocument()
+  })
+
+  it('permet de corriger le rapport avant minuit, puis le fige', () => {
+    mock.superAdmin = false; mock.plans = [{ ...plan, scheduledDate: '2026-11-08' }]; mock.myReport = report
+    const { unmount } = render(<WeeklyCallPlan />)
+    expect(screen.getByRole('button', { name: 'Modifier' })).toBeInTheDocument()
+    unmount()
+    mock.myReport = { ...report, editableUntil: new Date('2026-11-08T11:00:00+01:00') }
+    render(<WeeklyCallPlan />)
+    expect(screen.queryByRole('button', { name: 'Modifier' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Voir' })).toBeInTheDocument()
+  })
+
+  it('liste les rapports de la semaine pour le super administrateur', () => {
+    mock.reports = [report]
+    render(<WeeklyCallPlan initialView="reports" initialDate="2026-11-08" />)
+    expect(screen.getByText('Agent A')).toBeInTheDocument()
+    expect(screen.getByText('8 appels, 3 promesses.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Exporter la semaine/ })).toBeEnabled()
   })
 })
 

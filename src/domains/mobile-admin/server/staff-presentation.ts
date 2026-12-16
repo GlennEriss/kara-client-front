@@ -18,7 +18,7 @@ export const adminRoleLabels: Record<string, string> = {
   SuperAdmin: 'Super Administrateur',
   Admin: 'Administrateur',
   Secretary: 'Secrétaire',
-  AgentRecouvrement: 'Agent de recouvrement',
+  AgentRecouvrement: 'Chargé de relance',
   GestionnaireVehicules: 'Gestionnaire assurances et prospections',
   AgentProspection: 'Agent de prospection (espace membre)',
 }
@@ -28,7 +28,33 @@ const normalize = (v: unknown) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLocaleLowerCase('fr')
+const gabonTime = (value: unknown) =>
+  new Intl.DateTimeFormat('fr-FR', { timeZone: 'Africa/Libreville', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    .format(new Date(String(value)))
+    .replace(' ', ' à ')
+/** Un rapport du jour se reconnaît à son auteur et à son texte, sans canal ni date prévue. */
+export const isCallReportRow = (row: Row) =>
+  typeof row.authorId === 'string' && typeof row.text === 'string' && !!row.date && !row.channel && !row.scheduledDate
+/** Rapport du jour d'un chargé de relance, présenté pour la liste et la fiche. */
+export function callReportRow(row: Row, now = new Date()): Row {
+  const [year, month, dayOfMonth] = String(row.date).split('-')
+  const created = row.createdAt ? new Date(row.createdAt).getTime() : 0
+  const updated = row.updatedAt ? new Date(row.updatedAt).getTime() : created
+  return {
+    ...row,
+    displayName: `Rapport du ${dayOfMonth}/${month}/${year}`,
+    reportDate: row.date,
+    // Même filtre « auteur » que le journal des relances.
+    adminId: row.authorId,
+    authorName: row.authorName || row.authorEmail || 'Chargé de relance',
+    sentAt: row.createdAt
+      ? `${gabonTime(row.createdAt)}${updated - created > 60_000 ? ` · modifié le ${gabonTime(row.updatedAt)}` : ''}`
+      : '',
+    editable: !!row.editableUntil && now.getTime() < new Date(row.editableUntil).getTime(),
+  }
+}
 export function staffRow(key: string, row: Row, now = new Date()): Row {
+  if (key === 'calls' && isCallReportRow(row)) return callReportRow(row, now)
   if (key === 'admins') {
     const roles = row.roles || (row.role ? [row.role] : ['Admin'])
     return {
@@ -90,7 +116,7 @@ export function filterStaffRows(rows: Row[], input: Row, key: string) {
   const filtered = rows.filter((row) => {
     const haystack =
       key === 'calls'
-        ? [row.name, row.matricule, row.summary, row.adminName]
+        ? [row.name, row.matricule, row.summary, row.adminName, row.authorName, row.text]
         : [
             row.displayName,
             row.id,
@@ -114,7 +140,7 @@ export function filterStaffRows(rows: Row[], input: Row, key: string) {
       return false
     for (const k of ['channel', 'outcome', 'product', 'adminId', 'status'])
       if (input[k] && row[k] !== input[k]) return false
-    const date = day(row.scheduledDate || row.createdAt)
+    const date = row.reportDate || day(row.scheduledDate || row.createdAt)
     if ((input.from && date < input.from) || (input.to && date > input.to))
       return false
     return true
@@ -201,6 +227,22 @@ export async function staffOverview(
       createdAt: new Date(r.createdAt || 0),
       promiseToPayAt: r.promiseToPayAt ? new Date(r.promiseToPayAt) : undefined,
     }) as CallLog
+  if (dataset === 'reports') {
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Libreville' }).format(new Date())
+    const mine = all.find((r) => r.authorId === caller.claims.uid && r.date === today)
+    return {
+      total: selected.length,
+      today: all.filter((r) => r.date === today).length,
+      authors: new Set(all.map((r) => r.authorId)).size,
+      myToday: mine ? { id: mine.id, editable: !!mine.editable } : null,
+      canWrite: !caller.access.isSuperAdmin,
+      admins: [
+        ...new Map(
+          all.map((r) => [r.authorId, { value: r.authorId, label: r.authorName || 'Chargé de relance' }]),
+        ).values(),
+      ],
+    }
+  }
   return {
     ...(dataset === 'logs'
       ? callLogSummary(selected.map(asLog), all.map(asLog))
@@ -227,6 +269,13 @@ export async function staffOverview(
   }
 }
 export function staffExportRow(key: string, row: Row): Record<string, unknown> {
+  if (key === 'calls' && row.reportDate)
+    return {
+      Jour: row.reportDate,
+      'Chargé de relance': row.authorName || '',
+      Envoi: row.sentAt || '',
+      Rapport: row.text || '',
+    }
   if (key === 'calls' && row.scheduledDate)
     return {
       'Date prévue': row.scheduledDate,

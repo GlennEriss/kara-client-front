@@ -1,7 +1,7 @@
 import { isCreditContractOverdue } from '@/utils/credit-contract-overdue'
 import { caisseSpecialeFinalRefundEligibility, caisseImprevueFinalRefundEligibility } from '@/services/refunds/final-refund-policy'
 import { projectContractCard } from './contract-card'
-import { computeMissedEarningsBalance, computePostTermPenaltyBalance } from '@/utils/credit-losses'
+import { computeMissedEarningsBalance, computePostTermPenaltyBalance, transformedAideShortfall } from '@/utils/credit-losses'
 import {
   isCreditContractEnded,
   computeWriteOffLoss,
@@ -22,6 +22,7 @@ import {
   resolveContractEndAt,
 } from '@/services/caisse/contractDates'
 import {
+  formatForfaitCI,
   getPaymentDueDate,
   getContractEndDate,
   getMonthPeriod,
@@ -407,9 +408,9 @@ export async function presentedContracts(
             {
               value: r.subscriptionCIID,
               label:
-                r.subscriptionCILabel ||
-                r.subscriptionCICode ||
-                r.subscriptionCIID,
+                r.subscriptionCICode || r.subscriptionCILabel
+                  ? formatForfaitCI(r.subscriptionCICode, r.subscriptionCILabel)
+                  : r.subscriptionCIID,
             },
           ]),
       ).values(),
@@ -558,6 +559,7 @@ export async function projectFinanceContract(
         ? date(civilDayToTimestamp(value))
         : null
     const unpaid = penaltyRows.filter((p) => !p.paid)
+    const shortfall = transformedAideShortfall(contract, normalized, wallNow)
     cardCredit = {
       startAt: weekly ? civilDate(starts.startDate) : date(starts.startDate),
       initialStartAt: starts.hasExtension
@@ -581,18 +583,18 @@ export async function projectFinanceContract(
           }
         : {}),
       fixedPhase: fixed || null,
-      losses: isCreditContractEnded(row.status)
+      losses: isCreditContractEnded(row.status) || shortfall
         ? {
             unpaidPenalties: unpaid.reduce(
               (sum, p) => sum + number(p.amount),
               computePostTermPenaltyBalance(contract, normalized, wallNow).net,
             ),
             unpaidPenaltiesCount: unpaid.length,
-            missedEarnings: computeMissedEarningsBalance(
-              contract,
-              normalized,
-              wallNow,
-            ).net,
+            // Crédit aide transformé : manque à gagner = reste + pénalités impayées.
+            missedEarnings: shortfall
+              ? shortfall.total
+              : computeMissedEarningsBalance(contract, normalized, wallNow).net,
+            ...(shortfall ? { shortfall } : {}),
             ...(row.writeOff
               ? { writeOff: computeWriteOffLoss(contract) }
               : {}),

@@ -2,7 +2,7 @@
 
 import { ServiceFactory } from '@/factories/ServiceFactory'
 import type { CreditContract } from '@/types/types'
-import { computeMissedEarningsBalance, computePostTermPenaltyBalance } from '@/utils/credit-losses'
+import { computeMissedEarningsBalance, computePostTermPenaltyBalance, transformedAideShortfall, type TransformedAideShortfall } from '@/utils/credit-losses'
 import { useQuery } from '@tanstack/react-query'
 
 export interface CreditContractLoss {
@@ -11,12 +11,15 @@ export interface CreditContractLoss {
   unpaidPenaltiesCount: number
   /** Manque à gagner restant, après les encaissements (même calcul que la fiche du contrat). */
   missedEarnings: number
+  /** Crédit aide transformé : reste à rembourser + pénalités impayées. */
+  transformedShortfall?: TransformedAideShortfall | null
 }
 
 /**
  * Pertes des contrats donnés : pénalités impayées et manque à gagner.
  * Charge les versements et pénalités de chaque contrat : à réserver à une
- * liste courte (les contrats terminés de l'onglet « En perte »).
+ * liste courte (les contrats terminés de l'onglet « En perte », les crédits
+ * aide transformés).
  */
 export function useCreditContractsLosses(contracts: CreditContract[], enabled = true) {
   const ids = contracts.map((contract) => contract.id).sort()
@@ -39,6 +42,7 @@ export function useCreditContractsLosses(contracts: CreditContract[], enabled = 
               unpaidPenalties: penalties.reduce((sum, penalty) => sum + (Number(penalty.amount) || 0), computePostTermPenaltyBalance(contract, payments).net),
               unpaidPenaltiesCount: penalties.length,
               missedEarnings: computeMissedEarningsBalance(contract, payments).net,
+              transformedShortfall: transformedAideShortfall(contract, payments),
             },
           ]
         }),

@@ -270,13 +270,14 @@ export interface MembershipRequestAction {
 /**
  * Module d'origine de la notification
  */
-export type NotificationModule = 'memberships' | 'vehicule' | 'caisse_speciale' | 'caisse_imprevue' | 'bienfaiteur' | 'placement' | 'credit_speciale' | 'boutique'
+export type NotificationModule = 'memberships' | 'vehicule' | 'caisse_speciale' | 'caisse_imprevue' | 'bienfaiteur' | 'placement' | 'credit_speciale' | 'boutique' | 'recouvrement'
 
 /**
  * Type de notification
  */
 export type NotificationType =
   | 'birthday_reminder' // Anniversaire (J-2, J, J+1)
+  | 'call_report_submitted' // Rapport du jour d'un chargé de relance (super admin)
   | 'new_request' // Nouvelle demande d'adhésion
   | 'status_update' // Changement de statut
   | 'reminder' // Rappel générique
@@ -2941,13 +2942,13 @@ export const USER_ROLE_LABELS: Record<UserRole, string> = {
   Admin: 'Administrateur',
   SuperAdmin: 'Super Administrateur',
   Secretary: 'Secrétaire',
-  AgentRecouvrement: 'Agent de recouvrement',
+  AgentRecouvrement: 'Chargé de relance',
   GestionnaireVehicules: 'Gestionnaire assurances et prospections',
   AgentProspection: 'Agent de prospection (espace membre)',
 }
 
 // Rôles considérés comme administrateurs
-// Les rôles restreints (agent de recouvrement, gestionnaire des véhicules) accèdent à
+// Les rôles restreints (chargé de relance, gestionnaire des véhicules) accèdent à
 // l'espace admin, limités par les cases cochées sur leur fiche (voir RESTRICTED_ROLE_TEMPLATES).
 export const ADMIN_ROLES: UserRole[] = ['Admin', 'SuperAdmin', 'Secretary', 'AgentRecouvrement', 'GestionnaireVehicules']
 export const STAFF_ROLES: UserRole[] = [...ADMIN_ROLES, 'AgentProspection']

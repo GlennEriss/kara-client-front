@@ -25,7 +25,7 @@ export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
   SuperAdmin: 'Super Administrateur',
   Admin: 'Administrateur',
   Secretary: 'Secrétaire',
-  AgentRecouvrement: 'Agent de recouvrement',
+  AgentRecouvrement: 'Chargé de relance',
   GestionnaireVehicules: 'Gestionnaire assurances et prospections',
   AgentProspection: 'Agent de prospection (espace membre)',
 }

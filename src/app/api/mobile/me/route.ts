@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
     return mobileJson({
       uid: account.uid, email: account.email ?? caller.claims.email ?? '',
       displayName: account.displayName || 'Administrateur KARA',
-      roleLabel: caller.access.isSuperAdmin ? 'Super administrateur' : caller.access.restrictedRole === 'AgentRecouvrement' ? 'Agent de recouvrement' : 'Administrateur',
+      roleLabel: caller.access.isSuperAdmin ? 'Super administrateur' : caller.access.restrictedRole === 'AgentRecouvrement' ? 'Chargé de relance' : 'Administrateur',
       mustChangePassword: caller.mustChangePassword,
       capabilities: mobileCapabilities(caller.access),
     })

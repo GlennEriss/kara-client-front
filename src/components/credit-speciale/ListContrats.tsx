@@ -715,6 +715,16 @@ const ContractFilters = ({
 // Composant principal
 /** Pertes d'un contrat terminé (onglet « En perte »). */
 const ContractLossSummary = ({ loss }: { loss?: CreditContractLoss }) => {
+  const shortfall = loss?.transformedShortfall
+  if (shortfall) {
+    const fcfa = (value: number) => `${Math.round(value).toLocaleString('fr-FR')} FCFA`
+    return (
+      <div className="mt-1 space-y-0.5 text-[11px] font-medium text-rose-700 tabular-nums">
+        <span className="inline-flex rounded-md bg-rose-100 px-1.5 py-0.5">Manque à gagner {fcfa(shortfall.total)}</span>
+        <p className="text-rose-600/80">Pénalités de 10 % par mois sur le reste de {fcfa(shortfall.remaining)}</p>
+      </div>
+    )
+  }
   if (!loss || (loss.unpaidPenalties <= 0 && loss.missedEarnings <= 0)) return null
   return (
     <div className="mt-1 space-y-0.5 text-[11px] font-medium text-rose-700 tabular-nums">
@@ -869,6 +879,12 @@ const ListContrats = ({
     [contrats, isLossTab]
   )
   const { data: lossesById, isLoading: isLoadingLosses } = useCreditContractsLosses(endedContrats, isLossTab)
+  // Crédits aide transformés : tag « Manque à gagner » dans tous les onglets.
+  const transformedAides = React.useMemo(
+    () => (isLossTab ? [] : contrats.filter((contract) => contract.creditType === 'AIDE' && contract.status === 'TRANSFORMED')),
+    [contrats, isLossTab]
+  )
+  const { data: transformedLossesById } = useCreditContractsLosses(transformedAides, transformedAides.length > 0)
   // Onglets « Partie fixe » / « Hors partie fixe » : contrats spéciale non
   // clôturés dont les intérêts ne courent plus / courent encore. La phase se
   // déduit des versements, chargés pour ces seuls contrats.
@@ -886,7 +902,7 @@ const ListContrats = ({
     (isLossTab && endedContrats.length > 0 && isLoadingLosses) ||
     (isFixedPhaseTab && fixedPhaseCandidates.length > 0 && isLoadingFixedPhase)
   const getContractLoss = (contractId: string): CreditContractLoss | undefined =>
-    isLossTab ? lossesById?.get(contractId) : undefined
+    isLossTab ? lossesById?.get(contractId) : transformedLossesById?.get(contractId)
   const getContractFixedPhase = (contractId: string): CreditContractFixedPhase | undefined =>
     isFixedPhaseTab ? fixedPhaseById?.get(contractId) : undefined
   const { uploadSignedContract, replaceSignedContract } = useCreditContractMutations()

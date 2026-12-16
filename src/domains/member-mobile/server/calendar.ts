@@ -1,5 +1,6 @@
 import { computeCreditInstallments } from '@/utils/credit-installments'
 import { computeDueAt } from '@/services/caisse/contractDates'
+import { formatForfaitCI } from '@/utils/caisse-imprevue-utils'
 import type { CreditContract, CreditPayment } from '@/types/types'
 import type { Firestore } from 'firebase-admin/firestore'
 import { mobileDateKey } from '@/domains/mobile/contracts'
@@ -541,7 +542,9 @@ export async function ownedCalendarContract(
       label,
       format: format || 'text',
       value:
-        format === 'date'
+        key === 'subscriptionCILabel'
+          ? formatForfaitCI(c.subscriptionCICode, c.subscriptionCILabel)
+          : format === 'date'
           ? iso(c[key])
           : typeof c[key] === 'number'
             ? c[key]

@@ -66,7 +66,7 @@ async function resolveAccess(
 export interface MyAccess {
   isLoading: boolean
   isSuperAdmin: boolean
-  /** Rôle restreint (agent de recouvrement, gestionnaire des véhicules) : pas de tableau de bord ni de pages hors modules. */
+  /** Rôle restreint (chargé de relance, gestionnaire des véhicules) : pas de tableau de bord ni de pages hors modules. */
   isAgent: boolean
   /** Clé du rôle restreint, ou null. */
   restrictedRole: string | null

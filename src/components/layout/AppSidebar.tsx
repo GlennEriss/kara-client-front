@@ -347,7 +347,7 @@ export function AppSidebar() {
   const { isSuperAdmin, isAgent, can } = useMyAccess();
 
   // Un item est visible si sa route n'est pas restreinte ou si l'admin a la permission « view ».
-  // L'agent de recouvrement n'a pas de tableau de bord.
+  // Le chargé de relance (rôle AgentRecouvrement) n'a pas de tableau de bord.
   const canSeeUrl = (url: string) => {
     if (isAgent && (url === "/dashboard" || url.startsWith("/dashboard/"))) return false;
     const required = requiredViewPermissionForPath(url);

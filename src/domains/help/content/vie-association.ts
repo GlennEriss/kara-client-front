@@ -159,7 +159,7 @@ export const documentsAssociationHelp: HelpTopic = {
           type: 'definitions',
           items: [
             { term: 'Dernière version', text: 'C’est toujours le dernier texte publié qui fait foi.' },
-            { term: 'Agent de recouvrement', text: 'Il consulte les documents, sans les remplir, les télécharger ni les publier.' },
+            { term: 'Chargé de relance', text: 'Il consulte les documents, sans les remplir, les télécharger ni les publier.' },
             { term: 'Publication', text: 'Enregistrer des champs ne suffit pas : seule l’action Publier rend la nouvelle version visible aux membres.' },
             { term: 'Signatures', text: 'Contrôlez le nom, la qualité et la signature de chaque signataire avant publication.' },
           ],

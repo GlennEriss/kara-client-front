@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { NextResponse, type NextRequest } from 'next/server'
 import { mobileJson } from '@/domains/mobile/server/access'
+import { formatForfaitCI } from '@/utils/caisse-imprevue-utils'
 import { requireFinanceCaller } from './authorization'
 import { createFinanceServices } from './services'
 import { financeContractDetail } from './read-model'
@@ -53,7 +54,7 @@ export async function getFinanceLookups(
       rows = (await services.caisseImprevue.getActiveSubscriptions()).map(
         (row) => ({
           value: row.id,
-          label: `${row.code} · ${row.label || ''} · ${row.amountPerMonth} FCFA`,
+          label: `${formatForfaitCI(row.code, row.label)} · ${row.amountPerMonth} FCFA`,
         }),
       )
     else if (source === 'agents') {

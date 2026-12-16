@@ -128,6 +128,10 @@ function NotificationItem({
     } else if (notification.module === 'vehicule') {
       // Déclaration envoyée par un membre : file « À valider » des véhicules.
       onNavigate(notification.metadata?.prospectId ? '/vehicules/prospection' : notification.type === 'vehicle_declared' ? '/vehicules?vue=a-valider' : '/vehicules')
+    } else if (notification.module === 'recouvrement') {
+      // Rapport du jour d'un chargé de relance : onglet Rapports du planning.
+      const date = typeof notification.metadata?.date === 'string' ? notification.metadata.date : ''
+      onNavigate(`/calendrier?vue=rapports${date ? `&date=${date}` : ''}#call-plan`)
     } else if (notification.module === 'boutique') {
       // Boutique soumise par un membre : l'annuaire l'affiche dans sa file
       // « À valider ».
@@ -193,15 +197,17 @@ export default function NotificationBell() {
     useUnreadNotifications(50)
   // Rôles restreints : seulement les notifications de leurs modules (ex. déclarations
   // de véhicules pour le gestionnaire des véhicules).
-  const { isAgent, can } = useMyAccess()
-  const notifications = isAgent
-    ? allNotifications.filter((notification) => {
-        const key =
-          notification.type === 'birthday_reminder' ? 'birthdays' : NOTIFICATION_MODULE_PERMISSION[notification.module]
-        return !!key && can(`${key}.view`)
-      })
-    : allNotifications
-  const unreadCount = isAgent ? notifications.filter((notification) => !notification.isRead).length : allUnreadCount
+  // Les rapports de relance ne concernent que le super administrateur.
+  const { isAgent, isSuperAdmin, can } = useMyAccess()
+  const notifications = allNotifications.filter((notification) => {
+    if (notification.module === 'recouvrement') return isSuperAdmin
+    if (!isAgent) return true
+    const key =
+      notification.type === 'birthday_reminder' ? 'birthdays' : NOTIFICATION_MODULE_PERMISSION[notification.module]
+    return !!key && can(`${key}.view`)
+  })
+  const hiddenUnread = allNotifications.filter((notification) => !notification.isRead).length - notifications.filter((notification) => !notification.isRead).length
+  const unreadCount = isAgent ? notifications.filter((notification) => !notification.isRead).length : Math.max(0, allUnreadCount - hiddenUnread)
   const markAsReadMutation = useMarkNotificationAsRead()
   const markAllAsReadMutation = useMarkAllNotificationsAsRead()
 

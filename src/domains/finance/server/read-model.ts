@@ -28,7 +28,7 @@ import {
   getCreditContractCycles,
   getCreditPaymentMonthNumber,
 } from '@/utils/credit-speciale-history'
-import { getMonthPeriod } from '@/utils/caisse-imprevue-utils'
+import { formatForfaitCI, getMonthPeriod } from '@/utils/caisse-imprevue-utils'
 import { contractBonusSummary } from '@/services/caisse/contractLabels'
 import { summarizeCIPayments } from '@/services/caisse-imprevue/paymentStats'
 import { computeCreditInstallments } from '@/utils/credit-installments'
@@ -129,6 +129,10 @@ export async function enrichFinanceRows(
       memberEmail: row.memberEmail || row.clientEmail || member?.email || null,
       memberWhatsapp: row.memberWhatsapp || member?.whatsappNumber || null,
       memberPhotoUrl: row.memberPhotoUrl || member?.photoURL || null,
+      // Affichage uniforme « Forfait A » ; le code reste intact pour les calculs.
+      ...(module === 'caisse-imprevue' && (row.subscriptionCICode || row.subscriptionCILabel)
+        ? { subscriptionCILabel: formatForfaitCI(row.subscriptionCICode, row.subscriptionCILabel) }
+        : {}),
       module,
     }
   })

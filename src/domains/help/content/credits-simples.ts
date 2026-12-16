@@ -148,10 +148,11 @@ export const creditAideHelp: HelpTopic = {
             { term: 'Durée', text: '3 mois au plus.' },
             {
               term: 'Transformation',
-              text: 'Si, au 3e mois, il reste une somme à payer, le contrat passe au statut « Transformé » : le solde restant est à reprendre en crédit spécial.',
+              text: 'Si, à la dernière échéance prévue (la 1re, la 2e ou la 3e selon la durée du contrat), il reste une somme à payer, le contrat passe au statut « Transformé » : le solde restant est à reprendre en crédit spécial.',
             },
+            { term: 'Manque à gagner (contrat transformé)', text: 'Dès la transformation, la fiche et la liste affichent un tag « Manque à gagner » : les pénalités après terme non payées, c’est-à-dire les intérêts perdus, sans le capital restant. Il vaut 0 FCFA jusqu’à la première pénalité, puis augmente chaque mois tant que le contrat reste dans la caisse aide.' },
             { term: 'Montant non remboursé', text: 'Somme du prêt qui n’a pas été remboursée après le terme, hors pénalités.' },
-            { term: 'Pénalités après terme', text: '10 % du montant non remboursé à chaque échéance mensuelle après le terme, sans capitalisation. Le suivi s’arrête lors du remboursement complet ou de la transformation effective du crédit ; les anciennes pénalités restent consultables.' },
+            { term: 'Pénalités après terme', text: '10 % du montant non remboursé à chaque échéance mensuelle après le terme, sans capitalisation. Elles continuent après la transformation automatique et s’arrêtent au remboursement complet, à la clôture ou au passage en perte ; les anciennes pénalités restent consultables et payables.' },
           ],
         },
         {
@@ -162,7 +163,7 @@ export const creditAideHelp: HelpTopic = {
       ],
     },
     statusesSection([
-      { term: 'Transformé', text: 'Le crédit n’était pas soldé au 3e mois : le reste est à transformer en crédit spécial.' },
+      { term: 'Transformé', text: 'Le crédit n’était pas soldé à sa dernière échéance prévue : le reste est à transformer en crédit spécial. Les versements ne sont plus modifiables ; le manque à gagner et les pénalités après terme restent suivis sur le contrat.' },
     ]),
     {
       kind: 'faq',
