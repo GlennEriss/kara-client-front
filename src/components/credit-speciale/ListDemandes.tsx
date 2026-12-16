@@ -68,7 +68,9 @@ import CreditSimulationModal from './CreditSimulationModal'
 import DeleteCreditDemandModal from './DeleteCreditDemandModal'
 import EditCreditDemandModal from './EditCreditDemandModal'
 import ReopenDemandModal from './ReopenDemandModal'
-import StatisticsCreditDemandes from './StatisticsCreditDemandes'
+import StatisticsCreditDemandes, { type CreditDemandStatsSelection } from './StatisticsCreditDemandes'
+import { TabExplanation, TermExplanationsToggle } from '@/components/ui/term-explanations'
+import { CREDIT_DEMAND_TERMS } from '@/lib/explanations/finance-terms'
 import ValidateDemandModal from './ValidateDemandModal'
 import { getDefaultGuarantorRate } from '@/utils/guarantor-commission'
 import { TotalsTags } from '@/components/ui/totals-tags'
@@ -77,6 +79,19 @@ import { creditDemandTotals } from '@/lib/totals/selection-totals'
 type ViewMode = 'grid' | 'list'
 type DemandTab = 'all' | 'pending' | 'approved' | 'rejected'
 type CreditTypeFilter = CreditType | 'all'
+
+const CREDIT_DEMAND_TAB_LABELS: Record<DemandTab, string> = {
+  all: 'Toutes',
+  pending: 'En attente',
+  approved: 'Approuvées',
+  rejected: 'Rejetées',
+}
+
+const CREDIT_TYPE_LABELS: Record<CreditType, string> = {
+  SPECIALE: 'Crédit spécial',
+  FIXE: 'Crédit fixe',
+  AIDE: 'Caisse aide',
+}
 
 /** Carousel de badges pour les onglets (vue mobile), comme credit-fixe/simulation et caisse-speciale/demandes */
 function DemandTabBadgesCarousel({
@@ -740,6 +755,24 @@ const ListDemandes = ({
     setCurrentPage(1)
   }
 
+  // Carte encadrée : celle dont le chiffre correspond à la liste affichée.
+  const statsSelection: CreditDemandStatsSelection | null =
+    activeTab === 'all' && !isCreditTypeLocked && filters.creditType !== 'all'
+      ? filters.creditType
+      : activeTab
+
+  // Comme les demandes d'adhésion : une carte affiche la liste qu'elle compte,
+  // donc repart des filtres par défaut avant de poser son onglet.
+  const handleSelectStats = (selection: CreditDemandStatsSelection) => {
+    handleResetFilters()
+    if (selection === 'SPECIALE' || selection === 'FIXE' || selection === 'AIDE') {
+      setFilters((prev) => ({ ...prev, creditType: selection }))
+      setActiveTab('all')
+    } else {
+      setActiveTab(selection)
+    }
+  }
+
   const handlePageChange = (page: number) => {
     setCurrentPage(page)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -1106,17 +1139,12 @@ const ListDemandes = ({
   return (
     <div className="space-y-8 animate-in fade-in-0 duration-500">
       {/* Statistiques */}
-      <StatisticsCreditDemandes 
-        status={
-          activeTab === 'all' 
-            ? undefined 
-            : activeTab === 'pending' 
-              ? 'PENDING' 
-              : activeTab === 'approved'
-                ? 'APPROVED'
-                : 'REJECTED'
-        }
+      {/* Chiffres globaux, identiques sur tous les onglets : chaque carte ouvre la liste qu'elle compte. */}
+      <TermExplanationsToggle />
+      <StatisticsCreditDemandes
         creditType={forcedCreditType}
+        selected={statsSelection}
+        onSelect={handleSelectStats}
       />
 
       {/* Filtres */}
@@ -1335,6 +1363,15 @@ const ListDemandes = ({
             stats={stats}
           />
         </div>
+        <TabExplanation
+          items={[
+            { label: CREDIT_DEMAND_TAB_LABELS[activeTab], text: CREDIT_DEMAND_TERMS[activeTab] },
+            filters.creditType && filters.creditType !== 'all' && {
+              label: CREDIT_TYPE_LABELS[filters.creditType],
+              text: CREDIT_DEMAND_TERMS[filters.creditType],
+            },
+          ]}
+        />
       </Tabs>
 
       {/* Liste des demandes */}

@@ -518,6 +518,12 @@ export class ContractCIRepository implements IContractCIRepository {
                 contracts = await this.filterOverdueContracts(contracts);
             }
 
+            // Aide en cours : le contrat garde l'identifiant de son aide tant
+            // qu'elle n'est ni remboursée ni refusée.
+            if (normalizedFilters?.supportInProgress) {
+                contracts = contracts.filter((contract) => Boolean(contract.currentSupportId));
+            }
+
             // Filtrer par montants du contrat
             contracts = this.applyContractAmountFilters(contracts, normalizedFilters);
             // Filtrer par métriques paiements/supports (sous-collections)
@@ -640,6 +646,7 @@ export class ContractCIRepository implements IContractCIRepository {
                 active,
                 finished,
                 canceled,
+                withSupport: filteredContracts.filter((contract) => Boolean(contract.currentSupportId)).length,
                 totalAmount,
                 activePercentage: total > 0 ? (active / total) * 100 : 0,
                 finishedPercentage: total > 0 ? (finished / total) * 100 : 0,

@@ -79,8 +79,8 @@ describe('Export des contrats de Crédit spécial', () => {
       await waitFor(() => expect(writePdf).toHaveBeenCalled())
       const pdf = writePdf.mock.calls[0][0] as string
       for (const contract of contracts) expect(pdf).toContain(contract.id)
-      expect(pdf).toContain('Total: 13 contrat')
-      expect(pdf).toContain('Page 2/')
+      expect(pdf).toContain('13 contrat')
+      expect(pdf).toContain('Page 2 / ')
     }
   })
 })

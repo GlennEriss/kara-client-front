@@ -3,7 +3,7 @@ import path from 'path'
 import React from 'react'
 import { beforeEach, describe, expect, it } from 'vitest'
 
-import PlacementContractPDF from '../PlacementContractPDF'
+import PlacementContractPDF, { listPlacementContractFields } from '../PlacementContractPDF'
 import PlacementFinalQuittancePDF from '../PlacementFinalQuittancePDF'
 
 const countPages = (buffer: Buffer): number =>
@@ -44,6 +44,12 @@ describe('documents de placement', () => {
     const buffer = await renderToBuffer(<PlacementContractPDF placement={placement} member={member} />)
     expect(countPages(buffer)).toBe(1)
   }, 60_000)
+
+  it('ne montre pas le taux de commission dans le contrat remis au membre', () => {
+    const fields = listPlacementContractFields({ placement, member })
+    expect(fields.map((field) => field.key)).not.toContain('placement.rate')
+    expect(fields.some((field) => /taux/i.test(field.label))).toBe(false)
+  })
 
   it('produit le procès-verbal de liquidation du placement sur une page A4', async () => {
     const commissions = [1, 2, 3, 4, 5, 6].map((index) => ({

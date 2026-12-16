@@ -68,14 +68,15 @@ export const buildPlacementContractFields = ({ placement, member }: PlacementCon
         field('placement.amountDigits', 'Montant mis à disposition :', amount > 0 ? `${formatAmount(amount)} FCFA` : ''),
         field('placement.amountWords', 'En lettres :', amount > 0 ? `${numberToWords(amount)} francs CFA` : ''),
       ],
+      // Le taux de commission n'apparaît pas dans le contrat remis au membre.
       [
         field('placement.period', 'Durée de l’engagement :', placement.periodMonths ? `${placement.periodMonths} mois` : ''),
-        field('placement.rate', 'Taux de commission :', placement.rate != null ? `${placement.rate} %` : ''),
+        field('placement.payoutMode', 'Versement des commissions :', PAYOUT_MODE_LABELS[placement.payoutMode]),
       ],
       [field('placement.startDate', 'Date de début :', optionalDate(placement.startDate), 'date'), field('placement.endDate', 'Date de fin prévue :', optionalDate(placement.endDate), 'date')],
       [
-        field('placement.payoutMode', 'Versement des commissions :', PAYOUT_MODE_LABELS[placement.payoutMode]),
         field('placement.handoverDate', 'Remise des fonds :', optionalDate(placement.handoverDate), 'date'),
+        field('placement.handoverLocation', 'Lieu de remise :', placement.handoverLocation),
       ],
     ] as FieldRow[],
     emergency: [

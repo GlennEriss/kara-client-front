@@ -241,18 +241,19 @@ export async function getAdminFile(
           ),
         )
       }
-      const { jsPDF } = await import('jspdf')
-      const autoTable = (await import('jspdf-autotable')).default
-      const pdf = new jsPDF({ orientation: 'landscape' })
-      pdf.setFontSize(18).text(`LE KARA — ${access.module.label}`, 12, 18)
-      autoTable(pdf, {
-        startY: 28,
-        head: [columns],
-        body: rows.map((r) => columns.map((k) => String(r[k] ?? ''))),
-        horizontalPageBreak: true,
-        horizontalPageBreakRepeat: columns.includes('id') ? 0 : undefined,
-        headStyles: { fillColor: [35, 77, 101] },
-        styles: { fontSize: 8, cellWidth: 35 },
+      // Même design que l'export de la liste des membres sur le site.
+      const { createBrandedListPdf } = await import('@/lib/pdf/brand-pdf')
+      const { brandLogoFromFile } = await import('@/lib/pdf/brand-pdf-server')
+      const pdf = await createBrandedListPdf({
+        title: access.module.label,
+        lines: [`${rows.length} ligne(s) exportée(s)`],
+        cards: [{ label: 'Lignes exportées', value: String(rows.length), tone: 'info' }],
+        headers: columns,
+        rows: rows.map((r) => columns.map((k) => String(r[k] ?? ''))),
+        logo: await brandLogoFromFile(),
+        ...(columns.length > 7
+          ? { wide: { cellWidth: 35, repeatColumn: columns.includes('id') ? 0 : undefined } }
+          : {}),
       })
       return mobileJson(
         payload(

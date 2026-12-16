@@ -1,4 +1,5 @@
 import type { HelpTopic } from '../entities/help.types'
+import { CAISSE_SPECIALE_LIST_GUIDE, LIST_EXPLANATIONS_FAQ } from './list-guide'
 
 export const caisseSpecialeHelp: HelpTopic = {
   key: 'caisse-speciale',
@@ -38,6 +39,7 @@ export const caisseSpecialeHelp: HelpTopic = {
     {
       kind: 'howto',
       blocks: [
+        ...CAISSE_SPECIALE_LIST_GUIDE,
         {
           type: 'steps',
           title: 'De la demande au contrat',
@@ -68,7 +70,8 @@ export const caisseSpecialeHelp: HelpTopic = {
             'À l’échéance, un admin peut confirmer la remise. Le superadmin peut la confirmer avant la fin des 30 jours. Le contrat n’est clôturé qu’après saisie de la remise effective et téléversement de la preuve.',
             'Dans la liste des contrats, le filtre « Retrait anticipé » distingue les dossiers en cours (argent non remis) des retraits finalisés (remise effectuée).',
             'Cliquez sur « Générer le procès-verbal de liquidation » : l’aperçu PDF s’ouvre immédiatement. Complétez les informations manquantes, contrôlez le montant, puis téléchargez le document pour signature.',
-            'Une demande de remboursement en attente ou approuvée peut être annulée, avec un motif.',
+            'Une demande de remboursement en attente ou approuvée peut être annulée : le motif est obligatoire, la demande est conservée et le statut du contrat est rétabli.',
+            'Une demande enregistrée depuis l’application mobile suit le même parcours : PDF signé et justificatif obligatoires, puis validation. Le délai de 30 jours ne démarre qu’à l’approbation.',
           ],
         },
       ],
@@ -89,7 +92,7 @@ export const caisseSpecialeHelp: HelpTopic = {
             },
             { term: 'Pénalités et bonus', text: 'Les pénalités sont retirées du bonus, jamais de l’épargne elle-même.' },
             { term: 'Remboursement final', text: 'Disponible au terme du contrat même si des cotisations restent impayées, ou lorsque toutes les échéances sont soldées. Seules les sommes versées et le bonus applicable sont remboursés ; une seule demande à la fois.' },
-            { term: 'Retrait anticipé', text: 'Possible après au moins un versement si les échéances ne sont pas toutes soldées. Le contrat est clôturé à la confirmation de la remise des fonds.' },
+            { term: 'Retrait anticipé', text: 'Possible après au moins un versement si les échéances ne sont pas toutes soldées. Le montant retiré ne peut pas dépasser le total versé. Le contrat est clôturé à la confirmation de la remise des fonds.' },
             {
               term: 'Procès-verbal de liquidation',
               text: 'Il peut être préparé avant la demande. Sans remboursement enregistré, la date et le mode de règlement restent à compléter ; si une demande existe, ses informations sont reprises automatiquement.',
@@ -109,6 +112,7 @@ export const caisseSpecialeHelp: HelpTopic = {
         {
           type: 'definitions',
           items: [
+            { term: 'Brouillon', text: 'Contrat préparé mais pas encore démarré : il n’est pas compté dans Actifs.' },
             { term: 'Actif', text: 'Contrat à jour.' },
             { term: 'Retard (J+0..3)', text: 'Échéance dépassée depuis 3 jours au plus : pas encore de pénalité.' },
             { term: 'Retard (J+4..12)', text: 'Échéance dépassée de 4 à 12 jours : des pénalités s’appliquent.' },
@@ -125,6 +129,7 @@ export const caisseSpecialeHelp: HelpTopic = {
         {
           type: 'faq',
           items: [
+            LIST_EXPLANATIONS_FAQ,
             {
               question: 'Pourquoi le bonus est-il plus faible que prévu ?',
               answer: 'Parce qu’il ne compte que les mois payés, qu’il s’arrête au dernier mois payé à l’heure en cas d’impayé, et que les pénalités en sont retirées.',

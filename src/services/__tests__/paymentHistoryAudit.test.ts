@@ -63,7 +63,10 @@ describe('audit des autres historiques PDF', () => {
     expect(doc.getNumberOfPages()).toBeGreaterThan(2)
     expect(doc.output()).toContain('08:44')
     expect(doc.output()).toContain('22 500 FCFA')
-    const bodyPositions = positions.filter(p => !(typeof p.text === 'string' && p.text.startsWith('Page ')))
+    // Pied de page de marque : pagination, libellé du document, « LE KARA ».
+    const isFooter = (text: unknown) =>
+      typeof text === 'string' && (text.startsWith('Page ') || text.startsWith('Historique des versements') || text === 'LE KARA')
+    const bodyPositions = positions.filter(p => !isFooter(p.text))
     expect(bodyPositions.every(p => p.y < doc.internal.pageSize.getHeight() - 17)).toBe(true)
   })
 

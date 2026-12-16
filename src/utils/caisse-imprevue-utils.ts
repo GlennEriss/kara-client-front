@@ -152,3 +152,17 @@ export function getContractEndDate(contract: {
   }
   return getPaymentDueDate(contract, duration - 1)
 }
+
+/**
+ * Nom affiché d'un forfait Caisse Imprévue, toujours au même format :
+ * « Forfait A ». Le code (A à E) fait foi ; le libellé enregistré est un texte
+ * libre (« FORFAIT-A », « Forfait C »…) utilisé seulement sans code.
+ */
+export function formatForfaitCI(code?: unknown, label?: unknown): string {
+  const cleanCode = String(code ?? '').trim().toUpperCase()
+  if (cleanCode) return `Forfait ${cleanCode}`
+  const cleanLabel = String(label ?? '').trim()
+  const fromLabel = cleanLabel.match(/^forfait[\s_-]*([a-z0-9]+)$/i)
+  if (fromLabel) return `Forfait ${fromLabel[1].toUpperCase()}`
+  return cleanLabel || '-'
+}

@@ -170,8 +170,10 @@ export default function FiltersPlacement({
         </div>
 
         {/* Critères complémentaires aux onglets */}
-        <div className="grid grid-cols-1 gap-3 border-t border-gray-100 pt-4 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="flex flex-col gap-1">
+        {/* Les plages (deux champs) prennent deux colonnes : dans un quart de
+            largeur, deux champs date débordaient de leur bloc. */}
+        <div className="grid grid-cols-1 gap-3 border-t border-gray-100 pt-4 sm:grid-cols-2 lg:grid-cols-6">
+          <label className="flex min-w-0 flex-col gap-1">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Durée</span>
             <select
               className={selectClass}
@@ -184,7 +186,7 @@ export default function FiltersPlacement({
             </select>
           </label>
 
-          <label className="flex flex-col gap-1">
+          <label className="flex min-w-0 flex-col gap-1">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Contrat</span>
             <select
               className={selectClass}
@@ -197,46 +199,46 @@ export default function FiltersPlacement({
             </select>
           </label>
 
-          <div className="flex flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-1 sm:col-span-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">Montant (FCFA)</span>
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <input
                 type="text"
                 inputMode="numeric"
                 placeholder="Min"
-                className={`${selectClass} w-full placeholder-gray-400`}
+                className={`${selectClass} w-full min-w-0 flex-1 placeholder-gray-400`}
                 value={filters.amountMin}
                 onChange={(e) => onAmountChange('amountMin')(e.target.value)}
               />
-              <span className="text-gray-400">—</span>
+              <span className="shrink-0 text-gray-400">—</span>
               <input
                 type="text"
                 inputMode="numeric"
                 placeholder="Max"
-                className={`${selectClass} w-full placeholder-gray-400`}
+                className={`${selectClass} w-full min-w-0 flex-1 placeholder-gray-400`}
                 value={filters.amountMax}
                 onChange={(e) => onAmountChange('amountMax')(e.target.value)}
               />
             </div>
           </div>
 
-          <div className="flex flex-col gap-1">
+          <div className="flex min-w-0 flex-col gap-1 sm:col-span-2">
             <span className="text-xs font-semibold uppercase tracking-wider text-gray-500">
               Prochaine échéance
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 items-center gap-2">
               <input
                 type="date"
                 aria-label="Échéance à partir du"
-                className={`${selectClass} w-full`}
+                className={`${selectClass} w-full min-w-0 flex-1`}
                 value={filters.dueFrom}
                 onChange={(e) => set({ dueFrom: e.target.value })}
               />
-              <span className="text-gray-400">—</span>
+              <span className="shrink-0 text-gray-400">—</span>
               <input
                 type="date"
                 aria-label="Échéance jusqu'au"
-                className={`${selectClass} w-full`}
+                className={`${selectClass} w-full min-w-0 flex-1`}
                 value={filters.dueTo}
                 onChange={(e) => set({ dueTo: e.target.value })}
               />

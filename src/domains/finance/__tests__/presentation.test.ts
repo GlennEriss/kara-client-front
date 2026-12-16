@@ -198,6 +198,29 @@ describe('lecture financière pour les cartes natives', () => {
       distribution: [{ key: 'STANDARD', value: 37 }],
     })
   })
+  it('crédit spécial : onglet « Hors partie fixe » et carte Actifs alignée sur l’onglet', () => {
+    const credit = (id: string, status: string, fixedPhase = false) => ({
+      ...row(id, 'SPECIALE', status),
+      financeView: { ...row(id, 'SPECIALE', status).financeView, fixedPhase },
+    })
+    const rows = [
+      credit('A', 'ACTIVE'),
+      credit('B', 'PARTIAL'),
+      credit('C', 'PARTIAL', true),
+      credit('D', 'CLOSED'),
+    ]
+    expect(filterPresentedRows(rows, { tab: 'nonFixed' }).map((r) => r.id)).toEqual(['A', 'B'])
+    expect(summarizePresentedRows(rows, 'credit-speciale').active).toBe(3)
+  })
+  it('onglet « Aide en cours » : contrats avec une aide non remboursée, clos compris', () => {
+    const rows = [
+      { ...row('A'), currentSupportId: 'S1' },
+      { ...row('B', 'STANDARD', 'FINISHED'), currentSupportId: 'S2' },
+      row('C'),
+      { ...row('D'), currentSupportId: null },
+    ]
+    expect(filterPresentedRows(rows, { tab: 'support' }).map((r) => r.id)).toEqual(['A', 'B'])
+  })
   it('conserve les variantes charitables dans l’onglet de famille et permet le type exact', () => {
     const rows = [row('A'), row('B', 'STANDARD_CHARITABLE'), row('C', 'LIBRE')]
     expect(
@@ -287,5 +310,56 @@ it('compte le retard calculé et retire les statuts masqués de la répartition 
   expect(summarizePresentedRows(rows, 'credit-speciale')).toMatchObject({
     overdue: 1,
     distribution: [{ key: 'OVERDUE', value: 1 }, { key: 'ACTIVE', value: 1 }],
+  })
+})
+
+describe('onglets des caisses, alignés sur l’admin web', () => {
+  const caisseRow = (id: string, status: string, overdueBand: 'J0_3' | 'J4_PLUS' | null = null) => {
+    const base = row(id, 'STANDARD', status)
+    return {
+      ...base,
+      financeView: { ...base.financeView, overdue: overdueBand !== null, overdueBand, isCaisse: true },
+    }
+  }
+
+  it('« Actifs » retient les contrats de caisse en cours, sans brouillons ; les onglets de type gardent les brouillons', () => {
+    const rows = [
+      caisseRow('A', 'ACTIVE'),
+      caisseRow('B', 'EARLY_REFUND_PENDING'),
+      caisseRow('C', 'DRAFT'),
+      caisseRow('D', 'CLOSED'),
+      caisseRow('E', 'CANCELED'),
+    ]
+    expect(filterPresentedRows(rows, { tab: 'active' }).map((r) => r.id)).toEqual(['A', 'B'])
+    expect(filterPresentedRows(rows, { tab: 'open' }).map((r) => r.id)).toEqual(['A', 'B', 'C'])
+  })
+
+  it('filtre l’onglet Retard par tranche', () => {
+    const rows = [caisseRow('A', 'ACTIVE', 'J0_3'), caisseRow('B', 'LATE_WITH_PENALTY', 'J4_PLUS'), caisseRow('C', 'ACTIVE')]
+    expect(filterPresentedRows(rows, { tab: 'overdue' }).map((r) => r.id)).toEqual(['A', 'B'])
+    expect(filterPresentedRows(rows, { tab: 'overdue', overdueBand: 'J4_PLUS' }).map((r) => r.id)).toEqual(['B'])
+  })
+
+  it('compte une échéance dépassée comme un retard, même si le statut est resté Actif', async () => {
+    const services = {
+      csPayments: { listPayments: async () => [] },
+      csRefunds: { listRefunds: async () => [] },
+    } as unknown as FinanceServices
+    const presented = await projectFinanceContract(
+      services,
+      'caisse-speciale',
+      {
+        id: 'CS1',
+        status: 'ACTIVE',
+        caisseType: 'STANDARD',
+        monthlyAmount: 10000,
+        monthsPlanned: 12,
+        contractStartAt: '2026-01-10T00:00:00+01:00',
+        nextDueAt: '2026-12-10T00:00:00+01:00',
+        createdAt: '2026-01-01',
+      },
+      new Date('2026-12-16T12:00:00Z'),
+    )
+    expect(presented.financeView).toMatchObject({ overdue: true, overdueBand: 'J4_PLUS', isCaisse: true })
   })
 })

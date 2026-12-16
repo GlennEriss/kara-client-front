@@ -49,6 +49,7 @@ const mockJsPDF = vi.fn(() => ({
   setFont: vi.fn(),
   setFontSize: vi.fn(),
   text: vi.fn(),
+  splitTextToSize: vi.fn((value: string) => [value]),
   roundedRect: vi.fn(),
   circle: vi.fn(),
   addImage: vi.fn(),

@@ -39,6 +39,10 @@ import { useCaisseImprevueContractsRealtimeSync } from '@/hooks/caisse-imprevue/
 import { cn } from '@/lib/utils'
 import { CONTRACT_CI_STATUS_LABELS, ContractCI, ContractCIStatus } from '@/types/types'
 import { getContractEndDate as computeContractEndDate } from '@/utils/caisse-imprevue-utils'
+import { CAISSE_IMPREVUE_EXPORT_COLUMNS, caisseImprevueExportRow } from '@/lib/exports/caisse-contract-export'
+import { RepositoryFactory } from '@/factories/RepositoryFactory'
+import { mapWithConcurrency } from '@/utils/mapWithConcurrency'
+import { useActiveSupport } from '@/hooks/caisse-imprevue/useActiveSupport'
 import {
     AlertCircle,
     Ban,
@@ -52,6 +56,7 @@ import {
     FileEdit,
     FileText,
     Grid3X3,
+    HandCoins,
     List,
     MoreVertical,
     Plus,
@@ -65,7 +70,12 @@ import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import DeleteContractCIModal from './DeleteContractCIModal'
 import ReplaceContractCIModal from './ReplaceContractCIModal'
-import StatisticsCI from './StatisticsCI'
+import StatisticsCI, { type StatisticsCISelection } from './StatisticsCI'
+import { TabExplanation, TermExplanationsToggle } from '@/components/ui/term-explanations'
+import {
+  CAISSE_IMPREVUE_CONTRACT_SUBFILTERS as SUBFILTER_TERMS,
+  CAISSE_IMPREVUE_CONTRACT_TABS as TAB_TERMS,
+} from '@/lib/explanations/finance-terms'
 import UploadContractCIModal from './UploadContractCIModal'
 import ValidateMemberSignedModal from './ValidateMemberSignedModal'
 const ViewContractCIModal = dynamic(() => import('./ViewContractCIModal'), {
@@ -95,7 +105,7 @@ const FREQUENCY_LABELS = {
 }
 
 type ViewMode = 'grid' | 'list'
-type ContractTabValue = 'all' | 'active' | 'DAILY' | 'MONTHLY' | 'overdue' | 'currentMonth' | 'rescinded'
+type ContractTabValue = 'all' | 'active' | 'DAILY' | 'MONTHLY' | 'overdue' | 'currentMonth' | 'support' | 'rescinded'
 
 type ContractTabItem = {
   value: ContractTabValue
@@ -104,7 +114,17 @@ type ContractTabItem = {
   isDanger?: boolean
 }
 
-const CONTRACT_TAB_VALUES: ContractTabValue[] = ['all', 'active', 'DAILY', 'MONTHLY', 'currentMonth', 'overdue', 'rescinded']
+const CONTRACT_TAB_VALUES: ContractTabValue[] = ['all', 'active', 'DAILY', 'MONTHLY', 'currentMonth', 'overdue', 'support', 'rescinded']
+type ClosedSubFilterValue = 'all' | 'FINISHED' | 'CANCELED'
+
+// Le statut se choisit uniquement par les onglets ; l'onglet Clos garde le
+// détail terminé / résilié qu'offrait l'ancien select du panneau de filtres.
+const CLOSED_SUBFILTER_OPTIONS: { value: ClosedSubFilterValue; label: string }[] = [
+  { value: 'all', label: 'Tous' },
+  { value: 'FINISHED', label: 'Terminés' },
+  { value: 'CANCELED', label: 'Résiliés' },
+]
+
 const isContractTabValue = (value: string): value is ContractTabValue =>
   CONTRACT_TAB_VALUES.includes(value as ContractTabValue)
 
@@ -139,6 +159,7 @@ function hasActiveContractFilters(filters: ContractCIFilters): boolean {
       filters.nextDueAtFrom ||
       filters.nextDueAtTo ||
       filters.overdueOnly ||
+      filters.supportInProgress ||
       (filters.earlyWithdrawal && filters.earlyWithdrawal !== 'all') ||
       typeof filters.monthlyAmountMin === 'number' ||
       typeof filters.monthlyAmountMax === 'number' ||
@@ -178,6 +199,45 @@ const ModernSkeleton = () => (
     </CardContent>
   </Card>
 )
+
+/**
+ * Aide (support) pas encore remboursée : visible sur la carte et dans le
+ * tableau. Lue seulement pour les contrats qui en ont une.
+ */
+function SupportInProgressBadge({ contractId, compact = false }: { contractId: string; compact?: boolean }) {
+  const { data: support, isLoading } = useActiveSupport(contractId)
+  const pending = support?.status === 'PENDING_ADMIN'
+  const remaining = Number(support?.amountRemaining ?? support?.amount ?? 0)
+  const label = pending ? 'Aide en attente de validation' : 'Aide à rembourser'
+  const amount = isLoading ? '…' : `${remaining.toLocaleString('fr-FR')} FCFA`
+  if (compact) {
+    return (
+      <span
+        className="mt-1 inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-800"
+        title={label}
+      >
+        <HandCoins className="h-3 w-3 shrink-0" />
+        {pending ? 'Aide à valider' : `Aide : ${amount}`}
+      </span>
+    )
+  }
+  return (
+    <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-2">
+      <p className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-800">
+        <HandCoins className="h-3.5 w-3.5 shrink-0" />
+        {label}
+      </p>
+      <p className="mt-0.5 text-sm font-bold tabular-nums text-amber-900">
+        {amount}
+        {support && !pending && Number(support.amount) > 0 ? (
+          <span className="ml-1 text-[11px] font-normal text-amber-700">
+            sur {Number(support.amount).toLocaleString('fr-FR')} FCFA accordés
+          </span>
+        ) : null}
+      </p>
+    </div>
+  )
+}
 
 type ContractCIGridCardProps = {
   contract: ContractCI
@@ -282,6 +342,8 @@ function ContractCIGridCard({
         </div>
 
         <EarlyWithdrawalCardSummary refund={earlyWithdrawal} />
+
+        {contract.currentSupportId ? <SupportInProgressBadge contractId={contract.id} /> : null}
 
         {/* Stats grid */}
         <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3">
@@ -398,7 +460,8 @@ export default function ListContractsCISection() {
     { value: 'MONTHLY', label: 'Mensuel', icon: Calendar },
     { value: 'currentMonth', label: 'Mois en cours', icon: Calendar },
     { value: 'overdue', label: 'Retard', icon: AlertCircle, isDanger: true },
-    { value: 'rescinded', label: 'Résiliés', icon: Ban },
+    { value: 'support', label: 'Aide en cours', icon: HandCoins },
+    { value: 'rescinded', label: 'Clos', icon: Ban },
   ]
   
   // État pour l'onglet actif (Tous, Journalier, Mensuel, Retard, Mois en cours)
@@ -408,10 +471,11 @@ export default function ListContractsCISection() {
     (searchParams.get('tab') as ContractTabValue) || 'all',
   )
 
+  const [closedSubFilter, setClosedSubFilter] = useState<ClosedSubFilterValue>('all')
+
   // États
   const [filters, setFilters] = useState<ContractCIFilters>({
     search: searchParams.get('q') || '',
-    status: 'all' as ContractCIStatus | 'all',
     earlyWithdrawal: (
       ['IN_PROGRESS', 'FINALIZED'].includes(searchParams.get('withdrawal') || '')
         ? searchParams.get('withdrawal')
@@ -423,7 +487,6 @@ export default function ListContractsCISection() {
     createdAtTo: undefined,
     nextDueAtFrom: undefined,
     nextDueAtTo: undefined,
-    overdueOnly: false,
     monthlyAmountMin: undefined,
     monthlyAmountMax: undefined,
     contractAmountMin: undefined,
@@ -483,7 +546,11 @@ export default function ListContractsCISection() {
         activeTab === 'DAILY' || activeTab === 'MONTHLY'
           ? activeTab
           : (filters.paymentFrequency || 'all'),
-      overdueOnly: activeTab === 'overdue' ? true : Boolean(filters.overdueOnly),
+      // Les onglets sont la seule source du statut (la portée exclut ou
+      // retient les contrats clos) et du retard.
+      status: activeTab === 'rescinded' ? closedSubFilter : 'all',
+      overdueOnly: activeTab === 'overdue',
+      supportInProgress: activeTab === 'support',
     }
 
     if (activeTab === 'currentMonth') {
@@ -502,9 +569,11 @@ export default function ListContractsCISection() {
     }
 
     return nextFilters
-  }, [filters, activeTab])
+  }, [filters, activeTab, closedSubFilter])
 
-  const listScope: ContractListScope = activeTab === 'all' ? 'all' : activeTab === 'rescinded' ? 'closed' : 'open'
+  // Une aide reste à rembourser même si le contrat est clos : l'onglet couvre tous les contrats.
+  const listScope: ContractListScope =
+    activeTab === 'all' || activeTab === 'support' ? 'all' : activeTab === 'rescinded' ? 'closed' : 'open'
   const { data: contractsPage, isLoading, error, refetch } = useContractsCIPage(effectiveFilters, listScope, currentPage, itemsPerPage)
   const selectionTotals = useCaisseImprevueContractTotals(effectiveFilters, listScope)
   const currentContracts = useMemo(() => contractsPage?.items ?? [], [contractsPage])
@@ -539,18 +608,41 @@ export default function ListContractsCISection() {
   const handleFiltersChange = (newFilters: ContractCIFilters) => {
     const withdrawalChanged = newFilters.earlyWithdrawal !== filters.earlyWithdrawal
     const hasWithdrawalFilter = newFilters.earlyWithdrawal && newFilters.earlyWithdrawal !== 'all'
-    const nextFilters = withdrawalChanged && hasWithdrawalFilter
-      ? { ...newFilters, status: 'all' as const, overdueOnly: false }
-      : newFilters
-    setFilters(nextFilters)
+    setFilters(newFilters)
     if (withdrawalChanged && hasWithdrawalFilter) setActiveTab('all')
     setCurrentPage(1)
+  }
+
+  // Carte encadrée : celle dont le chiffre correspond à la liste affichée.
+  const statsSelection: StatisticsCISelection | null =
+    activeTab === 'all'
+      ? 'total'
+      : activeTab === 'active'
+        ? 'active'
+        : activeTab === 'rescinded' && closedSubFilter === 'FINISHED'
+          ? 'finished'
+          : activeTab === 'rescinded' && closedSubFilter === 'CANCELED'
+            ? 'canceled'
+            : activeTab === 'support'
+              ? 'support'
+              : null
+
+  // Comme les demandes d'adhésion : une carte affiche la liste qu'elle compte,
+  // donc repart des filtres par défaut avant de poser son onglet.
+  const handleSelectStats = (selection: StatisticsCISelection) => {
+    handleResetFilters()
+    if (selection === 'total') setActiveTab('all')
+    else if (selection === 'active') setActiveTab('active')
+    else if (selection === 'support') setActiveTab('support')
+    else {
+      setActiveTab('rescinded')
+      setClosedSubFilter(selection === 'finished' ? 'FINISHED' : 'CANCELED')
+    }
   }
 
   const handleResetFilters = () => {
     setFilters({ 
       search: '', 
-      status: 'all',
       earlyWithdrawal: 'all',
       paymentFrequency: 'all',
       subscriptionCIID: undefined,
@@ -558,7 +650,6 @@ export default function ListContractsCISection() {
       createdAtTo: undefined,
       nextDueAtFrom: undefined,
       nextDueAtTo: undefined,
-      overdueOnly: false,
       monthlyAmountMin: undefined,
       monthlyAmountMax: undefined,
       contractAmountMin: undefined,
@@ -576,6 +667,7 @@ export default function ListContractsCISection() {
       paymentCountMin: undefined,
       paymentCountMax: undefined,
     })
+    setClosedSubFilter('all')
     setCurrentPage(1)
   }
 
@@ -651,24 +743,17 @@ export default function ListContractsCISection() {
   }
 
   // Fonctions d'export
-  const formatAmountWithSpaces = (value: number | string | undefined | null): string => {
-    const numeric = typeof value === 'number' ? value : Number(value ?? 0)
-    if (!Number.isFinite(numeric)) return '0'
-
-    const rounded = Math.round(numeric)
-    const sign = rounded < 0 ? '-' : ''
-    const digits = String(Math.abs(rounded))
-
-    return `${sign}${digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}`
-  }
-
   const getExportTypeLabel = (): string => {
     if (activeTab === 'DAILY') return 'Journalier'
     if (activeTab === 'MONTHLY') return 'Mensuel'
     if (activeTab === 'overdue') return 'Retard'
     if (activeTab === 'currentMonth') return 'Mois en cours'
     if (activeTab === 'active') return 'Actifs'
-    if (activeTab === 'rescinded') return 'Clos'
+    if (activeTab === 'support') return 'Aide en cours'
+    if (activeTab === 'rescinded') {
+      const sub = CLOSED_SUBFILTER_OPTIONS.find((option) => option.value === closedSubFilter)
+      return closedSubFilter === 'all' || !sub ? 'Clos' : `Clos · ${sub.label}`
+    }
     return 'Tous'
   }
 
@@ -677,28 +762,15 @@ export default function ListContractsCISection() {
     const contractsToExport = await getContractsCIForExport(effectiveFilters, listScope)
     if (!contractsToExport || contractsToExport.length === 0) return []
     
-    return contractsToExport.map((contract) => {
-      const frequencyLabel = contract.paymentFrequency === 'DAILY' ? 'Journalier' : 'Mensuel'
-      const statusLabel = CONTRACT_CI_STATUS_LABELS[contract.status]
-      
-      const startDate = contract.firstPaymentDate ? new Date(contract.firstPaymentDate) : null
-      // Quotidien : la durée compte des périodes de 30 jours, pas des mois.
-      const endDate = computeContractEndDate(contract)
-      
-      return [
-        contract.id,
-        frequencyLabel,
-        `${contract.memberFirstName} ${contract.memberLastName}`,
-        statusLabel,
-        formatAmountWithSpaces(contract.subscriptionCIAmountPerMonth),
-        formatAmountWithSpaces(contract.subscriptionCINominal),
-        contract.subscriptionCIDuration,
-        formatContractDate(contract.firstPaymentDate).replace('—', ''),
-        endDate ? endDate.toLocaleDateString('fr-FR') : '',
-        contract.totalMonthsPaid,
-        contract.subscriptionCIDuration - contract.totalMonthsPaid,
-      ]
-    })
+    // Colonnes demandées : le nombre de versements et le montant réellement
+    // versé se lisent sur les échéances de chaque contrat.
+    const payments = RepositoryFactory.getPaymentCIRepository()
+    return mapWithConcurrency(contractsToExport, 8, async (contract) =>
+      caisseImprevueExportRow(
+        contract as never,
+        await payments.getPaymentsByContractId(contract.id).catch(() => []) as never,
+      ),
+    )
   }
 
   const exportToExcel = async () => {
@@ -713,19 +785,7 @@ export default function ListContractsCISection() {
       const rows = await buildExportRows()
       if (rows.length === 0) { toast.info('Aucun contrat à exporter avec ces filtres'); return }
       
-      const headers = [
-        'ID',
-        'Type',
-        'Membre',
-        'Statut',
-        'Montant mensuel (FCFA)',
-        'Nominal (FCFA)',
-        'Durée (mois)',
-        'Date début',
-        'Date de fin',
-        'Mois payés',
-        'Versements en attente',
-      ]
+      const headers = [...CAISSE_IMPREVUE_EXPORT_COLUMNS]
 
       const sheetData = [
         ['LISTE DES CONTRATS CAISSE IMPRÉVUE'],
@@ -733,7 +793,7 @@ export default function ListContractsCISection() {
         [`Généré le ${new Date().toLocaleDateString('fr-FR')}`],
         [],
         headers,
-        ...rows,
+        ...rows.map((row) => headers.map((column) => row[column])),
       ]
 
       const worksheet = XLSX.utils.aoa_to_sheet(sheetData)
@@ -770,103 +830,19 @@ export default function ListContractsCISection() {
 
     setIsExporting(true)
     try {
-      const { jsPDF } = await import('jspdf')
-      const autoTable = (await import('jspdf-autotable')).default
-      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
-
       const typeLabel = getExportTypeLabel()
       const rows = await buildExportRows()
       if (rows.length === 0) { toast.info('Aucun contrat à exporter avec ces filtres'); return }
-      const headers = [
-        'ID Contrat',
-        'Type',
-        'Membre',
-        'Statut',
-        'Mensualité FCFA',
-        'Nominal FCFA',
-        'Durée',
-        'Date début',
-        'Date fin',
-        'Mois payés',
-        'Restants',
-      ]
-
-      // En-tête document
-      doc.setFont('times', 'bold')
-      doc.setTextColor(20, 33, 50)
-      doc.setFontSize(16)
-      doc.text('Liste des Contrats - Caisse Imprévue', 14, 14)
-
-      doc.setFont('times', 'normal')
-      doc.setTextColor(70, 70, 70)
-      doc.setFontSize(10)
-      doc.text(`Type: ${typeLabel}`, 14, 20)
-      doc.text(`Généré le ${new Date().toLocaleDateString('fr-FR')}`, 14, 24)
-      doc.text(`Total: ${rows.length} contrat(s)`, 14, 28)
-      doc.setDrawColor(35, 77, 101)
-      doc.setLineWidth(0.3)
-      doc.line(14, 31, 283, 31)
-
-      autoTable(doc, {
-        head: [headers],
-        body: rows,
-        startY: 35,
-        theme: 'grid',
-        styles: {
-          font: 'times',
-          fontSize: 8,
-          cellPadding: 2,
-          lineColor: [226, 232, 240],
-          lineWidth: 0.15,
-          textColor: [30, 41, 59],
-          valign: 'middle',
-          overflow: 'linebreak',
-        },
-        headStyles: {
-          font: 'times',
-          fillColor: [35, 77, 101],
-          textColor: 255,
-          fontStyle: 'bold',
-          halign: 'center',
-          lineColor: [35, 77, 101],
-          lineWidth: 0.2,
-        },
-        bodyStyles: {
-          font: 'times',
-        },
-        alternateRowStyles: { fillColor: [248, 250, 252] },
-        margin: { top: 35, right: 14, bottom: 14, left: 14 },
-        columnStyles: {
-          0: { cellWidth: 36 },
-          1: { cellWidth: 17, halign: 'center' },
-          2: { cellWidth: 38 },
-          3: { cellWidth: 25 },
-          4: { cellWidth: 24, halign: 'right' },
-          5: { cellWidth: 24, halign: 'right' },
-          6: { cellWidth: 16, halign: 'center' },
-          7: { cellWidth: 20, halign: 'center' },
-          8: { cellWidth: 20, halign: 'center' },
-          9: { cellWidth: 17, halign: 'center' },
-          10: { cellWidth: 16, halign: 'center' },
-        },
-      })
-
-      // Pagination en pied de page (Page X/Y)
-      const totalPages = doc.getNumberOfPages()
-      const pageWidth = doc.internal.pageSize.getWidth()
-      const pageHeight = doc.internal.pageSize.getHeight()
-
-      for (let page = 1; page <= totalPages; page++) {
-        doc.setPage(page)
-        doc.setFont('times', 'normal')
-        doc.setFontSize(9)
-        doc.setTextColor(75, 85, 99)
-        doc.text(`Page ${page}/${totalPages}`, pageWidth / 2, pageHeight - 6, { align: 'center' })
-      }
+      const [{ createBrandedListPdf, loadBrandLogo }, { caisseContractListPdfContent }] = await Promise.all([
+        import('@/lib/pdf/brand-pdf'),
+        import('@/lib/exports/caisse-contract-export'),
+      ])
+      const content = caisseContractListPdfContent('caisse-imprevue', rows, typeLabel)
+      const doc = await createBrandedListPdf({ ...content, logo: await loadBrandLogo() })
 
       const filename = `contrats_ci_${activeTab === 'all' ? 'tous' : activeTab.toLowerCase()}_${new Date().toISOString().slice(0, 10)}.pdf`
       doc.save(filename)
-      toast.success('Exporter PDF généré')
+      toast.success(`Export PDF généré · ${rows.length} contrat(s)`)
     } catch (error) {
       console.error('Erreur lors de l\'export PDF:', error)
       toast.error('Erreur lors de l\'export PDF')
@@ -963,7 +939,8 @@ export default function ListContractsCISection() {
   return (
     <div className="space-y-8 animate-in fade-in-0 duration-500">
       {/* Carrousel de statistiques (chargé une fois, mêmes stats pour tous les onglets) */}
-      <StatisticsCI />
+      <TermExplanationsToggle />
+      <StatisticsCI selected={statsSelection} onSelect={handleSelectStats} />
 
       {/* Filtres : filtre "Type de contrat" visible uniquement dans l'onglet Tous (et Retard / Mois en cours) */}
       <ContractsFiltersV2
@@ -972,7 +949,6 @@ export default function ListContractsCISection() {
         onReset={handleResetFilters}
         subscriptions={subscriptionOptions}
         showPaymentFrequencyFilter={activeTab === 'all' || activeTab === 'overdue' || activeTab === 'currentMonth'}
-        isOverdueTab={activeTab === 'overdue'}
       />
 
       {/* Barre d'actions - design aligné avec caisse spéciale */}
@@ -1170,6 +1146,44 @@ export default function ListContractsCISection() {
             })}
           </div>
         </div>
+
+        {activeTab === 'rescinded' && (
+          <div className="mt-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {CLOSED_SUBFILTER_OPTIONS.map((option) => {
+                const isActive = closedSubFilter === option.value
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => {
+                      setClosedSubFilter(option.value)
+                      setCurrentPage(1)
+                    }}
+                    className={cn(
+                      'rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all',
+                      isActive
+                        ? 'border-[#234D65] bg-white text-[#234D65] shadow-sm'
+                        : 'border-slate-200 bg-white/80 text-slate-600 hover:border-[#234D65]/40 hover:text-[#234D65]'
+                    )}
+                  >
+                    {option.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+        <TabExplanation
+          items={[
+            { label: tabItems.find((tab) => tab.value === activeTab)?.label ?? '', text: TAB_TERMS[activeTab] },
+            activeTab === 'rescinded' && closedSubFilter !== 'all' && {
+              label: CLOSED_SUBFILTER_OPTIONS.find((option) => option.value === closedSubFilter)?.label ?? '',
+              text: SUBFILTER_TERMS[closedSubFilter],
+            },
+          ]}
+        />
       </Tabs>
 
       {/* Liste des contrats */}
@@ -1270,6 +1284,11 @@ export default function ListContractsCISection() {
                           <span className={`inline-flex items-center px-2 py-1 rounded-full text-xs font-medium border ${getStatusColor(contract.status)}`}>
                             {CONTRACT_CI_STATUS_LABELS[contract.status]}
                           </span>
+                          {contract.currentSupportId ? (
+                            <div>
+                              <SupportInProgressBadge contractId={contract.id} compact />
+                            </div>
+                          ) : null}
                         </td>
                         <td className="px-4 py-3">{FREQUENCY_LABELS[contract.paymentFrequency] || contract.paymentFrequency}</td>
                         <td className="px-4 py-3">{contract.memberLastName || member?.lastName || '—'}</td>

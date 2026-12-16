@@ -47,9 +47,14 @@ function RoleBadge({ role }: { role: AdminRole }) {
   const variant = variants[role]
 
   return (
-    <Badge variant="outline" className={`${variant.bg} ${variant.text} border-0 font-medium`}>
-      <div className={`w-2 h-2 rounded-full ${variant.dot} mr-1.5`} />
-      {ADMIN_ROLE_LABELS[role]}
+    // Libellés longs (« Agent de prospection (espace membre) ») : le badge
+    // passe à la ligne au lieu de déborder de la carte.
+    <Badge
+      variant="outline"
+      className={`${variant.bg} ${variant.text} h-auto max-w-full whitespace-normal border-0 py-1 text-left font-medium leading-snug`}
+    >
+      <span className={`h-2 w-2 shrink-0 rounded-full ${variant.dot} mr-1.5`} />
+      <span className="min-w-0 break-words">{ADMIN_ROLE_LABELS[role]}</span>
     </Badge>
   )
 }
@@ -542,41 +547,50 @@ export default function AdminDashboard() {
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {admins.map((admin) => (
-              <Card key={admin.id} className="group flex flex-col rounded-2xl border border-gray-100 bg-white shadow-sm transition-all duration-200 hover:border-gray-200 hover:shadow-md">
+              <Card key={admin.id} className="group flex min-w-0 flex-col rounded-2xl border border-gray-100 bg-white shadow-sm transition-all duration-200 hover:border-gray-200 hover:shadow-md">
                 <CardContent className="flex flex-1 flex-col gap-3 p-4 pt-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <Avatar className="h-10 w-10 flex-shrink-0">
-                        <AvatarImage
-                          src={admin.photoURL ?? undefined}
-                          alt={`${admin.firstName} ${admin.lastName}`}
-                        />
-                        <AvatarFallback className="bg-gray-100 text-gray-600 font-medium text-sm">
-                          {`${admin.firstName?.[0] ?? ''}${admin.lastName?.[0] ?? ''}`.toUpperCase() || 'AD'}
-                        </AvatarFallback>
-                      </Avatar>
+                  {/* En-tête : photo, nom et identifiant ; le rôle a sa propre
+                      ligne pour ne plus pousser le nom hors de la carte. */}
+                  <div className="flex min-w-0 items-center gap-3">
+                    <Avatar className="h-10 w-10 flex-shrink-0">
+                      <AvatarImage
+                        src={admin.photoURL ?? undefined}
+                        alt={`${admin.firstName} ${admin.lastName}`}
+                      />
+                      <AvatarFallback className="bg-gray-100 text-gray-600 font-medium text-sm">
+                        {`${admin.firstName?.[0] ?? ''}${admin.lastName?.[0] ?? ''}`.toUpperCase() || 'AD'}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1">
+                      <h3
+                        className="truncate font-medium text-gray-900"
+                        title={`${admin.firstName} ${admin.lastName}`}
+                      >
+                        {admin.firstName} {admin.lastName}
+                      </h3>
+                      <p className="truncate text-xs text-gray-500" title={admin.id}>
+                        #{admin.id}
+                      </p>
                     </div>
-                    {admin.roles && admin.roles.length > 0 && (
-                      <RoleBadge role={admin.roles[0]} />
-                    )}
                   </div>
-                  <div className="min-w-0 flex-1">
-                    <h3 className="font-medium text-gray-900 truncate">
-                      {admin.firstName} {admin.lastName}
-                    </h3>
-                    <p className="text-xs text-gray-500 truncate">
-                      #{admin.id}
-                    </p>
+                  {admin.roles && admin.roles.length > 0 && (
+                    <div className="min-w-0">
+                      <RoleBadge role={admin.roles[0]} />
+                    </div>
+                  )}
+                  <div className="min-w-0 space-y-1">
                     {admin.email && (
-                      <div className="flex items-center gap-1 mt-1">
-                        <Mail className="w-3 h-3 text-gray-400" />
-                        <span className="text-xs text-gray-600 truncate">{admin.email}</span>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Mail className="h-3 w-3 shrink-0 text-gray-400" />
+                        <span className="min-w-0 truncate text-xs text-gray-600" title={admin.email}>
+                          {admin.email}
+                        </span>
                       </div>
                     )}
                     {admin.contacts?.[0] && (
-                      <div className="flex items-center gap-1 mt-1">
-                        <Phone className="w-3 h-3 text-gray-400" />
-                        <span className="text-xs text-gray-600">{admin.contacts[0]}</span>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Phone className="h-3 w-3 shrink-0 text-gray-400" />
+                        <span className="min-w-0 truncate text-xs text-gray-600">{admin.contacts[0]}</span>
                       </div>
                     )}
                   </div>

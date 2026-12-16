@@ -769,15 +769,15 @@ export function contractActions(module: FinanceModule): FinanceAction[] {
         const refund = refunds.find((r: any) => r.id === d.refundId)
         if (!refund || !['PENDING', 'APPROVED'].includes(refund.status))
           throw new Error('Cette demande ne peut plus être annulée.')
+        // Même règles que le site : la demande est archivée ou refusée avec
+        // son motif (jamais supprimée) et le statut du contrat est rétabli.
         if (module === 'caisse-speciale')
           return refund.type === 'FINAL'
             ? ctx.services.cs.cancelFinalRefund(ctx.id, d.refundId, d.reason)
-            : ctx.services.cs.cancelEarlyRefund(ctx.id, d.refundId)
-        return ctx.services.csRefunds.updateRefundCI(ctx.id, d.refundId, {
-          status: 'REJECTED',
-          rejectedBy: ctx.caller.claims.uid,
-          rejectedByName: actorName(ctx.caller),
-          rejectionReason: d.reason,
+            : ctx.services.cs.cancelEarlyRefund(ctx.id, d.refundId, d.reason)
+        return ctx.services.caisseImprevue.rejectRefundCI(ctx.id, d.refundId, {
+          reason: d.reason,
+          userId: ctx.caller.claims.uid,
         })
       },
     ),

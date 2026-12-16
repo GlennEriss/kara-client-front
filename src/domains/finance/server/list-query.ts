@@ -15,13 +15,17 @@ export const financeListSchema = z
     tab: z
       .enum([
         'active',
+        'open',
         'closed',
         'overdue',
         'currentMonth',
+        'support',
         'fixed',
+        'nonFixed',
         'writtenOff',
       ])
       .optional(),
+    overdueBand: z.enum(['J0_3', 'J4_PLUS']).optional(),
     earlyWithdrawal: z.enum(['IN_PROGRESS', 'FINALIZED']).optional(),
     monthlyMin: z.coerce.number().finite().min(0).optional(),
     monthlyMax: z.coerce.number().finite().min(0).optional(),

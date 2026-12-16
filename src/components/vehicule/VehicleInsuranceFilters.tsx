@@ -17,9 +17,15 @@ interface Props {
   onReset?: () => void
   companies?: string[]
   quarters?: { id: string; label: string; city: string }[]
+  /** Parrains présents dans les assurances, avec leur nombre de fiches. */
+  sponsors?: { id: string; label: string; count: number }[]
+  /** Fiches sans parrain enregistré. */
+  sponsorMissingCount?: number
 }
 
-export function VehicleInsuranceFilters({ filters, onChange, onReset, companies, quarters = [] }: Props) {
+export const SPONSOR_MISSING = 'none'
+
+export function VehicleInsuranceFilters({ filters, onChange, onReset, companies, quarters = [], sponsors = [], sponsorMissingCount }: Props) {
   const { data: customAssets } = useInsuranceAssetTypes()
   const uniqueCompanies = useMemo(() => {
     if (!companies || companies.length === 0) return []
@@ -35,7 +41,39 @@ export function VehicleInsuranceFilters({ filters, onChange, onReset, companies,
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-4 bg-white border rounded-2xl shadow-sm p-4">
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5 bg-white border rounded-2xl shadow-sm p-4">
+      <div className="space-y-2 sm:col-span-2">
+        <Label htmlFor="search">Recherche</Label>
+        <Input
+          id="search"
+          placeholder="Nom, parrain, immatriculation, référence du bien, assureur, police…"
+          value={filters.searchQuery || ''}
+          onChange={event => updateFilter({ searchQuery: event.target.value })}
+        />
+      </div>
+
+      <div className="space-y-2">
+        <Label>Parrain</Label>
+        <Select
+          value={filters.sponsorMissing ? SPONSOR_MISSING : filters.sponsorMemberId || 'all'}
+          onValueChange={value => updateFilter({
+            sponsorMemberId: value === 'all' || value === SPONSOR_MISSING ? undefined : value,
+            sponsorMissing: value === SPONSOR_MISSING,
+          })}
+        >
+          <SelectTrigger aria-label="Parrain"><SelectValue placeholder="Tous les parrains" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Tous les parrains</SelectItem>
+            <SelectItem value={SPONSOR_MISSING}>
+              Sans parrain{sponsorMissingCount !== undefined ? ` (${sponsorMissingCount})` : ''}
+            </SelectItem>
+            {sponsors.map(sponsor => (
+              <SelectItem key={sponsor.id} value={sponsor.id}>{sponsor.label} ({sponsor.count})</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+
       <div className="space-y-2">
         <Label>Quartier du bien assuré</Label>
         <Select value={filters.locationMissing ? 'missing' : filters.quarterId || 'all'} onValueChange={value => updateFilter({ quarterId: value === 'all' || value === 'missing' ? undefined : value, locationMissing: value === 'missing' })}>
@@ -43,16 +81,6 @@ export function VehicleInsuranceFilters({ filters, onChange, onReset, companies,
           <SelectContent><SelectItem value="all">Tous les quartiers</SelectItem><SelectItem value="missing">À rattacher à Géographie</SelectItem>{quarters.map(row => <SelectItem key={row.id} value={row.id}>{row.label} · {row.city}</SelectItem>)}</SelectContent>
         </Select>
       </div>
-      <div className="space-y-2 lg:col-span-2">
-        <Label htmlFor="search">Recherche</Label>
-        <Input
-          id="search"
-          placeholder="Nom, immatriculation, référence du bien, assureur, numéro de police…"
-          value={filters.searchQuery || ''}
-          onChange={event => updateFilter({ searchQuery: event.target.value })}
-        />
-      </div>
-
       <div className="space-y-2">
         <Label>Statut</Label>
         <Select value={filters.status || 'all'} onValueChange={value => updateFilter({ status: value as VehicleInsuranceFilters['status'] })}>
@@ -113,9 +141,9 @@ export function VehicleInsuranceFilters({ filters, onChange, onReset, companies,
         </Select>
       </div>
 
-      <div className="space-y-2 flex flex-col justify-end">
+      <div className="space-y-2 flex flex-col justify-end sm:col-span-2 lg:col-span-1">
         <Label className="sr-only">Actions</Label>
-        <Button type="button" variant="outline" className="w-full" onClick={() => (onReset ? onReset() : updateFilter({ searchQuery: '', status: 'all', vehicleType: 'all', insuranceCompany: undefined }))}>
+        <Button type="button" variant="outline" className="w-full" onClick={() => (onReset ? onReset() : updateFilter({ searchQuery: '', status: 'all', vehicleType: 'all', insuranceCompany: undefined, sponsorMemberId: undefined, sponsorMissing: false }))}>
           <RefreshCw className="h-4 w-4 mr-2" />
           Réinitialiser
         </Button>

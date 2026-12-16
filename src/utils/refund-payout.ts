@@ -2,6 +2,14 @@ import { addDays } from 'date-fns'
 
 export const EARLY_REFUND_PAYOUT_DAYS = 30
 
+/**
+ * Une demande archivée (caisse spéciale) ou refusée (caisse imprévue) est
+ * terminée : elle ne doit plus bloquer une nouvelle demande.
+ */
+export function isOpenRefund(refund: { status?: unknown }) {
+  return refund.status !== 'ARCHIVED' && refund.status !== 'REJECTED'
+}
+
 export function findCardEarlyWithdrawal(refunds: Array<Record<string, unknown>> = []) {
   const early = refunds.filter((refund) => refund.type === 'EARLY')
   return early.find((refund) => refund.status === 'APPROVED')

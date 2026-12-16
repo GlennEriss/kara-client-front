@@ -8,6 +8,20 @@ import { drawPdfHistoryTable } from '@/utils/pdf-history-table'
 import type jsPDF from 'jspdf'
 import { getNationalityNameByGender } from '@/constantes/nationality'
 import { resolveContractEndAt } from './contractDates'
+import {
+  type BrandFormRow,
+  drawBrandBlockTitle,
+  drawBrandCards,
+  drawBrandContinuation,
+  drawBrandFooter,
+  drawBrandFormRows,
+  drawBrandHeader,
+  drawBrandSection,
+  pdfAmount,
+} from '@/lib/pdf/brand-pdf'
+
+/** Titre commun des historiques de versements Caisse Spéciale. */
+const CS_HISTORY_TITLE = 'Historique des versements · Caisse Spéciale'
 
 const formatAmountForPDF = (amount: number | undefined | null): string => {
   if (!amount && amount !== 0) return '0'
@@ -80,18 +94,17 @@ export function buildVersementPDFFirstTwoPages(
   pageHeight: number
   drawPageBackground: () => void
   drawMainTitle: (showLogo?: boolean) => void
+  /** Ordonnée du premier bloc de versements sur la page 2. */
+  firstBlockY: number
+  /** Ordonnée de départ du contenu sur une nouvelle page. */
+  pageTopY: number
+  /** Pied de page de marque (pagination + logo) sur toutes les pages. */
+  drawFooter: () => void
 } {
   const { contract, contractId, member, group, sortedPayments, logoDataUrl, getAdminDisplayName, skipPage2Tables } = opts
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
-  const marginX = 14
-  const contentWidth = pageWidth - marginX * 2
-  const colors = {
-    navy: [21, 62, 96] as [number, number, number],
-    line: [24, 24, 24] as [number, number, number],
-    headerFill: [236, 242, 248] as [number, number, number],
-    pageFill: [247, 249, 252] as [number, number, number],
-  }
+  const pageTopY = 18
   const toDateSafe = (value: unknown): Date | null => {
     if (!value) return null
     if (value instanceof Date) return value
@@ -217,89 +230,39 @@ export function buildVersementPDFFirstTwoPages(
   const totalUnpaid = Math.max(totalCotisation - totalPaid, 0)
   const totalPenalties = sortedPayments.reduce((sum, p) => sum + ((p as any).penaltyApplied || 0), 0)
 
+  const memberDisplayName =
+    contract.contractType === 'GROUP'
+      ? memberNameForGroup
+      : [member?.lastName, member?.firstName].filter(Boolean).join(' ') || 'Membre inconnu'
+
+  // Même design que l'export de la liste des membres : page blanche, bandeau
+  // bleu en tête de document, bandeau rappel sur les pages suivantes.
   const drawPageBackground = () => {
-    doc.setFillColor(...colors.pageFill)
+    doc.setFillColor(255, 255, 255)
     doc.rect(0, 0, pageWidth, pageHeight, 'F')
-    doc.setDrawColor(...colors.navy)
-    doc.setLineWidth(0.7)
-    doc.rect(8, 8, pageWidth - 16, pageHeight - 16)
   }
   const drawMainTitle = (showLogo = false) => {
-    if (showLogo && logoDataUrl) {
-      const maxLogoWidth = 34,
-        maxLogoHeight = 18
-      const ratio = logoDataUrl.width / logoDataUrl.height
-      let logoWidth = maxLogoWidth,
-        logoHeight = logoWidth / ratio
-      if (logoHeight > maxLogoHeight) {
-        logoHeight = maxLogoHeight
-        logoWidth = logoHeight * ratio
-      }
-      const logoY = 10 + (maxLogoHeight - logoHeight) / 2
-      doc.addImage(logoDataUrl.dataUrl, 'PNG', marginX, logoY, logoWidth, logoHeight)
+    if (showLogo) {
+      drawBrandHeader(doc, {
+        title: CS_HISTORY_TITLE,
+        lines: [
+          `${memberDisplayName} · Matricule ${memberMatricule}`,
+          `Contrat ${contract.id || contractId} · ${caisseTypeLabel}`,
+        ],
+        logo: logoDataUrl,
+      })
+      return
     }
-    doc.setFont('times', 'bold')
-    doc.setFontSize(15)
-    doc.setTextColor(...colors.navy)
-    doc.text('HISTORIQUE VERSEMENT CAISSE SPECIALE', pageWidth / 2, 18, { align: 'center' })
-    doc.setFontSize(10)
-    doc.setTextColor(45, 45, 45)
-    doc.text(`Contrat : ${contract.id || contractId}`, pageWidth / 2, 23, { align: 'center' })
+    drawBrandContinuation(doc, `${CS_HISTORY_TITLE} · Contrat ${contract.id || contractId}`)
   }
   const drawSectionTitle = (title: string, y: number) => {
-    doc.setFillColor(...colors.headerFill)
-    doc.setDrawColor(...colors.line)
-    doc.setLineWidth(0.2)
-    doc.rect(marginX, y, contentWidth, 8, 'FD')
-    doc.setFont('times', 'bold')
-    doc.setFontSize(10.5)
-    doc.setTextColor(...colors.navy)
-    doc.text(title, pageWidth / 2, y + 5.6, { align: 'center' })
+    drawBrandSection(doc, y, title)
   }
   const drawGridRows = (
-    rows: Array<{ leftLabel: string; leftValue: string; rightLabel: string; rightValue: string }>,
+    rows: BrandFormRow[],
     startY: number,
-    options?: {
-      leftLabelWidth?: number
-      rightLabelWidth?: number
-      labelFontSize?: number
-      valueFontSize?: number
-    }
-  ) => {
-    const rowHeight = 8,
-      halfWidth = contentWidth / 2
-    const leftLabelWidth = options?.leftLabelWidth ?? 33,
-      rightLabelWidth = options?.rightLabelWidth ?? 33
-    const labelFontSize = options?.labelFontSize ?? 9.2,
-      valueFontSize = options?.valueFontSize ?? 9.2
-    const totalHeight = rows.length * rowHeight
-    doc.setDrawColor(...colors.line)
-    doc.setLineWidth(0.2)
-    doc.rect(marginX, startY, contentWidth, totalHeight)
-    doc.line(marginX + halfWidth, startY, marginX + halfWidth, startY + totalHeight)
-    doc.line(marginX + leftLabelWidth, startY, marginX + leftLabelWidth, startY + totalHeight)
-    doc.line(
-      marginX + halfWidth + rightLabelWidth,
-      startY,
-      marginX + halfWidth + rightLabelWidth,
-      startY + totalHeight
-    )
-    rows.forEach((row, index) => {
-      const y = startY + index * rowHeight
-      if (index > 0) doc.line(marginX, y, marginX + contentWidth, y)
-      doc.setFont('times', 'bold')
-      doc.setFontSize(labelFontSize)
-      doc.setTextColor(35, 35, 35)
-      doc.text(row.leftLabel, marginX + 2, y + 5.3)
-      doc.text(row.rightLabel, marginX + halfWidth + 2, y + 5.3)
-      doc.setFont('times', 'normal')
-      doc.setFontSize(valueFontSize)
-      doc.setTextColor(15, 15, 15)
-      doc.text(row.leftValue, marginX + leftLabelWidth + 2, y + 5.3)
-      doc.text(row.rightValue, marginX + halfWidth + rightLabelWidth + 2, y + 5.3)
-    })
-    return startY + totalHeight
-  }
+    options?: Parameters<typeof drawBrandFormRows>[3],
+  ) => drawBrandFormRows(doc, rows, startY, options)
 
   const drawPaymentBlock = (payment: any, startY: number) => {
     const versements = getCaisseSpecialeRecordedVersements(payment)
@@ -307,18 +270,11 @@ export function buildVersementPDFFirstTwoPages(
     const isDaily = contract.caisseType === 'JOURNALIERE' || contract.caisseType === 'JOURNALIERE_CHARITABLE'
     const bounds = isDaily ? getJournalierPeriodBounds(payment) : null
     const nextPage = () => { drawPageBackground(); drawMainTitle() }
-    if (startY + 25 > pageHeight - 20) { doc.addPage(); nextPage(); startY = 30 }
-    doc.setFillColor(...colors.headerFill)
-    doc.setDrawColor(...colors.line)
-    doc.setLineWidth(0.2)
-    doc.rect(marginX, startY, contentWidth, 8, 'FD')
-    doc.setFont('times', 'bold')
-    doc.setFontSize(10)
-    doc.setTextColor(...colors.navy)
+    if (startY + 25 > pageHeight - 20) { doc.addPage(); nextPage(); startY = pageTopY }
     const title = bounds
       ? `VERSEMENT ${payment.dueMonthIndex + 1} DU ${formatShortDate(bounds.start)} AU ${formatShortDate(bounds.end)}`
       : `VERSEMENT ${payment.dueMonthIndex + 1} DU ${formatLongDate(payment.dueAt)}`
-    doc.text(title, marginX + 3, startY + 5.4)
+    drawBrandBlockTitle(doc, startY, title)
     return drawPdfHistoryTable(doc, {
       startY: startY + 8,
       columns: [43, 41, 33, 18, 34, 36, 64],
@@ -331,14 +287,15 @@ export function buildVersementPDFFirstTwoPages(
       ]),
       totalAmount: versements.length > 1 ? `${formatAmountForPDF(versements.reduce((sum, v) => sum + v.amount, 0))} FCFA` : undefined,
       onNewPage: nextPage,
+      newPageY: pageTopY,
     })
   }
 
   // Page 1
   drawPageBackground()
   drawMainTitle(true)
-  drawSectionTitle('Informations Personnelles du Membre', 30)
-  let yCursor = 38.2
+  drawSectionTitle('Informations personnelles du membre', 37)
+  let yCursor = 45.2
   yCursor = drawGridRows(
     [
       {
@@ -372,7 +329,7 @@ export function buildVersementPDFFirstTwoPages(
     ],
     yCursor
   )
-  drawSectionTitle('Informations Concernant Le Contact Urgent', yCursor + 9)
+  drawSectionTitle('Contact urgent', yCursor + 7)
   drawGridRows(
     [
       { leftLabel: 'NOM', leftValue: emergencyContactName, rightLabel: 'LIEN', rightValue: emergencyRelation },
@@ -389,15 +346,23 @@ export function buildVersementPDFFirstTwoPages(
         rightValue: '',
       },
     ],
-    yCursor + 17.2
+    yCursor + 15.2
   )
 
   // Page 2
   doc.addPage()
   drawPageBackground()
   drawMainTitle()
+  let firstBlockY = pageTopY
   if (!skipPage2Tables) {
-    drawSectionTitle('Informations concernant la Caisse Spéciale', 30)
+    drawBrandCards(doc, pageTopY, [
+      { label: 'Versements enregistrés', value: String(paidCount), tone: 'brand' },
+      { label: 'Montant payé', value: pdfAmount(totalPaid), tone: 'success' },
+      { label: 'Reste à verser', value: pdfAmount(totalUnpaid), tone: 'warning' },
+      { label: 'Échéances impayées', value: String(unpaidCount), tone: unpaidCount > 0 ? 'danger' : 'muted' },
+      { label: 'Pénalités', value: pdfAmount(totalPenalties), tone: totalPenalties > 0 ? 'danger' : 'muted' },
+    ])
+    drawSectionTitle('Informations concernant la Caisse Spéciale', pageTopY + 23)
     const typesWithEmptyAmount = ['LIBRE', 'LIBRE_CHARITABLE', 'JOURNALIERE', 'JOURNALIERE_CHARITABLE']
     const hideAmountAndObservation = typesWithEmptyAmount.includes(contract.caisseType || '')
     const contractRows = [
@@ -426,34 +391,14 @@ export function buildVersementPDFFirstTwoPages(
         rightValue: `${contract.monthsPlanned || 0} MOIS`,
       },
       { leftLabel: 'DATE REMISE', leftValue: '', rightLabel: 'OBSERVATION', rightValue: '' },
+      { leftLabel: 'TAXI', leftValue: '', rightLabel: '', rightValue: '' },
     ]
-    drawGridRows(contractRows, 38.2)
-    drawGridRows(
-      [
-        {
-          leftLabel: 'NOMBRE DE VERSEMENT',
-          leftValue: String(paidCount),
-          rightLabel: 'MOIS IMPAYE',
-          rightValue: String(unpaidCount),
-        },
-        {
-          leftLabel: 'MONTANT PAYE',
-          leftValue: `${formatAmountForPDF(totalPaid)} FCFA`,
-          rightLabel: 'RESTE A VERSER',
-          rightValue: `${formatAmountForPDF(totalUnpaid)} FCFA`,
-        },
-        {
-          leftLabel: 'TOTAL PENALITES',
-          leftValue: `${formatAmountForPDF(totalPenalties)} FCFA`,
-          rightLabel: 'TAXI',
-          rightValue: '',
-        },
-      ],
-      90,
-      { leftLabelWidth: 50, rightLabelWidth: 46, labelFontSize: 8.8, valueFontSize: 9.4 }
-    )
+    const gridEnd = drawGridRows(contractRows, pageTopY + 31.2)
+    drawSectionTitle('Détail des versements', gridEnd + 7)
+    firstBlockY = gridEnd + 16
   }
-  return { drawPaymentBlock, pageWidth, pageHeight, drawPageBackground, drawMainTitle }
+  const drawFooter = () => drawBrandFooter(doc, `${CS_HISTORY_TITLE} · Contrat ${contract.id || contractId}`, logoDataUrl)
+  return { drawPaymentBlock, pageWidth, pageHeight, drawPageBackground, drawMainTitle, firstBlockY, pageTopY, drawFooter }
 }
 
 export type GenerateSingleVersementPdfParams = {
@@ -474,7 +419,7 @@ export async function generateSingleVersementPDF(params: GenerateSingleVersement
   const sortedPayments = [...payments].sort((a, b) => a.dueMonthIndex - b.dueMonthIndex)
   const { jsPDF } = await import('jspdf')
   const doc = new jsPDF('l', 'mm', 'a4')
-  const { drawPaymentBlock, pageWidth, pageHeight } = buildVersementPDFFirstTwoPages(doc, {
+  const { drawPaymentBlock, firstBlockY, drawFooter } = buildVersementPDFFirstTwoPages(doc, {
     contract,
     contractId,
     member,
@@ -484,20 +429,8 @@ export async function generateSingleVersementPDF(params: GenerateSingleVersement
     getAdminDisplayName,
     skipPage2Tables: true,
   })
-  drawPaymentBlock(payment, 30)
-  const pageCount = doc.getNumberOfPages()
-  for (let page = 1; page <= pageCount; page += 1) {
-    doc.setPage(page)
-    doc.setFont('times', 'italic')
-    doc.setFontSize(8.5)
-    doc.setTextColor(90, 90, 90)
-    doc.text(
-      `Page ${page} sur ${pageCount} - Généré le ${new Date().toLocaleDateString('fr-FR')}`,
-      pageWidth / 2,
-      pageHeight - 9,
-      { align: 'center' }
-    )
-  }
+  drawPaymentBlock(payment, firstBlockY)
+  drawFooter()
   const dateStr = new Date().toISOString().split('T')[0]
   const filename = `versement_${contractId}_M${payment.dueMonthIndex + 1}_${dateStr}.pdf`
   if (delivery) await delivery.deliver(doc, filename)

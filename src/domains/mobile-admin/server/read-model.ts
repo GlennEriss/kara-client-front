@@ -1,4 +1,5 @@
 import { messageRows } from './message-presentation'
+import { KARA_SPONSOR_ID } from '@/domains/insurance-prospects/model'
 import {
   activityRows,
   activityMatches,
@@ -232,6 +233,7 @@ export function filterRows(
           row.quarter,
           row.locationDetails,
           row.sponsorName,
+          row.sponsorMatricule,
           row.tel1,
           row.plateNumber,
           row.policyNumber,
@@ -274,7 +276,6 @@ export function filterRows(
       'paymentType',
       'sourceType',
       'type',
-      'sponsorMemberId',
     ])
       if (
         input[key] &&
@@ -282,6 +283,12 @@ export function filterRows(
           String(input[key])
       )
         return false
+    // « none » : sans parrain (aucun parrain, ou prospect de l'association).
+    if (input.sponsorMemberId) {
+      const none = !row.sponsorMemberId || row.sponsorMemberId === KARA_SPONSOR_ID
+      if (input.sponsorMemberId === 'none' ? !none : String(row.sponsorMemberId ?? '') !== String(input.sponsorMemberId))
+        return false
+    }
     if (
       input.isSubscriptionValid &&
       String(row.isSubscriptionValid) !== input.isSubscriptionValid

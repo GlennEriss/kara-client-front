@@ -16,7 +16,6 @@ import {
 import { ContractsCIFilters } from '@/hooks/caisse-imprevue/useContractsCI'
 import { cn } from '@/lib/utils'
 import type { CaisseImprevuePaymentFrequency } from '@/types/types'
-import { CONTRACT_CI_STATUS_LABELS, ContractCIStatus } from '@/types/types'
 import { ChevronDown, Filter, RefreshCw, Search } from 'lucide-react'
 import { useState } from 'react'
 import {
@@ -31,13 +30,6 @@ interface FiltersCIProps {
   subscriptions?: Array<{ id: string; code: string; label?: string }>
   /** Quand true, le filtre "Type de contrat" est pris en compte (ex. onglet "Tous"). Quand false, il est masqué ou désactivé (ex. onglet Journalier/Mensuel). */
   showPaymentFrequencyFilter?: boolean
-  /** Quand true (onglet retard), la case "Retard uniquement" est forcée et désactivée. */
-  isOverdueTab?: boolean
-}
-
-const STATUS_LABELS: Record<ContractCIStatus | 'all', string> = {
-  all: 'Tous les statuts',
-  ...CONTRACT_CI_STATUS_LABELS
 }
 
 const PAYMENT_FREQUENCY_LABELS: Record<CaisseImprevuePaymentFrequency | 'all', string> = {
@@ -52,13 +44,11 @@ export default function FiltersCI({
   onReset,
   subscriptions,
   showPaymentFrequencyFilter = true,
-  isOverdueTab = false,
 }: FiltersCIProps) {
   const [isFiltersExpanded, setIsFiltersExpanded] = useState(false)
 
   const safeFilters: ContractsCIFilters = {
     search: filters.search ?? '',
-    status: filters.status ?? 'all',
     earlyWithdrawal: filters.earlyWithdrawal ?? 'all',
     paymentFrequency: filters.paymentFrequency ?? 'all',
     subscriptionCIID: filters.subscriptionCIID,
@@ -66,7 +56,6 @@ export default function FiltersCI({
     createdAtTo: filters.createdAtTo,
     nextDueAtFrom: filters.nextDueAtFrom,
     nextDueAtTo: filters.nextDueAtTo,
-    overdueOnly: filters.overdueOnly ?? false,
     monthlyAmountMin: filters.monthlyAmountMin,
     monthlyAmountMax: filters.monthlyAmountMax,
     contractAmountMin: filters.contractAmountMin,
@@ -87,7 +76,6 @@ export default function FiltersCI({
 
   const isCreatedAtRangeActive = Boolean(safeFilters.createdAtFrom || safeFilters.createdAtTo)
   const isNextDueRangeActive = Boolean(safeFilters.nextDueAtFrom || safeFilters.nextDueAtTo)
-  const statusValue: ContractCIStatus | 'all' = safeFilters.status || 'all'
   const paymentFrequencyValue: CaisseImprevuePaymentFrequency | 'all' = safeFilters.paymentFrequency || 'all'
 
   const selectedSubscription = subscriptions?.find((subscription) => subscription.id === safeFilters.subscriptionCIID)
@@ -105,9 +93,6 @@ export default function FiltersCI({
   const categoryLabel = safeFilters.subscriptionCIID
     ? `Catégorie: ${selectedSubscriptionLabel || safeFilters.subscriptionCIID}`
     : null
-  const statusLabel = statusValue !== 'all'
-    ? `Statut: ${(statusValue as string) === 'CLOTURE' ? 'Clôturé' : (STATUS_LABELS[statusValue] || statusValue)}`
-    : null
   const earlyWithdrawalLabel = safeFilters.earlyWithdrawal !== 'all'
     ? EARLY_WITHDRAWAL_FILTER_LABELS[safeFilters.earlyWithdrawal as EarlyWithdrawalFilter]
     : null
@@ -116,11 +101,9 @@ export default function FiltersCI({
     searchLabel,
     paymentFrequencyLabel,
     categoryLabel,
-    statusLabel,
     earlyWithdrawalLabel,
     isCreatedAtRangeActive ? 'Période de création' : null,
     isNextDueRangeActive ? 'Prochaine échéance' : null,
-    !isOverdueTab && safeFilters.overdueOnly ? 'Retard uniquement' : null,
     typeof safeFilters.monthlyAmountMin === 'number' || typeof safeFilters.monthlyAmountMax === 'number'
       ? 'Montant à verser'
       : null,
@@ -153,8 +136,7 @@ export default function FiltersCI({
       label !== (searchLabel || '') &&
       label !== (paymentFrequencyLabel || '') &&
       label !== (categoryLabel || '') &&
-      label !== (statusLabel || '')
-      && label !== (earlyWithdrawalLabel || '')
+      label !== (earlyWithdrawalLabel || '')
   ).length
   const controlClassName =
     'h-11 w-full min-w-0 rounded-xl border-2 border-slate-200 bg-white focus:ring-0 focus-visible:ring-0 focus-visible:border-[#234D65] [&_[data-slot=select-value]]:min-w-0 [&_[data-slot=select-value]]:truncate'
@@ -210,7 +192,7 @@ export default function FiltersCI({
           </div>
         </div>
 
-        <div className={cn('grid grid-cols-1 gap-3 sm:grid-cols-2 [&>div]:min-w-0', showPaymentFrequencyFilter ? 'xl:grid-cols-4' : 'xl:grid-cols-3')}>
+        <div className={cn('grid grid-cols-1 gap-3 sm:grid-cols-2 [&>div]:min-w-0', showPaymentFrequencyFilter ? 'xl:grid-cols-3' : 'xl:grid-cols-2')}>
           <div className={cn('space-y-1.5', !showPaymentFrequencyFilter && 'sm:col-span-2 xl:col-span-1')}>
             <Label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Recherche</Label>
             <div className="relative">
@@ -270,25 +252,6 @@ export default function FiltersCI({
                     {subscription.code}
                   </SelectItem>
                 ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Statut</Label>
-            <Select
-              value={statusValue}
-              onValueChange={(value) => onFiltersChange({ ...safeFilters, status: value as ContractCIStatus | 'all' })}
-            >
-              <SelectTrigger className={controlClassName}>
-                <SelectValue placeholder="Tous les statuts" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{STATUS_LABELS.all}</SelectItem>
-                <SelectItem value="ACTIVE">{STATUS_LABELS.ACTIVE}</SelectItem>
-                <SelectItem value="CLOTURE">Clôturé</SelectItem>
-                <SelectItem value="FINISHED">{STATUS_LABELS.FINISHED}</SelectItem>
-                <SelectItem value="CANCELED">{STATUS_LABELS.CANCELED}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -650,32 +613,19 @@ export default function FiltersCI({
               </div>
             </div>
 
-            <div className="flex flex-col gap-3 border-t border-slate-100 pt-2 md:flex-row md:items-start md:justify-between">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-slate-300 text-[#234D65] focus:ring-[#234D65]"
-                  checked={isOverdueTab ? true : !!safeFilters.overdueOnly}
-                  onChange={(e) => onFiltersChange({ ...safeFilters, overdueOnly: e.target.checked })}
-                  disabled={isOverdueTab}
-                />
-                Afficher uniquement les contrats en retard
-              </label>
-
-              {activeFilterLabels.length > 0 && (
-                <div className="flex flex-wrap gap-2 md:justify-end">
-                  {activeFilterLabels.map((label) => (
-                    <Badge
-                      key={label}
-                      variant="outline"
-                      className="max-w-full whitespace-normal break-words border-[#234D65]/25 bg-[#234D65]/5 px-2.5 py-1 text-left text-xs font-medium text-[#234D65]"
-                    >
-                      {label}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-            </div>
+            {activeFilterLabels.length > 0 && (
+              <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2">
+                {activeFilterLabels.map((label) => (
+                  <Badge
+                    key={label}
+                    variant="outline"
+                    className="max-w-full whitespace-normal break-words border-[#234D65]/25 bg-[#234D65]/5 px-2.5 py-1 text-left text-xs font-medium text-[#234D65]"
+                  >
+                    {label}
+                  </Badge>
+                ))}
+              </div>
+            )}
           </>
         )}
       </CardContent>

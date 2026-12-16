@@ -14,6 +14,12 @@ export type CaisseTypeFilter =
 
 export type SpecificCaisseTypeFilter = Exclude<CaisseTypeFilter, 'all'>
 
+/**
+ * Tranche de retard, onglet Retard : J+0 à 3 (sans pénalité) ou J+4 et plus
+ * (pénalités, puis défaillance après J+12).
+ */
+export type OverdueBandFilter = 'all' | 'J0_3' | 'J4_PLUS'
+
 export interface ContractFilters {
   status?: ContractStatusFilter
   contractType?: ContractTypeFilter
@@ -26,6 +32,8 @@ export interface ContractFilters {
   nextDueAtFrom?: Date
   nextDueAtTo?: Date
   overdueOnly?: boolean
+  /** Ne s'applique qu'avec `overdueOnly`. */
+  overdueBand?: OverdueBandFilter
   earlyWithdrawal?: EarlyWithdrawalFilter
   search?: string
   monthlyAmountMin?: number

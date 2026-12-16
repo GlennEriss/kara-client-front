@@ -66,6 +66,7 @@ export class VehicleInsuranceRepository implements IRepository {
     if (filters?.quarterId) items = items.filter(item => item.quarterId === filters.quarterId)
     if (filters?.communeId) items = items.filter(item => item.communeId === filters.communeId)
     if (filters?.locationMissing) items = items.filter(item => !item.quarterId && item.locationType !== 'other')
+    if (filters?.sponsorMissing) items = items.filter(item => !item.sponsorMemberId)
 
     // Déclarations des membres : les brouillons ne regardent que le membre ; les
     // déclarations envoyées attendent la validation et restent hors du suivi.
@@ -96,7 +97,9 @@ export class VehicleInsuranceRepository implements IRepository {
         const fullName = `${firstName} ${lastName}`.toLowerCase()
         const phone = (item.primaryPhone || item.nonMemberPhone1 || item.memberContacts?.[0] || '').toLowerCase()
         const city = (item.city || '').toLowerCase()
+        const sponsor = `${item.sponsorName || ''} ${item.sponsorMatricule || ''}`.toLowerCase()
         return fullName.includes(search) ||
+          sponsor.includes(search) ||
           city.includes(search) ||
           phone.includes(search) ||
           item.policyNumber.toLowerCase().includes(search) ||

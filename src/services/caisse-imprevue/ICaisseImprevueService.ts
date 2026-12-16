@@ -74,6 +74,8 @@ export interface ICaisseImprevueService extends IService{
         }
     ): Promise<EarlyRefundCI>
 
+    rejectRefundCI(contractId: string, refundId: string, data: { reason: string; userId: string }): Promise<void>
+
     // Méthodes de remboursement final
     requestFinalRefundCI(
         contractId: string,

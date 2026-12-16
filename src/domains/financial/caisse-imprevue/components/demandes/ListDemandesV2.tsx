@@ -35,10 +35,21 @@ import {
     DemandSortV2,
     DemandTableV2,
     StatisticsV2,
+    type DemandStatsSelection,
 } from './index'
 import { StatusFilterChips } from './StatusFilterChips'
+import { TabExplanation, TermExplanationsToggle } from '@/components/ui/term-explanations'
+import { CAISSE_IMPREVUE_DEMAND_TERMS } from '@/lib/explanations/finance-terms'
 import { TotalsTags } from '@/components/ui/totals-tags'
 import { useCaisseImprevueDemandTotals } from '@/hooks/useSelectionTotals'
+
+const CI_DEMAND_TAB_LABELS: Record<string, string> = {
+  all: 'Toutes',
+  PENDING: 'En attente',
+  APPROVED: 'Acceptées',
+  REJECTED: 'Refusées',
+  REOPENED: 'Réouvertes',
+}
 
 function useLocalDebounce<T>(value: T, delay: number): T {
   const [debouncedValue, setDebouncedValue] = useState<T>(value)
@@ -155,6 +166,12 @@ export function ListDemandesV2({
     setIsFiltersExpanded(false)
   }
 
+  // Carte encadrée : celle dont le chiffre correspond à la liste affichée.
+  const statsSelection: DemandStatsSelection | null =
+    activeTab === 'all' && filters.paymentFrequency && filters.paymentFrequency !== 'all'
+      ? (filters.paymentFrequency as DemandStatsSelection)
+      : (activeTab as DemandStatsSelection)
+
   const handleRefresh = async () => {
     await refetch()
   }
@@ -206,12 +223,36 @@ export function ListDemandesV2({
   return (
     <div className="space-y-4 md:space-y-6 lg:space-y-8">
       {/* Statistiques */}
-      <StatisticsV2 filters={effectiveFilters} />
+      <TermExplanationsToggle />
+      <StatisticsV2
+        filters={effectiveFilters}
+        selected={statsSelection}
+        onSelect={(selection) => {
+          // Comme les demandes d'adhésion : la liste affiche exactement le chiffre de la carte.
+          resetFilters()
+          if (selection === 'DAILY' || selection === 'MONTHLY') {
+            setFilters({ status: 'all', paymentFrequency: selection })
+            handleTabChange('all')
+          } else {
+            handleTabChange(selection)
+          }
+        }}
+      />
 
       {/* Filtres de statut avec badges cliquables */}
       <StatusFilterChips 
         value={activeTab} 
         onChange={handleTabChange}
+      />
+      <TabExplanation
+        items={[
+          activeTab in CI_DEMAND_TAB_LABELS && {
+            label: CI_DEMAND_TAB_LABELS[activeTab],
+            text: CAISSE_IMPREVUE_DEMAND_TERMS[activeTab as keyof typeof CAISSE_IMPREVUE_DEMAND_TERMS],
+          },
+          statsSelection === 'DAILY' && { label: 'Quotidiennes', text: CAISSE_IMPREVUE_DEMAND_TERMS.DAILY },
+          statsSelection === 'MONTHLY' && { label: 'Mensuelles', text: CAISSE_IMPREVUE_DEMAND_TERMS.MONTHLY },
+        ]}
       />
 
       {/* Filtres et recherche - organisation alignée avec caisse spéciale */}

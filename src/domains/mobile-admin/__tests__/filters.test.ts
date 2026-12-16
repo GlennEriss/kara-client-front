@@ -2,7 +2,32 @@ import { describe, it, expect } from 'vitest'
 import { filterRows } from '../server/read-model'
 import { listSchema } from '../server/gateway'
 import { HELP_TOPICS } from '@/domains/help/content'
+import { sectionFilters } from '../server/filters'
+import { adminModules } from '../catalog'
+import { KARA_SPONSOR_ID } from '@/domains/insurance-prospects/model'
 describe('filtres des sections natives', () => {
+  it('filtre les assurances et prospects par parrain, ou sans parrain', () => {
+    const rows = [
+      { id: 'paul', sponsorMemberId: 'M1', sponsorName: 'NZE Paul', sponsorMatricule: '0001' },
+      { id: 'paul-2', sponsorMemberId: 'M1', sponsorName: 'NZE Paul', sponsorMatricule: '0001' },
+      { id: 'ancienne', sponsorMemberId: '' },
+      { id: 'association', sponsorMemberId: KARA_SPONSOR_ID, sponsorName: 'LE KARA — Inconnu' },
+    ]
+    expect(filterRows(rows, { sponsorMemberId: 'none' }, 'vehicles').map((r) => r.id))
+      .toEqual(['ancienne', 'association'])
+    expect(filterRows(rows, { sponsorMemberId: 'M1' }, 'vehicles').map((r) => r.id))
+      .toEqual(['paul', 'paul-2'])
+    expect(filterRows(rows, { search: '0001' }, 'vehicles')).toHaveLength(2)
+    expect(listSchema.safeParse({ sponsorMemberId: 'none' }).success).toBe(true)
+
+    const vehicles = adminModules.find((m) => m.key === 'vehicles')!
+    const dataset = vehicles.datasets.find((d) => d.key === 'insurance')!
+    const sponsor = sectionFilters(vehicles, dataset, rows).find((f) => f.key === 'sponsorMemberId')
+    expect(sponsor?.options).toEqual([
+      { value: 'none', label: 'Sans parrain (2)' },
+      { value: 'M1', label: 'NZE Paul · 0001 (2)' },
+    ])
+  })
   it('sépare les abonnements valides des absents ou expirés', () => {
     const rows = [
       { id: 'active', isSubscriptionValid: true },

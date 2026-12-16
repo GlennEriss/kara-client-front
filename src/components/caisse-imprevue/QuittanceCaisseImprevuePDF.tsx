@@ -23,7 +23,7 @@ import {
   type DocumentField,
   type FieldRow,
 } from '@/components/pdf/mutuelle/MutuelleDocumentKit'
-import { getContractEndDate } from '@/utils/caisse-imprevue-utils'
+import { formatForfaitCI, getContractEndDate } from '@/utils/caisse-imprevue-utils'
 
 /**
  * Procès-verbal de liquidation du contrat de Caisse Imprévue. Ce document est
@@ -127,7 +127,7 @@ export const buildCaisseImprevueLiquidationFields = ({
       }),
       buildMemberContractRow(memberData?.matricule ?? memberData?.id ?? contract.memberId, contract.id),
       [
-        field('contract.formula', 'Formule de Caisse Imprévue :', contract.subscriptionCILabel ?? contract.subscriptionCICode),
+        field('contract.formula', 'Formule de Caisse Imprévue :', formatForfaitCI(contract.subscriptionCICode, contract.subscriptionCILabel)),
         field('contract.frequency', 'Fréquence de cotisation :', frequencyLabel(contract.paymentFrequency)),
       ],
       [

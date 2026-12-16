@@ -9,54 +9,30 @@ import {
     XCircle
 } from 'lucide-react'
 import React from 'react'
+import { StatsCard } from '@/components/ui/stats-card'
+import { DEMAND_TERMS } from '@/lib/explanations/finance-terms'
 
-// Carte stat horizontale compacte
-const StatsCard = ({
-  title,
-  value,
-  color,
-  icon: Icon
-}: {
-  title: string
-  value: number | string
-  color: string
-  icon: React.ComponentType<any>
-}) => {
-  return (
-    <div className="group flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm hover:shadow-md hover:border-gray-200 transition-all duration-200">
-      <div
-        className="p-1.5 rounded-lg shrink-0 transition-transform duration-200 group-hover:scale-110"
-        style={{ backgroundColor: `${color}15`, color: color }}
-      >
-        <Icon className="w-3.5 h-3.5" />
-      </div>
-      <div className="min-w-0 flex-1 leading-tight">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 truncate">
-          {title}
-        </p>
-        <p className="text-sm font-black text-gray-900 tabular-nums whitespace-nowrap">
-          {value}
-        </p>
-      </div>
-    </div>
-  )
-}
+export type CaisseSpecialeDemandStatsTab = 'all' | 'pending' | 'approved' | 'rejected' | 'converted'
 
 interface StatisticsCaisseSpecialeDemandesProps {
-  // Les statistiques affichent toujours les totaux globaux, pas de filtrage
+  // Les statistiques affichent toujours les totaux globaux, pas de filtrage.
+  /** Onglet affiché : sa carte est encadrée. */
+  selected?: CaisseSpecialeDemandStatsTab
+  /** Comme les demandes d'adhésion : une carte affiche la liste qu'elle compte. */
+  onSelect?: (tab: CaisseSpecialeDemandStatsTab) => void
 }
 
-export default function StatisticsCaisseSpecialeDemandes(_props: StatisticsCaisseSpecialeDemandesProps = {}) {
+export default function StatisticsCaisseSpecialeDemandes({ selected, onSelect }: StatisticsCaisseSpecialeDemandesProps = {}) {
   // Toujours récupérer les stats globales sans filtre
   const { data: stats, isLoading } = useCaisseSpecialeDemandsStats(undefined)
 
   // Préparer les données de stats
-  const statsData = stats ? [
-    { title: 'Total', value: stats.total, color: '#234D65', icon: FileText },
-    { title: 'En attente', value: stats.pending, color: '#f59e0b', icon: Clock },
-    { title: 'Acceptées', value: stats.approved, color: '#10b981', icon: CheckCircle },
-    { title: 'Refusées', value: stats.rejected, color: '#ef4444', icon: XCircle },
-    { title: 'Converties', value: stats.converted, color: '#8b5cf6', icon: CheckCircle },
+  const statsData: { tab: CaisseSpecialeDemandStatsTab; description: string; title: string; value: number; color: string; icon: typeof FileText }[] = stats ? [
+    { tab: 'all', description: DEMAND_TERMS.all, title: 'Total', value: stats.total, color: '#234D65', icon: FileText },
+    { tab: 'pending', description: DEMAND_TERMS.pending, title: 'En attente', value: stats.pending, color: '#f59e0b', icon: Clock },
+    { tab: 'approved', description: DEMAND_TERMS.approved, title: 'Acceptées', value: stats.approved, color: '#10b981', icon: CheckCircle },
+    { tab: 'rejected', description: DEMAND_TERMS.rejected, title: 'Refusées', value: stats.rejected, color: '#ef4444', icon: XCircle },
+    { tab: 'converted', description: DEMAND_TERMS.converted, title: 'Converties', value: stats.converted, color: '#8b5cf6', icon: CheckCircle },
   ] : []
 
   if (isLoading) {
@@ -79,8 +55,13 @@ export default function StatisticsCaisseSpecialeDemandes(_props: StatisticsCaiss
 
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
-      {statsData.map((stat, index) => (
-        <StatsCard key={index} {...stat} />
+      {statsData.map(({ tab, ...stat }) => (
+        <StatsCard
+          key={tab}
+          {...stat}
+          onClick={onSelect ? () => onSelect(tab) : undefined}
+          selected={selected === tab}
+        />
       ))}
     </div>
   )

@@ -1,7 +1,7 @@
 import type { RefundRequestPdfData } from '@/components/pdf/mutuelle/DemandeRemboursementPDF'
 import { PAYMENT_MODE_LABELS } from '@/constantes/membership-requests'
 import type { ContractCI, User } from '@/types/types'
-import { getContractEndDate } from '@/utils/caisse-imprevue-utils'
+import { formatForfaitCI, getContractEndDate } from '@/utils/caisse-imprevue-utils'
 
 /** Données de la demande de remboursement CI, à partir du contrat et du formulaire en cours. */
 export function buildCIRefundRequestData(params: {
@@ -39,7 +39,7 @@ export function buildCIRefundRequestData(params: {
     },
     contract: {
       id: contract.id,
-      formula: contract.subscriptionCILabel ?? contract.subscriptionCICode,
+      formula: formatForfaitCI(contract.subscriptionCICode, contract.subscriptionCILabel),
       durationMonths: contract.subscriptionCIDuration,
       startDate: contract.firstPaymentDate,
       endDate: getContractEndDate({

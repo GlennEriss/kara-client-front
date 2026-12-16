@@ -140,7 +140,7 @@ describe('PlacementService - noyau financier', () => {
   })
 
   it('accepte les bornes des invariants financiers lors d’une mise à jour', async () => {
-    placementRepository.getById.mockResolvedValue(activePlacement)
+    placementRepository.getById.mockResolvedValue({ ...activePlacement, status: 'Draft' })
     placementRepository.update.mockResolvedValue({
       ...activePlacement,
       amount: 100_000_000,
@@ -157,6 +157,27 @@ describe('PlacementService - noyau financier', () => {
     expect(placementRepository.update).toHaveBeenCalledWith(
       activePlacement.id,
       expect.objectContaining({ amount: 100_000_000, rate: 10, periodMonths: 7 })
+    )
+  })
+
+  it('refuse de modifier un placement dont le contrat est signé', async () => {
+    placementRepository.getById.mockResolvedValue(activePlacement)
+
+    await expect(service.updatePlacement(activePlacement.id, { rate: 2 }, 'admin-1'))
+      .rejects.toThrow('brouillon')
+    expect(placementRepository.update).not.toHaveBeenCalled()
+  })
+
+  it('met à jour le nom du bienfaiteur quand il change sur un brouillon', async () => {
+    placementRepository.getById.mockResolvedValue({ ...activePlacement, status: 'Draft' })
+    memberRepository.getMemberById.mockResolvedValue({ id: 'member-2', lastName: 'NZE', firstName: 'Paul', contacts: ['+241 77 11 22 33'] })
+    placementRepository.update.mockResolvedValue(activePlacement)
+
+    await service.updatePlacement(activePlacement.id, { benefactorId: 'member-2' }, 'admin-1')
+
+    expect(placementRepository.update).toHaveBeenCalledWith(
+      activePlacement.id,
+      expect.objectContaining({ benefactorId: 'member-2', benefactorName: 'NZE Paul', benefactorPhone: '+241 77 11 22 33' })
     )
   })
 
@@ -239,6 +260,7 @@ describe('PlacementService - noyau financier', () => {
     it('ne bascule pas la convention d’un placement existant lors d’une mise à jour', async () => {
       placementRepository.getById.mockResolvedValue({
         ...activePlacement,
+        status: 'Draft',
         startDate: new Date('2026-08-06T00:00:00'),
       })
       placementRepository.update.mockResolvedValue(activePlacement)

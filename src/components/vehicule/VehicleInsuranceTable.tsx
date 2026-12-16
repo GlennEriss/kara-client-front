@@ -102,6 +102,11 @@ export function VehicleInsuranceTable({ data, isLoading, onView, onEdit, onRenew
                         </p>
                         <p className="text-xs uppercase tracking-wide text-gray-500">{holderLabel}</p>
                         <p className="text-sm text-gray-500">{holderReference}</p>
+                        <p className="text-xs text-gray-500">
+                          Parrain : {item.sponsorMemberId
+                            ? <span className="font-medium text-gray-700">{item.sponsorName || item.sponsorMemberId}</span>
+                            : <span className="font-medium text-amber-700">non renseigné</span>}
+                        </p>
                         {city && (
                           <p className="text-xs text-gray-500 flex items-center gap-1">
                             <MapPin className="h-3 w-3" />

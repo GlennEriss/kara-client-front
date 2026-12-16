@@ -23,10 +23,11 @@ import { useSearchParams } from 'next/navigation'
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useListUrlSync } from '@/hooks/useListUrlSync'
+import { ServiceFactory } from '@/factories/ServiceFactory'
 import { useAuditLogger } from '@/hooks/useAuditLog'
 import { VEHICLE_AUDIT_MODULE } from '@/constantes/audit-modules'
 import { VehicleInsuranceDetail } from './VehicleInsuranceDetail'
-import { VehicleInsuranceFilters as FiltersComponent } from './VehicleInsuranceFilters'
+import { SPONSOR_MISSING, VehicleInsuranceFilters as FiltersComponent } from './VehicleInsuranceFilters'
 import { VehicleInsuranceForm } from './VehicleInsuranceForm'
 import { VehicleInsuranceRenewForm } from './VehicleInsuranceRenewForm'
 import { VehicleInsuranceStats } from './VehicleInsuranceStats'
@@ -51,10 +52,15 @@ const ENERGY_LABELS: Record<string, string> = {
   autre: 'Autre',
 }
 
+const EXPORT_LIMIT = 100_000
+const STATUS_EXPORT_LABELS: Record<string, string> = { active: 'Actifs', expires_soon: 'Expire bientôt', expired: 'Expirés' }
+
 const EXPORT_HEADERS = [
   'Nom', 'Prénom', 'Ville', 'Quartier', 'Emplacement', 'Téléphone', 'Marque et modèle',
   'Type de bien', 'Énergie', 'Puissance fiscale', 'Date d’effet', 'Date de fin',
   'Référence du bien', 'Prime (FCFA)', 'Garantie (mois)', 'Assureur', 'Reversé au parrain (FCFA)',
+  // En dernier : les colonnes de montants gardent leur position (totaux du PDF et d'Excel).
+  'Parrain',
 ]
 
 export function VehicleInsuranceList() {
@@ -71,6 +77,9 @@ export function VehicleInsuranceList() {
     ...(searchParams.get('quarterId') ? { quarterId: searchParams.get('quarterId')! } : {}),
     ...(searchParams.get('locationMissing') === 'true' ? { locationMissing: true } : {}),
     ...(searchParams.get('q') ? { searchQuery: searchParams.get('q') as string } : {}),
+    ...(searchParams.get('parrain') === SPONSOR_MISSING
+      ? { sponsorMissing: true }
+      : searchParams.get('parrain') ? { sponsorMemberId: searchParams.get('parrain')! } : {}),
   }))
   const [page, setPage] = useState(Number(searchParams.get('page')) || 1)
   // « À valider » : déclarations envoyées par les membres, à vérifier chez l'assureur partenaire.
@@ -88,6 +97,7 @@ export function VehicleInsuranceList() {
     statut: filters.status && filters.status !== 'all' ? filters.status : null,
     type: filters.vehicleType && filters.vehicleType !== 'all' ? filters.vehicleType : null,
     q: filters.searchQuery || null,
+    parrain: filters.sponsorMissing ? SPONSOR_MISSING : filters.sponsorMemberId || null,
     quarterId: filters.quarterId || null,
     locationMissing: filters.locationMissing ? 'true' : null,
     page: page > 1 ? page : null,
@@ -118,8 +128,26 @@ export function VehicleInsuranceList() {
   // Exports : seulement les assurances validées.
   const allItems = (allInsurancesList?.items || []).filter((item) => !item.declarationStatus || item.declarationStatus === 'validated')
 
-  const buildExportRows = (paid: Map<string, number>) => {
-    return allItems.map(insurance => {
+  // Parrains présents dans les assurances validées, pour le filtre « Parrain ».
+  const sponsorOptions = useMemo(() => {
+    const byId = new Map<string, { id: string; label: string; count: number }>()
+    const validated = (allInsurancesList?.items || []).filter((item) => !item.declarationStatus || item.declarationStatus === 'validated')
+    for (const item of validated) {
+      if (!item.sponsorMemberId) continue
+      const current = byId.get(item.sponsorMemberId)
+      if (current) current.count += 1
+      else byId.set(item.sponsorMemberId, {
+        id: item.sponsorMemberId,
+        label: [item.sponsorName || item.sponsorMemberId, item.sponsorMatricule].filter(Boolean).join(' · '),
+        count: 1,
+      })
+    }
+    return [...byId.values()].sort((a, b) => a.label.localeCompare(b.label, 'fr'))
+  }, [allInsurancesList])
+  const sponsorMissingCount = allItems.filter((item) => !item.sponsorMemberId).length
+
+  const buildExportRows = (items: VehicleInsurance[], paid: Map<string, number>) => {
+    return items.map(insurance => {
       const firstName = insurance.holderType === 'member' ? (insurance.memberFirstName || '') : (insurance.nonMemberFirstName || '')
       const lastName = insurance.holderType === 'member' ? (insurance.memberLastName || '') : (insurance.nonMemberLastName || '')
       const phone = insurance.primaryPhone || insurance.memberContacts?.[0] || insurance.nonMemberPhone1 || ''
@@ -151,25 +179,65 @@ export function VehicleInsuranceList() {
         warrantyMonths,
         insurerLabel(insurance.insuranceCompany || ''),
         paid.get(insurance.id) ?? 0,
+        insurance.sponsorMemberId
+          ? [insurance.sponsorName || insurance.sponsorMemberId, insurance.sponsorMatricule].filter(Boolean).join(' · ')
+          : 'Sans parrain',
       ]
     })
   }
+
+  /** Filtres actifs, en clair, rappelés dans l'export (vide = toutes les assurances). */
+  const describeExportScope = () => {
+    const sponsor = filters.sponsorMissing
+      ? 'Sans parrain'
+      : filters.sponsorMemberId
+        ? `Parrain : ${sponsorOptions.find((option) => option.id === filters.sponsorMemberId)?.label ?? filters.sponsorMemberId}`
+        : ''
+    const quarter = filters.locationMissing
+      ? 'Quartier à rattacher'
+      : filters.quarterId
+        ? `Quartier : ${stats?.locations?.quarters?.find((row) => row.id === filters.quarterId)?.label ?? filters.quarterId}`
+        : ''
+    return [
+      sponsor,
+      filters.status && filters.status !== 'all' ? `Statut : ${STATUS_EXPORT_LABELS[filters.status] ?? filters.status}` : '',
+      filters.vehicleType && filters.vehicleType !== 'all' ? `Type : ${assetTypeLabel(filters.vehicleType)}` : '',
+      filters.insuranceCompany ? `Assureur : ${insurerLabel(filters.insuranceCompany)}` : '',
+      quarter,
+      filters.searchQuery?.trim() ? `Recherche : « ${filters.searchQuery.trim()} »` : '',
+    ].filter(Boolean).join(' · ')
+  }
+
+  const exportScope = describeExportScope()
+  // Hors « À valider », la liste affichée est celle des assurances validées.
+  const filteredTotal = view === 'insurances' ? list?.total ?? 0 : null
 
   const exportInsurances = async (format: 'pdf' | 'xlsx') => {
     if (isExporting || !canExport || !allItems.length) return
     setIsExporting(true)
     try {
-      const [rewards, exporter] = await Promise.all([
+      // L'export reprend exactement la liste affichée : mêmes filtres, toutes pages.
+      const [rewards, exporter, filtered] = await Promise.all([
         listVehicleRewards(),
         import('@/domains/vehicles/insurance-export'),
+        ServiceFactory.getVehicleInsuranceService().list(
+          { ...filters, declaration: 'validated', page: 1, limit: EXPORT_LIMIT },
+          1,
+          EXPORT_LIMIT,
+        ),
       ])
+      if (!filtered.items.length) {
+        toast.error('Aucune assurance ne correspond aux filtres : rien à exporter.')
+        return
+      }
       const generated = new Date()
-      const rows = buildExportRows(exporter.paidInsuranceTotals(rewards))
+      const rows = buildExportRows(filtered.items, exporter.paidInsuranceTotals(rewards))
+      const scope = describeExportScope()
       const filename = `LE-KARA-assurances_${new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Libreville' }).format(generated)}.${format}`
       if (format === 'pdf') {
-        exporter.insuranceListPdf(EXPORT_HEADERS, rows, generated).save(filename)
+        exporter.insuranceListPdf(EXPORT_HEADERS, rows, generated, scope).save(filename)
       } else {
-        const book = exporter.insuranceListExcel(EXPORT_HEADERS, rows, generated)
+        const book = exporter.insuranceListExcel(EXPORT_HEADERS, rows, generated, scope)
         const bytes = await book.xlsx.writeBuffer()
         const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], {
           type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -187,8 +255,8 @@ export function VehicleInsuranceList() {
         ...VEHICLE_AUDIT_MODULE,
         targetType: 'assurances',
         targetId: filename,
-        description: `Export des assurances validées — ${rows.length} dossier(s)`,
-        metadata: { format, count: rows.length },
+        description: `Export des assurances validées — ${rows.length} dossier(s)${scope ? ` — ${scope}` : ''}`,
+        metadata: { format, count: rows.length, scope },
       })
       toast.success(format === 'pdf' ? 'Export PDF généré' : 'Export Excel généré')
     } catch {
@@ -341,10 +409,11 @@ export function VehicleInsuranceList() {
                 variant="outline"
                 onClick={() => void exportInsurances('xlsx')}
                 disabled={isExporting || !allItems.length}
+                title={exportScope ? `Exporte les assurances validées filtrées — ${exportScope}` : 'Exporte toutes les assurances validées'}
                 className="bg-white/10 hover:bg-white/20 border-white/20 text-white flex items-center gap-2"
               >
                 <FileSpreadsheet className="h-4 w-4" />
-                Exporter Excel
+                Exporter Excel{exportScope && filteredTotal !== null ? ` (${filteredTotal})` : ''}
               </Button>
             )}
             {canExport && (
@@ -353,10 +422,11 @@ export function VehicleInsuranceList() {
                 variant="outline"
                 onClick={() => void exportInsurances('pdf')}
                 disabled={isExporting || !allItems.length}
+                title={exportScope ? `Exporte les assurances validées filtrées — ${exportScope}` : 'Exporte toutes les assurances validées'}
                 className="bg-white/10 hover:bg-white/20 border-white/20 text-white flex items-center gap-2"
               >
                 <FileText className="h-4 w-4" />
-                Exporter PDF
+                Exporter PDF{exportScope && filteredTotal !== null ? ` (${filteredTotal})` : ''}
               </Button>
             )}
             {can('vehicules.edit') && (
@@ -441,7 +511,7 @@ export function VehicleInsuranceList() {
       }} onReset={() => {
         setFilters(DEFAULT_FILTERS)
         setPage(1)
-      }} companies={companies} />
+      }} companies={companies} sponsors={sponsorOptions} sponsorMissingCount={sponsorMissingCount} />
 
       <VehicleInsuranceTable
         data={list}

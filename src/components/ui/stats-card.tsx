@@ -5,7 +5,10 @@
  * Layout horizontal compact pour un design uniforme à travers l'admin.
  */
 
+"use client";
+
 import { cn } from "@/lib/utils";
+import { useTermExplanations } from "@/hooks/useTermExplanations";
 import React from "react";
 
 interface StatsCardProps {
@@ -21,7 +24,19 @@ interface StatsCardProps {
     | "warning"
     | "error";
   icon: React.ComponentType<any>;
+  /**
+   * Carte de sélection, comme dans les demandes d'adhésion : le clic affiche
+   * la liste que la carte compte, et `selected` encadre la carte active.
+   */
   onClick?: () => void;
+  selected?: boolean;
+  /** Précision facultative sous la valeur. */
+  hint?: string;
+  /**
+   * Ce que compte la carte, affiché quand « Afficher les explications » est
+   * activé (comme les lignes du bilan financier).
+   */
+  description?: string;
   testId?: string;
   className?: string;
 }
@@ -42,21 +57,23 @@ export function StatsCard({
   variant = "kara-blue",
   icon: Icon,
   onClick,
+  selected,
+  hint,
+  description,
   testId,
   className,
 }: StatsCardProps) {
   const resolvedColor = color ?? variantColors[variant];
-
-  return (
-    <div
-      className={cn(
-        "group flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm hover:shadow-md hover:border-gray-200 transition-all duration-200",
-        onClick && "cursor-pointer",
-        className,
-      )}
-      onClick={onClick}
-      data-testid={testId}
-    >
+  const [showDescription] = useTermExplanations();
+  const classes = cn(
+    "group flex w-full gap-2 rounded-xl border bg-white px-2.5 py-2 text-left shadow-sm hover:shadow-md transition-all duration-200",
+    selected ? "border-[#234D65]" : "border-gray-100 hover:border-gray-200",
+    onClick &&
+      "cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#234D65]",
+    className,
+  );
+  const content = (
+    <>
       <div
         className="p-1.5 rounded-lg shrink-0 transition-transform duration-200 group-hover:scale-110"
         style={{ backgroundColor: `${resolvedColor}15`, color: resolvedColor }}
@@ -74,7 +91,27 @@ export function StatsCard({
         >
           {value}
         </p>
+        {hint ? <p className="truncate text-[10px] text-gray-400">{hint}</p> : null}
+        {showDescription && description ? (
+          <p className="mt-1 whitespace-normal text-[10px] leading-snug text-gray-500">{description}</p>
+        ) : null}
       </div>
+    </>
+  );
+
+  return onClick ? (
+    <button
+      type="button"
+      className={classes}
+      onClick={onClick}
+      aria-pressed={selected}
+      data-testid={testId}
+    >
+      {content}
+    </button>
+  ) : (
+    <div className={classes} data-testid={testId}>
+      {content}
     </div>
   );
 }

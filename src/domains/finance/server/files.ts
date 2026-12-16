@@ -1,4 +1,5 @@
 import { renderRefundPreparationPdf, refundPdfInput } from './refund-request-pdf'
+import { formatForfaitCI } from '@/utils/caisse-imprevue-utils'
 import { countElapsedCaisseInstallments } from '@/services/caisse/contractDates'
 import type { CreditContract } from '@/types/types'
 import { businessWallTime, withBusinessDates } from '@/domains/mobile/server/calendar-dates'
@@ -20,6 +21,8 @@ import { createFinanceServices } from './services'
 import { financeContractDetail, listFinanceRows } from './read-model'
 import { financeListSchema } from './list-query'
 import { presentedContracts } from './presentation'
+import { caisseContractExportRows } from './caisse-export'
+import { caisseContractListPdfContent, type ExportCell } from '@/lib/exports/caisse-contract-export'
 import { financeModules, identifier } from '../actions'
 import { generateSingleVersementPDF } from '@/services/caisse/versementPdfExport'
 import { generateSingleVersementCIPDF } from '@/services/caisse-imprevue/generateSingleVersementCIPDF'
@@ -48,6 +51,18 @@ const schema = z
     filters: z.string().max(4000).optional(),
   })
   .strict()
+const FINANCE_EXPORT_MODULE_LABELS: Record<(typeof financeModules)[number], string> = {
+  'caisse-speciale': 'Caisse Spéciale',
+  'caisse-imprevue': 'Caisse Imprévue',
+  'credit-speciale': 'Crédit spéciale',
+  'credit-fixe': 'Crédit fixe',
+  'caisse-aide': "Caisse d'aide",
+}
+const FINANCE_EXPORT_KIND_LABELS: Record<'contracts' | 'demands' | 'settings', string> = {
+  contracts: 'Contrats',
+  demands: 'Demandes',
+  settings: 'Paramètres',
+}
 export async function getFinanceFile(
   request: NextRequest,
   moduleValue: string,
@@ -143,7 +158,7 @@ export async function getFinanceFile(
         },
         contract: {
           id: id.data,
-          formula: record.caisseType || record.subscriptionCILabel || record.subscriptionCICode,
+          formula: record.caisseType || formatForfaitCI(record.subscriptionCICode, record.subscriptionCILabel),
           durationMonths: record.monthsPlanned || record.subscriptionCIDuration,
           startDate: record.contractStartAt || record.firstPaymentDate,
           endDate: record.contractEndAt,
@@ -170,7 +185,14 @@ export async function getFinanceFile(
         ? await presentedContracts(services, module.data, fullSelection, true)
         : await listFinanceRows(services, module.data, fullSelection, true)
       const exportDate = businessWallTime(new Date())
-      const rows = result.items.map((row) =>
+      // Contrats de caisse : colonnes demandées par l'administration, identiques au site.
+      const caisseModule =
+        kind === 'contracts' && (module.data === 'caisse-speciale' || module.data === 'caisse-imprevue')
+          ? module.data
+          : null
+      const rows: Record<string, unknown>[] = caisseModule
+        ? await caisseContractExportRows(services, caisseModule, result.items)
+        : result.items.map((row) =>
         kind === 'settings'
           ? settingsExportRow(module.data, settingsRow(module.data, row))
           : {
@@ -216,17 +238,28 @@ export async function getFinanceFile(
           filename: `LE-KARA-${module.data}-${kind}.xlsx`,
         }
       } else {
-        const { jsPDF } = await import('jspdf')
-        const doc = new jsPDF()
-        const autoTable = (await import('jspdf-autotable')).default
-        doc.setFontSize(18).text('LE KARA', 14, 18)
-        doc.setFontSize(11).text(`${module.data} - ${kind}`, 14, 27)
-        autoTable(doc, {
-          startY: 34,
-          head: [Object.keys(rows[0] || { Référence: '' })],
-          body: rows.map((row) => Object.values(row)),
-          headStyles: { fillColor: [35, 77, 101] },
-        })
+        // Même design que l'export de la liste des membres sur le site.
+        const { createBrandedListPdf } = await import('@/lib/pdf/brand-pdf')
+        const { brandLogoFromFile } = await import('@/lib/pdf/brand-pdf-server')
+        const logo = await brandLogoFromFile()
+        const doc = caisseModule
+          ? await createBrandedListPdf({
+              ...caisseContractListPdfContent(caisseModule, rows as Array<Record<string, ExportCell>>),
+              logo,
+            })
+          : await createBrandedListPdf({
+              title: `${FINANCE_EXPORT_MODULE_LABELS[module.data]} · ${FINANCE_EXPORT_KIND_LABELS[kind]}`,
+              lines: [`${rows.length} ligne(s) exportée(s)`],
+              cards: [{ label: FINANCE_EXPORT_KIND_LABELS[kind], value: String(rows.length), tone: 'info' }],
+              headers: Object.keys(rows[0] || { Référence: '' }),
+              rows: rows.map((row) =>
+                Object.values(row).map((value) =>
+                  value === null || value === undefined ? '' : String(value),
+                ),
+              ),
+              logo,
+              orientation: Object.keys(rows[0] || {}).length > 6 ? 'landscape' : 'portrait',
+            })
         await deliver(doc, `LE-KARA-${module.data}-${kind}.pdf`)
       }
     } else if (query.data.type === 'document') {

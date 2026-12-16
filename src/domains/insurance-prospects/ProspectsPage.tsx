@@ -19,7 +19,10 @@ import {
   MessageCircle,
   Bell,
   History,
+  FileSpreadsheet,
+  FileText,
 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -85,6 +88,8 @@ export function ProspectsPage({
   actor,
   canCreate = true,
   canEdit = true,
+  canExport = false,
+  onExported,
   loadMembers,
   loadInsurances,
   insuranceCreateUrl,
@@ -92,6 +97,9 @@ export function ProspectsPage({
   actor: { id: string; name: string; memberId?: string; admin: boolean }
   canCreate?: boolean
   canEdit?: boolean
+  /** Export PDF / Excel de la liste filtrée (administration). */
+  canExport?: boolean
+  onExported?: (info: { format: 'pdf' | 'xlsx'; filename: string; count: number; scope: string }) => void
   loadMembers?: (search: string) => Promise<Choice[]>
   loadInsurances?: (row: InsuranceProspect) => Promise<Choice[]>
   insuranceCreateUrl?: (row: InsuranceProspect) => string
@@ -102,6 +110,7 @@ export function ProspectsPage({
     repository = new InsuranceProspectRepository()
   const [search, setSearch] = useState(''),
     [status, setStatus] = useState(''),
+    [sponsor, setSponsor] = useState(''),
     [dueOnly, setDueOnly] = useState(false)
   const [selection, setSelection] = useState<{
     op: Operation
@@ -128,9 +137,20 @@ export function ProspectsPage({
   }, [query.data])
   const all = query.data || [],
     openRows = all.filter((r) => !['converted', 'lost'].includes(r.status))
+  // Parrains présents dans les prospects ; « LE KARA — Inconnu » = sans parrain.
+  const sponsors = Object.values(
+    all.reduce<Record<string, { id: string; name: string; count: number }>>((acc, r) => {
+      if (r.sponsorMemberId === KARA_SPONSOR_ID) return acc
+      const entry = (acc[r.sponsorMemberId] ??= { id: r.sponsorMemberId, name: r.sponsorName || r.sponsorMemberId, count: 0 })
+      entry.count += 1
+      return acc
+    }, {}),
+  ).sort((a, b) => a.name.localeCompare(b.name, 'fr'))
+  const withoutSponsor = all.filter((r) => r.sponsorMemberId === KARA_SPONSOR_ID).length
   const filtered = all.filter(
     (r) =>
       (!status || r.status === status) &&
+      (!sponsor || r.sponsorMemberId === sponsor) &&
       (!dueOnly ||
         (!['converted', 'lost'].includes(r.status) &&
           daysToExpiry(r.endDate) <= 30)) &&
@@ -148,6 +168,54 @@ export function ProspectsPage({
         .toLowerCase()
         .includes(search.toLowerCase()),
   )
+  const [exporting, setExporting] = useState(false)
+  // Filtres actifs, en clair, rappelés dans l'en-tête de l'export.
+  const exportScope = [
+    sponsor === KARA_SPONSOR_ID
+      ? 'Sans parrain'
+      : sponsor
+        ? `Parrain : ${sponsors.find((s) => s.id === sponsor)?.name ?? sponsor}`
+        : '',
+    status ? `Suivi : ${prospectStatuses[status as keyof typeof prospectStatuses] ?? status}` : '',
+    dueOnly ? 'À contacter' : '',
+    search.trim() ? `Recherche : « ${search.trim()} »` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const exportProspects = async (format: 'pdf' | 'xlsx') => {
+    if (exporting || !filtered.length) return
+    setExporting(true)
+    try {
+      const exporter = await import('./prospect-export')
+      const generated = new Date()
+      const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Libreville' }).format(generated)
+      const filename = `LE-KARA-prospects_${day}.${format}`
+      if (format === 'pdf') {
+        ;(await exporter.prospectsPdf(filtered, generated, exportScope)).save(filename)
+      } else {
+        const book = await exporter.prospectsExcel(filtered, generated, exportScope)
+        const bytes = await book.xlsx.writeBuffer()
+        const url = URL.createObjectURL(
+          new Blob([new Uint8Array(bytes as ArrayBuffer)], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+          }),
+        )
+        const link = document.createElement('a')
+        link.href = url
+        link.download = filename
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(url), 10_000)
+      }
+      onExported?.({ format, filename, count: filtered.length, scope: exportScope })
+      toast.success(format === 'pdf' ? 'Export PDF généré' : 'Export Excel généré')
+    } catch {
+      toast.error('Impossible d’exporter les prospects.')
+    } finally {
+      setExporting(false)
+    }
+  }
   const [page, setPage] = useState(1),
     pageCount = Math.max(1, Math.ceil(filtered.length / 12)),
     currentPage = Math.min(page, pageCount)
@@ -332,15 +400,40 @@ export function ProspectsPage({
               assurance chez LE KARA.
             </p>
           </div>
-          {canCreate && (
-            <Button
-              className="bg-white text-[#234D65] hover:bg-white/90"
-              onClick={() => void open('create')}
-            >
-              <Plus className="mr-2 h-4 w-4" />
-              Nouveau prospect
-            </Button>
-          )}
+          <div className="flex flex-wrap gap-2">
+            {canExport &&
+              (['xlsx', 'pdf'] as const).map((format) => (
+                <Button
+                  key={format}
+                  variant="outline"
+                  className="border-white/20 bg-white/10 text-white hover:bg-white/20"
+                  disabled={exporting || !filtered.length}
+                  title={
+                    exportScope
+                      ? `Exporte les ${filtered.length} prospect(s) filtré(s) — ${exportScope}`
+                      : 'Exporte tous les prospects'
+                  }
+                  onClick={() => void exportProspects(format)}
+                >
+                  {format === 'xlsx' ? (
+                    <FileSpreadsheet className="mr-2 h-4 w-4" />
+                  ) : (
+                    <FileText className="mr-2 h-4 w-4" />
+                  )}
+                  {format === 'xlsx' ? 'Exporter Excel' : 'Exporter PDF'}
+                  {exportScope ? ` (${filtered.length})` : ''}
+                </Button>
+              ))}
+            {canCreate && (
+              <Button
+                className="bg-white text-[#234D65] hover:bg-white/90"
+                onClick={() => void open('create')}
+              >
+                <Plus className="mr-2 h-4 w-4" />
+                Nouveau prospect
+              </Button>
+            )}
+          </div>
         </div>
       </header>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -463,6 +556,25 @@ export function ProspectsPage({
             </option>
           ))}
         </select>
+        {actor.admin && (
+          <select
+            aria-label="Parrain des prospects"
+            className="rounded-lg border bg-background px-3"
+            value={sponsor}
+            onChange={(e) => {
+              setSponsor(e.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">Tous les parrains</option>
+            <option value={KARA_SPONSOR_ID}>Sans parrain — LE KARA ({withoutSponsor})</option>
+            {sponsors.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name} ({s.count})
+              </option>
+            ))}
+          </select>
+        )}
         <Button
           variant={dueOnly ? 'default' : 'outline'}
           onClick={() => {

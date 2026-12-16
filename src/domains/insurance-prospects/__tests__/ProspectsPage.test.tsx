@@ -89,6 +89,45 @@ beforeEach(() => {
   })
 })
 describe('parcours web de prospection', () => {
+  it('filtre les prospects par parrain, ou ceux sans parrain', async () => {
+    f.list.mockResolvedValue([
+      row,
+      { ...row, id: 'P3', plateNumber: 'ZZ-999-ZZ', sponsorMemberId: KARA_SPONSOR_ID, sponsorName: 'LE KARA — Inconnu' },
+    ])
+    open(true)
+    await screen.findByRole('heading', { name: 'AB-123-CD' })
+    const select = screen.getByRole('combobox', { name: 'Parrain des prospects' })
+    fireEvent.change(select, { target: { value: KARA_SPONSOR_ID } })
+    expect(screen.queryByRole('heading', { name: 'AB-123-CD' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'ZZ-999-ZZ' })).toBeInTheDocument()
+    fireEvent.change(select, { target: { value: 'M001' } })
+    expect(screen.getByRole('heading', { name: 'AB-123-CD' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'ZZ-999-ZZ' })).not.toBeInTheDocument()
+  })
+  it('propose l’export de la liste filtrée seulement si l’export est autorisé', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    render(
+      <QueryClientProvider client={client}>
+        <ProspectsPage actor={{ id: 'manager', name: 'Administration', admin: true }} canExport />
+      </QueryClientProvider>,
+    )
+    await screen.findByRole('heading', { name: 'AB-123-CD' })
+    expect(screen.getByRole('button', { name: 'Exporter Excel' })).toBeEnabled()
+    fireEvent.change(screen.getByRole('combobox', { name: 'Parrain des prospects' }), { target: { value: 'M001' } })
+    expect(screen.getByRole('button', { name: 'Exporter PDF (1)' })).toHaveAttribute(
+      'title',
+      'Exporte les 1 prospect(s) filtré(s) — Parrain : Membre fictif',
+    )
+    cleanup()
+    open(true)
+    await screen.findByRole('heading', { name: 'AB-123-CD' })
+    expect(screen.queryByRole('button', { name: /Exporter/ })).not.toBeInTheDocument()
+  })
+  it('ne propose pas le filtre par parrain au membre', async () => {
+    open()
+    await screen.findByRole('heading', { name: 'AB-123-CD' })
+    expect(screen.queryByRole('combobox', { name: 'Parrain des prospects' })).not.toBeInTheDocument()
+  })
   it('affiche le suivi sans commandes d’administration pour le membre', async () => {
     open()
     await screen.findByRole('heading', { name: 'AB-123-CD' })
