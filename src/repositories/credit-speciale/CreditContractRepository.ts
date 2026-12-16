@@ -1,4 +1,5 @@
 import { isCreditContractOverdue } from '@/utils/credit-contract-overdue';
+import { isCreditContractEnded } from '@/utils/credit-write-off';
 import { ICreditContractRepository, CreditContractFilters, CreditContractStats } from "./ICreditContractRepository";
 import { CreditContract } from "@/types/types";
 import { firebaseCollectionNames } from "@/constantes/firebase-collection-names";
@@ -339,6 +340,7 @@ export class CreditContractRepository implements ICreditContractRepository {
             const stats: CreditContractStats = {
                 total: contracts.length,
                 active: contracts.filter(c => c.status === 'ACTIVE').length,
+                inProgress: contracts.filter(c => !isCreditContractEnded(c.status)).length,
                 overdue: contracts.filter(c => isCreditContractOverdue(c, now)).length,
                 activeOverdue: contracts.filter(c => c.status === 'ACTIVE' && isCreditContractOverdue(c, now)).length,
                 partialOverdue: contracts.filter(c => c.status === 'PARTIAL' && isCreditContractOverdue(c, now)).length,

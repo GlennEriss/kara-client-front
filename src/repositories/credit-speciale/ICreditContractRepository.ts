@@ -19,6 +19,8 @@ export interface CreditContractFilters {
 export interface CreditContractStats {
     total: number;
     active: number;
+    /** Contrats non terminés : ce que montre l'onglet « Actif ». */
+    inProgress?: number;
     overdue: number;
     activeOverdue?: number;
     partialOverdue?: number;

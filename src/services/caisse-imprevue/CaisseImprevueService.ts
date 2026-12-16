@@ -3,6 +3,7 @@ import { summarizeCIPayments } from './paymentStats'
 import { User, Admin, ContractCI, PaymentCI, VersementCI, SupportCI, SupportRepaymentCI, EarlyRefundCI, FinalRefundCI, CaisseImprevueDemand, CaisseImprevueDemandFilters, CaisseImprevueDemandStats } from "@/types/types";
 import { getCaisseImprevueVersementDeletionBlocker } from '@/utils/payment-deletion-order'
 import { assertContractUnlocked, isCaisseImprevueContractLocked } from '@/utils/contract-lock'
+import { isOpenRefund } from '@/utils/refund-payout'
 import { Document } from "@/domains/infrastructure/documents/entities/document.types";
 import { ICaisseImprevueService, VersementFormData } from "./ICaisseImprevueService";
 import { planVersementSpread } from "./versementSpread";
@@ -838,15 +839,18 @@ export class CaisseImprevueService implements ICaisseImprevueService {
 
             // 3. Vérifier qu'aucune demande active n'existe
             const existingRefunds = await this.earlyRefundCIRepository.getEarlyRefundsByContractId(contractId)
-            const hasActiveEarly = existingRefunds.some(
-                r => r.status !== 'ARCHIVED'
-            )
+            // Une demande refusée ou archivée ne bloque plus une nouvelle demande.
+            const hasActiveEarly = existingRefunds.some(isOpenRefund)
             if (hasActiveEarly) {
                 throw new Error('Une demande de retrait anticipé est déjà en cours pour ce contrat')
             }
 
             // 4. Calculer le montant nominal (somme des accumulatedAmount des paiements)
             const totalAmountPaid = sumCINominalPaid(payments)
+            const withdrawalAmount = Math.round(Number(data.withdrawalAmount))
+            if (!Number.isFinite(withdrawalAmount) || withdrawalAmount <= 0 || withdrawalAmount > totalAmountPaid) {
+                throw new Error(`Le montant du retrait doit être compris entre 1 et ${totalAmountPaid.toLocaleString('fr-FR')} FCFA (total versé).`)
+            }
 
             // 5. Calculer le montant bonus (pour l'instant à 0, peut être implémenté selon les règles métier)
             const amountBonus = 0
@@ -909,7 +913,7 @@ export class CaisseImprevueService implements ICaisseImprevueService {
                 // withdrawalDate/withdrawalTime sont réservés à la remise réelle.
                 requestedWithdrawalDate,
                 requestedWithdrawalTime: data.withdrawalTime,
-                withdrawalAmount: data.withdrawalAmount,
+                withdrawalAmount,
                 withdrawalMode: data.withdrawalMode,
                 ...(data.withdrawalMode === 'airtel_money' || data.withdrawalMode === 'mobicash'
                     ? { withFees: data.withFees }
@@ -976,6 +980,59 @@ export class CaisseImprevueService implements ICaisseImprevueService {
     }
 
     /**
+     * Refuse une demande de remboursement CI tant que les fonds n'ont pas été
+     * remis. Un retrait anticipé enregistré par l'administration avait résilié
+     * le contrat : le refus le remet en cours, sinon le contrat resterait
+     * résilié sans remboursement et sans nouvelle demande possible.
+     */
+    async rejectRefundCI(
+        contractId: string,
+        refundId: string,
+        data: { reason: string; userId: string }
+    ): Promise<void> {
+        const reason = data.reason?.trim()
+        if (!reason) throw new Error('Le motif est obligatoire')
+        const [contract, refund] = await Promise.all([
+            this.contractCIRepository.getContractById(contractId),
+            this.earlyRefundCIRepository.getEarlyRefundById(contractId, refundId),
+        ])
+        if (!contract) throw new Error('Contrat introuvable')
+        if (!refund) throw new Error('Demande introuvable')
+        if (refund.status !== 'PENDING' && refund.status !== 'APPROVED') {
+            throw new Error('Seules les demandes en attente ou approuvées peuvent être refusées')
+        }
+        let adminName = data.userId
+        try {
+            const admin = await this.adminRepository.getAdminById(data.userId)
+            if (admin) adminName = `${admin.firstName || ''} ${admin.lastName || ''}`.trim() || data.userId
+        } catch {
+            // Garder l'identifiant si le profil admin est introuvable
+        }
+        const updated = await this.earlyRefundCIRepository.updateEarlyRefund(contractId, refundId, {
+            status: 'REJECTED',
+            rejectedAt: new Date(),
+            rejectedBy: data.userId,
+            rejectedByName: adminName,
+            rejectionReason: reason,
+            updatedBy: data.userId,
+        } as Partial<EarlyRefundCI>)
+        if (!updated) throw new Error('Le refus n’a pas pu être enregistré')
+
+        const resiliatedByThisRefund =
+            (refund as { type?: string }).type !== 'FINAL' &&
+            contract.status === 'CANCELED' &&
+            (!contract.earlyRefundDocumentId || contract.earlyRefundDocumentId === refund.documentId)
+        if (resiliatedByThisRefund) {
+            const restored = await this.contractCIRepository.updateContract(contractId, {
+                status: 'ACTIVE',
+                earlyRefundDocumentId: null as unknown as undefined,
+                updatedBy: data.userId,
+            })
+            if (!restored) throw new Error('Le contrat n’a pas pu être remis en cours')
+        }
+    }
+
+    /**
      * Crée une demande de remboursement final CI
      */
     async requestFinalRefundCI(
@@ -1009,7 +1066,7 @@ export class CaisseImprevueService implements ICaisseImprevueService {
             // 3. Vérifier qu'aucune demande de remboursement final n'existe déjà
             const existingRefunds = await this.earlyRefundCIRepository.getEarlyRefundsByContractId(contractId)
             const hasActiveFinal = existingRefunds.some(
-                (r: any) => r.type === 'FINAL' && r.status !== 'ARCHIVED'
+                (r: any) => r.type === 'FINAL' && isOpenRefund(r)
             )
             if (hasActiveFinal || existingRefunds.some(refund => ['PENDING', 'APPROVED', 'PAID'].includes(refund.status))) {
                 throw new Error('Une demande de remboursement final est déjà en cours pour ce contrat')

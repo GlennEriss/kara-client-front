@@ -13,10 +13,10 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import routes from '@/constantes/routes'
 import { listRefundsCI, updateRefundCI } from '@/db/caisse/refunds.db'
+import { isOpenRefund } from '@/utils/refund-payout'
 import { useActiveSupport, useCheckEligibilityForSupport, useContractPaymentStats, useCreateVersement, useDeleteVersement, usePaymentsCI, useUpdateVersement } from '@/hooks/caisse-imprevue'
 import { useAuth } from '@/hooks/useAuth'
 import { cn } from '@/lib/utils'
-import { requestEarlyRefund, requestFinalRefund } from '@/services/caisse/mutations'
 import { ContractCI, PaymentCI, VersementCI } from '@/types/types'
 import { calculateMonthIndex, getMonthPeriod } from '@/utils/caisse-imprevue-utils'
 import { CaisseContractHeader } from '@/components/contract/CaisseContractHeader'
@@ -171,10 +171,6 @@ export default function DailyCIContract({ contract, document: _document, isLoadi
   const [showRequestSupportModal, setShowRequestSupportModal] = useState(false)
   const [showRepaySupportModal, setShowRepaySupportModal] = useState(false)
   const [showLiquidationQuittance, setShowLiquidationQuittance] = useState(false)
-  const [showReasonModal, setShowReasonModal] = useState(false)
-  const [refundType, setRefundType] = useState<'FINAL' | 'EARLY' | null>(null)
-  const [refundReasonInput, setRefundReasonInput] = useState('')
-  const [isRefunding, setIsRefunding] = useState(false)
   const [refunds, setRefunds] = useState<any[]>([])
   const [showEarlyRefundModal, setShowEarlyRefundModal] = useState(false)
   const [showFinalRefundModal, setShowFinalRefundModal] = useState(false)
@@ -646,8 +642,8 @@ export default function DailyCIContract({ contract, document: _document, isLoadi
 
   // Calculer la progression des mois payés
   const progress = totalMonths > 0 ? Math.min(100, (paidCount / totalMonths) * 100) : 0
-  const hasFinalRefund = refunds.some((r: any) => r.type === 'FINAL' && r.status !== 'ARCHIVED')
-  const hasEarlyRefund = refunds.some((r: any) => r.type === 'EARLY' && r.status !== 'ARCHIVED')
+  const hasFinalRefund = refunds.some((r: any) => r.type === 'FINAL' && isOpenRefund(r))
+  const hasEarlyRefund = refunds.some((r: any) => r.type === 'EARLY' && isOpenRefund(r))
   const hasPendingRefund = refunds.some((refund) => refund.status === 'PENDING' || refund.status === 'APPROVED')
   const isContractCanceled = contract.status === 'CANCELED'
   const isContractFinished = contract.status === 'FINISHED'
@@ -1415,7 +1411,7 @@ export default function DailyCIContract({ contract, document: _document, isLoadi
               <Button
                 variant="outline"
                 className="flex items-center justify-center gap-2 border-indigo-300 text-indigo-700 hover:bg-indigo-50"
-                disabled={isRefunding || !canFinal || hasFinalRefund}
+                disabled={!canFinal || hasFinalRefund}
                 onClick={() => setShowFinalRefundModal(true)}
               >
                 <TrendingUp className="h-5 w-5" />
@@ -1425,7 +1421,7 @@ export default function DailyCIContract({ contract, document: _document, isLoadi
               <Button
                 variant="outline"
                 className="flex items-center justify-center gap-2 border-orange-300 text-orange-700 hover:bg-orange-50"
-                disabled={isRefunding || !canEarly || hasEarlyRefund}
+                disabled={!canEarly || hasEarlyRefund}
                 onClick={() => setShowEarlyRefundModal(true)}
               >
                 <Download className="h-5 w-5" />
@@ -1699,87 +1695,6 @@ export default function DailyCIContract({ contract, document: _document, isLoadi
                 >
                   Confirmer
                 </Button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Modale de saisie de la cause du retrait */}
-        {showReasonModal && (
-          <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-              <div className="bg-blue-50 border-b border-blue-100 p-6">
-                <div className="flex items-center gap-3">
-                  <div className="bg-blue-100 rounded-full p-2">
-                    <FileSignature className="h-6 w-6 text-blue-600" />
-                  </div>
-                  <h3 className="text-lg font-bold text-blue-900">
-                    {refundType === 'FINAL' ? 'Demande de remboursement final' : 'Demande de retrait anticipé'}
-                  </h3>
-                </div>
-              </div>
-              <div className="p-6">
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">Cause du retrait *</label>
-                    <textarea
-                      placeholder="Expliquez la raison du retrait..."
-                      className="w-full resize-none rounded-lg border border-gray-300 p-3 text-sm focus:ring-2 focus:ring-[#234D65]/20 focus:border-[#234D65]"
-                      rows={4}
-                      value={refundReasonInput}
-                      onChange={(e) => setRefundReasonInput(e.target.value)}
-                      required
-                    />
-                    <p className="text-xs text-gray-500 mt-1">
-                      Cette information sera incluse dans le document de remboursement
-                    </p>
-                  </div>
-                </div>
-                <div className="flex gap-3 mt-6">
-                  <Button
-                    variant="outline"
-                    className="flex-1"
-                    onClick={() => {
-                      setShowReasonModal(false)
-                      setRefundType(null)
-                      setRefundReasonInput('')
-                    }}
-                  >
-                    Annuler
-                  </Button>
-                  <Button
-                    className="flex-1 bg-gradient-to-r from-[#234D65] to-[#2c5a73] text-white hover:shadow-lg"
-                    disabled={!refundReasonInput.trim() || isRefunding}
-                    onClick={async () => {
-                      try {
-                        setIsRefunding(true)
-                        
-                        if (refundType === 'FINAL') {
-                          await requestFinalRefund(contract.id, refundReasonInput)
-                          toast.success('Remboursement final demandé')
-                          invalidateAppStats(queryClient)
-                        } else {
-                          await requestEarlyRefund(contract.id, { reason: refundReasonInput })
-                          toast.success('Retrait anticipé demandé')
-                          invalidateAppStats(queryClient)
-                        }
-
-                        await reloadRefunds()
-                        
-                        setShowReasonModal(false)
-                        setRefundType(null)
-                        setRefundReasonInput('')
-                        
-                      } catch (e: any) {
-                        toast.error(e?.message || 'Action impossible')
-                      } finally {
-                        setIsRefunding(false)
-                      }
-                    }}
-                  >
-                    {isRefunding ? 'Traitement...' : 'Confirmer la demande'}
-                  </Button>
-                </div>
               </div>
             </div>
           </div>

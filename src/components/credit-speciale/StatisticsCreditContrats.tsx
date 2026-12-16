@@ -9,52 +9,30 @@ import {
     AlertCircle,
     Ban,
     CheckCircle,
-    Clock,
     DollarSign,
     FileText,
     Lock
 } from 'lucide-react'
 import React from 'react'
+import { StatsCard } from '@/components/ui/stats-card'
+import { CREDIT_CONTRACT_CARDS as TERMS } from '@/lib/explanations/finance-terms'
 
-// Carte stat horizontale compacte
-const StatsCard = ({
-  title,
-  value,
-  color,
-  icon: Icon
-}: {
-  title: string
-  value: number | string
-  color: string
-  icon: React.ComponentType<any>
-}) => {
-  return (
-    <div className="group flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm hover:shadow-md hover:border-gray-200 transition-all duration-200">
-      <div
-        className="p-1.5 rounded-lg shrink-0 transition-transform duration-200 group-hover:scale-110"
-        style={{ backgroundColor: `${color}15`, color: color }}
-      >
-        <Icon className="w-3.5 h-3.5" />
-      </div>
-      <div className="min-w-0 flex-1 leading-tight">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 line-clamp-2">
-          {title}
-        </p>
-        <p className="text-sm font-black text-gray-900 tabular-nums whitespace-nowrap">
-          {value}
-        </p>
-      </div>
-    </div>
-  )
-}
+/**
+ * Liste que compte une carte : chaque carte cliquable ouvre l'onglet du même
+ * contenu (Actifs → onglet Actif, Non clos hors partie fixe → Hors partie fixe).
+ */
+export type CreditContractStatsSelection = 'all' | 'active' | 'overdue' | 'fixedPhase' | 'nonFixedPhase'
 
 interface StatisticsCreditContratsProps {
   status?: CreditContractStatus | 'all'
   overdueOnly?: boolean
   creditType?: CreditType | 'all'
+  /** Sélection affichée : sa carte est encadrée. */
+  selected?: CreditContractStatsSelection | null
+  onSelect?: (selection: CreditContractStatsSelection) => void
 }
 
-export default function StatisticsCreditContrats({ status, overdueOnly, creditType }: StatisticsCreditContratsProps = {}) {
+export default function StatisticsCreditContrats({ status, overdueOnly, creditType, selected = null, onSelect }: StatisticsCreditContratsProps = {}) {
   const filters: CreditContractFilters = {}
 
   if (status && status !== 'all') {
@@ -73,62 +51,72 @@ export default function StatisticsCreditContrats({ status, overdueOnly, creditTy
   // La partie fixe n'existe que pour le crédit spéciale.
   const showFixedPhase = !creditType || creditType === 'all' || creditType === 'SPECIALE'
   const gridClassName = showFixedPhase
-    ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2'
-    : 'grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-4 gap-2'
+    ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2'
+    : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2'
 
   // Préparer les données de stats
-  const statsData = stats ? [
+  const statsData: (React.ComponentProps<typeof StatsCard> & { selection?: CreditContractStatsSelection })[] = stats ? [
     {
+      selection: 'all',
+      description: TERMS.total,
       title: 'Total',
       value: stats.total,
       color: '#234D65',
       icon: FileText
     },
     {
+      selection: 'active',
+      description: TERMS.active,
       title: 'Actifs',
-      value: stats.active,
+      // Même liste que l'onglet Actif : tous les contrats non terminés.
+      value: stats.inProgress ?? stats.active,
       color: '#10b981',
       icon: CheckCircle
     },
     {
+      selection: 'overdue',
+      description: TERMS.overdue,
       title: 'En retard',
       value: stats.overdue,
       color: '#f59e0b',
       icon: AlertCircle
     },
     {
-      title: 'Partiels',
-      value: stats.partial,
-      color: '#3b82f6',
-      icon: Clock
-    },
-    {
+      description: TERMS.remaining,
       title: 'Montant restant',
       value: Math.round(stats.totalRemaining).toLocaleString('fr-FR'),
       color: '#ef4444',
       icon: DollarSign
     },
     {
+      description: TERMS.penalties,
       title: 'Pénalités',
       value: stats.totalPenalties.toLocaleString('fr-FR'),
       color: '#dc2626',
       icon: Ban
     },
     ...(showFixedPhase ? [{
+      selection: 'fixedPhase' as const,
+      description: TERMS.fixedPhase,
       title: 'Partie fixe',
       value: stats.nonFixedPhase===null?'—':stats.fixedPhase,
       // Ardoise : neutre, distincte des autres teintes (intérêts « figés »).
       color: '#475569',
       icon: Lock
     },{
-      title:'Non clos hors partie fixe',value:stats.nonFixedPhase??'—',color:'#234D65',icon:FileText
+      selection: 'nonFixedPhase' as const,
+      description: TERMS.nonFixedPhase,
+      title: 'Non clos hors partie fixe',
+      value: stats.nonFixedPhase ?? '—',
+      color: '#234D65',
+      icon: FileText,
     }] : []),
   ] : []
 
   if (isLoading) {
     return (
       <div className={gridClassName}>
-        {[...Array(showFixedPhase ? 8 : 6)].map((_, i) => (
+        {[...Array(showFixedPhase ? 7 : 5)].map((_, i) => (
           <div key={i} className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm animate-pulse">
             <Skeleton className="h-7 w-7 rounded-lg shrink-0" />
             <div className="flex-1 space-y-1.5">
@@ -143,20 +131,24 @@ export default function StatisticsCreditContrats({ status, overdueOnly, creditTy
 
   if (!stats) return null
 
-  // Répartition par statut. Les montants (restant, pénalités) sont exclus : ils
-  // ne sont pas des parts d'un même tout et fausseraient la lecture. La partie
-  // fixe aussi : elle recoupe les statuts Actif, En retard et Partiel.
+  // Répartition des contrats en cours : à jour ou en retard. Les montants
+  // (restant, pénalités) sont exclus : ils ne sont pas des parts d'un même tout.
+  const inProgress = stats.inProgress ?? stats.active + stats.partial
   const breakdown = [
-    { label: 'Actifs', value: stats.active - (stats.activeOverdue ?? 0), color: '#10b981' },
+    { label: 'À jour', value: Math.max(0, inProgress - stats.overdue), color: '#10b981' },
     { label: 'En retard', value: stats.overdue, color: '#f59e0b' },
-    { label: 'Partiels', value: stats.partial - (stats.partialOverdue ?? 0), color: '#3b82f6' },
   ]
 
   return (
     <div className="space-y-3">
       <div className={gridClassName}>
-        {statsData.map((stat, index) => (
-          <StatsCard key={index} {...stat} />
+        {statsData.map(({ selection, ...stat }, index) => (
+          <StatsCard
+            key={index}
+            {...stat}
+            onClick={selection && onSelect ? () => onSelect(selection) : undefined}
+            selected={!!selection && selection === selected}
+          />
         ))}
       </div>
 

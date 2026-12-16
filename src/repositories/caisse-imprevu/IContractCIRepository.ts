@@ -12,6 +12,7 @@ export interface ContractsCIFilters {
     nextDueAtFrom?: Date;
     nextDueAtTo?: Date;
     overdueOnly?: boolean; // Nouveau : filtrer uniquement les contrats en retard
+    supportInProgress?: boolean; // Contrats avec une aide pas encore remboursée
     earlyWithdrawal?: EarlyWithdrawalFilter;
     monthlyAmountMin?: number;
     monthlyAmountMax?: number;
@@ -37,6 +38,8 @@ export interface ContractsCIStats {
     active: number;
     finished: number;
     canceled: number;
+    /** Contrats avec une aide pas encore remboursée. */
+    withSupport?: number;
     totalAmount: number;
     activePercentage: number;
     finishedPercentage: number;

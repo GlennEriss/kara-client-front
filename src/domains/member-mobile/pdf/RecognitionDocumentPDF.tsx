@@ -3,6 +3,7 @@
 'use client'
 
 import { Document, Page, StyleSheet, Text, View } from '@react-pdf/renderer'
+import { formatForfaitCI } from '@/utils/caisse-imprevue-utils'
 import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
 
@@ -211,10 +212,7 @@ export function RecognitionDocumentPDF({
 
         <Text style={s.forfaitNote}>
           <Text style={s.bold}>Forfait sélectionné : </Text>
-          {contract.subscriptionCICode}
-          {contract.subscriptionCILabel
-            ? ` — ${contract.subscriptionCILabel}`
-            : ''}
+          {formatForfaitCI(contract.subscriptionCICode, contract.subscriptionCILabel)}
         </Text>
 
         <View style={s.signatureRow}>

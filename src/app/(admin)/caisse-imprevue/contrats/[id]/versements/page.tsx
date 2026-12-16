@@ -18,7 +18,7 @@ import { useContractCI, usePaymentsCI, usePaymentsCIStats } from '@/hooks/caisse
 import { useMember } from '@/hooks/useMembers'
 import { generateSingleVersementCIPDF } from '@/services/caisse-imprevue/generateSingleVersementCIPDF'
 import { CONTRACT_CI_STATUS_LABELS, PaymentCI, VersementCI } from '@/types/types'
-import { getMonthPeriod } from '@/utils/caisse-imprevue-utils'
+import { formatForfaitCI, getMonthPeriod } from '@/utils/caisse-imprevue-utils'
 import { addMonths, format, parseISO } from 'date-fns'
 import { fr } from 'date-fns/locale'
 import {
@@ -279,14 +279,18 @@ export default function ContractCIPaymentsPage() {
     const doc = new jsPDF('l', 'mm', 'a4')
     const pageWidth = doc.internal.pageSize.getWidth()
     const pageHeight = doc.internal.pageSize.getHeight()
-    const marginX = 14
-    const contentWidth = pageWidth - marginX * 2
-    const colors = {
-      navy: [21, 62, 96] as [number, number, number],
-      line: [24, 24, 24] as [number, number, number],
-      headerFill: [236, 242, 248] as [number, number, number],
-      pageFill: [247, 249, 252] as [number, number, number],
-    }
+    const pageTopY = 18
+    const {
+      drawBrandBlockTitle,
+      drawBrandCards,
+      drawBrandContinuation,
+      drawBrandFooter,
+      drawBrandFormRows,
+      drawBrandHeader,
+      drawBrandSection,
+      pdfAmount,
+    } = await import('@/lib/pdf/brand-pdf')
+    const { CI_HISTORY_TITLE } = await import('@/services/caisse-imprevue/generateSingleVersementCIPDF')
 
     const toDateSafe = (value: unknown): Date | null => {
       if (!value) return null
@@ -430,106 +434,42 @@ export default function ContractCIPaymentsPage() {
       .filter((d): d is Date => Boolean(d))
       .sort((a, b) => a.getTime() - b.getTime())[0]
 
+    // Même design que l'export de la liste des membres.
+    const contractLabel = contract.id || contractId
+    const footerLabel = `${CI_HISTORY_TITLE} · Contrat ${contractLabel}`
     const drawPageBackground = () => {
-      doc.setFillColor(...colors.pageFill)
+      doc.setFillColor(255, 255, 255)
       doc.rect(0, 0, pageWidth, pageHeight, 'F')
-      doc.setDrawColor(...colors.navy)
-      doc.setLineWidth(0.7)
-      doc.rect(8, 8, pageWidth - 16, pageHeight - 16)
     }
-
     const drawMainTitle = (showLogo = false) => {
-      if (showLogo && logoDataUrl) {
-        const maxLogoWidth = 34
-        const maxLogoHeight = 18
-        const ratio = logoDataUrl.width / logoDataUrl.height
-        let logoWidth = maxLogoWidth
-        let logoHeight = logoWidth / ratio
-        if (logoHeight > maxLogoHeight) {
-          logoHeight = maxLogoHeight
-          logoWidth = logoHeight * ratio
-        }
-        const logoY = 10 + (maxLogoHeight - logoHeight) / 2
-        doc.addImage(logoDataUrl.dataUrl, 'PNG', marginX, logoY, logoWidth, logoHeight)
+      if (showLogo) {
+        drawBrandHeader(doc, {
+          title: CI_HISTORY_TITLE,
+          lines: [
+            `${[memberLastName, memberFirstName].filter(Boolean).join(' ')} · Matricule ${memberMatricule}`,
+            `Contrat ${contractLabel} · ${formatForfaitCI(contract.subscriptionCICode, contract.subscriptionCILabel)}`,
+          ],
+          logo: logoDataUrl,
+        })
+        return
       }
-      doc.setFont('times', 'bold')
-      doc.setFontSize(15)
-      doc.setTextColor(...colors.navy)
-      doc.text('HISTORIQUE VERSEMENT CAISSE IMPREVUE', pageWidth / 2, 18, { align: 'center' })
-      doc.setFontSize(10)
-      doc.setTextColor(45, 45, 45)
-      doc.text(`Contrat : ${contract.id || contractId}`, pageWidth / 2, 23, { align: 'center' })
+      drawBrandContinuation(doc, footerLabel)
     }
-
     const drawSectionTitle = (title: string, y: number) => {
-      doc.setFillColor(...colors.headerFill)
-      doc.setDrawColor(...colors.line)
-      doc.setLineWidth(0.2)
-      doc.rect(marginX, y, contentWidth, 8, 'FD')
-      doc.setFont('times', 'bold')
-      doc.setFontSize(10.5)
-      doc.setTextColor(...colors.navy)
-      doc.text(title, pageWidth / 2, y + 5.6, { align: 'center' })
+      drawBrandSection(doc, y, title)
     }
-
-    const drawGridRows = (
-      rows: Array<{ leftLabel: string; leftValue: string; rightLabel: string; rightValue: string }>,
-      startY: number,
-      options?: {
-        leftLabelWidth?: number
-        rightLabelWidth?: number
-        labelFontSize?: number
-        valueFontSize?: number
-      }
-    ) => {
-      const rowHeight = 8
-      const halfWidth = contentWidth / 2
-      const leftLabelWidth = options?.leftLabelWidth ?? 33
-      const rightLabelWidth = options?.rightLabelWidth ?? 33
-      const labelFontSize = options?.labelFontSize ?? 9.2
-      const valueFontSize = options?.valueFontSize ?? 9.2
-      const totalHeight = rows.length * rowHeight
-      doc.setDrawColor(...colors.line)
-      doc.setLineWidth(0.2)
-      doc.rect(marginX, startY, contentWidth, totalHeight)
-      doc.line(marginX + halfWidth, startY, marginX + halfWidth, startY + totalHeight)
-      doc.line(marginX + leftLabelWidth, startY, marginX + leftLabelWidth, startY + totalHeight)
-      doc.line(marginX + halfWidth + rightLabelWidth, startY, marginX + halfWidth + rightLabelWidth, startY + totalHeight)
-
-      rows.forEach((row, index) => {
-        const y = startY + index * rowHeight
-        if (index > 0) doc.line(marginX, y, marginX + contentWidth, y)
-        doc.setFont('times', 'bold')
-        doc.setFontSize(labelFontSize)
-        doc.setTextColor(35, 35, 35)
-        doc.text(row.leftLabel, marginX + 2, y + 5.3)
-        doc.text(row.rightLabel, marginX + halfWidth + 2, y + 5.3)
-        doc.setFont('times', 'normal')
-        doc.setFontSize(valueFontSize)
-        doc.setTextColor(15, 15, 15)
-        doc.text(row.leftValue, marginX + leftLabelWidth + 2, y + 5.3)
-        doc.text(row.rightValue, marginX + halfWidth + rightLabelWidth + 2, y + 5.3)
-      })
-      return startY + totalHeight
-    }
+    const drawGridRows = (rows: Parameters<typeof drawBrandFormRows>[1], startY: number) =>
+      drawBrandFormRows(doc, rows, startY)
 
     const drawPaymentBlock = (payment: PaymentCI, startY: number) => {
       const versements = getCIRecordedVersements(payment)
       if (!versements.length) return startY
       const nextPage = () => { drawPageBackground(); drawMainTitle() }
-      if (startY + 25 > pageHeight - 20) { doc.addPage(); nextPage(); startY = 30 }
-      doc.setFillColor(...colors.headerFill)
-      doc.setDrawColor(...colors.line)
-      doc.setLineWidth(0.2)
-      doc.rect(marginX, startY, contentWidth, 8, 'FD')
-      doc.setFont('times', 'bold')
-      doc.setFontSize(10)
-      doc.setTextColor(...colors.navy)
+      if (startY + 25 > pageHeight - 20) { doc.addPage(); nextPage(); startY = pageTopY }
       const bounds = isQuotidien ? getQuotidienPeriodBounds(payment) : null
-      doc.text(bounds
+      drawBrandBlockTitle(doc, startY, bounds
         ? `VERSEMENT ${payment.monthIndex + 1} DU ${formatShortDate(bounds.start)} AU ${formatShortDate(bounds.end)}`
-        : `VERSEMENT ${payment.monthIndex + 1} DU ${formatLongDate(getPaymentDueAt(payment))}`,
-        marginX + 3, startY + 5.4)
+        : `VERSEMENT ${payment.monthIndex + 1} DU ${formatLongDate(getPaymentDueAt(payment))}`)
       return drawPdfHistoryTable(doc, {
         startY: startY + 8, columns: [43, 41, 33, 18, 34, 36, 64],
         rows: versements.map((v) => [
@@ -541,13 +481,14 @@ export default function ContractCIPaymentsPage() {
         ]),
         totalAmount: versements.length > 1 ? `${formatAmountForPDF(versements.reduce((sum, v) => sum + v.amount, 0))} FCFA` : undefined,
         onNewPage: nextPage,
+        newPageY: pageTopY,
       })
     }
 
     drawPageBackground()
     drawMainTitle(true)
-    drawSectionTitle('Informations Personnelles du Membre', 30)
-    let yCursor = 38.2
+    drawSectionTitle('Informations personnelles du membre', 37)
+    let yCursor = 45.2
     yCursor = drawGridRows(
       [
         {
@@ -587,20 +528,27 @@ export default function ContractCIPaymentsPage() {
       yCursor
     )
 
-    drawSectionTitle('Informations Concernant Le Contact Urgent', yCursor + 9)
+    drawSectionTitle('Contact urgent', yCursor + 7)
     drawGridRows(
       [
         { leftLabel: 'NOM', leftValue: emergencyContactName, rightLabel: 'LIEN', rightValue: emergencyRelation },
         { leftLabel: 'TELEPHONE 1', leftValue: emergencyPhone1, rightLabel: 'TELEPHONE 2', rightValue: emergencyPhone2 },
         { leftLabel: 'N°CNI/PASS/CS', leftValue: emergencyId, rightLabel: '', rightValue: '' },
       ],
-      yCursor + 17.2
+      yCursor + 15.2
     )
 
     doc.addPage()
     drawPageBackground()
     drawMainTitle()
-    drawSectionTitle('Informations concernant la Caisse Imprévue', 30)
+    drawBrandCards(doc, pageTopY, [
+      { label: 'Versements enregistrés', value: String(paidCount), tone: 'brand' },
+      { label: 'Montant payé', value: pdfAmount(totalPaid), tone: 'success' },
+      { label: 'Reste à verser', value: pdfAmount(totalUnpaid), tone: 'warning' },
+      { label: 'Échéances impayées', value: String(unpaidCount), tone: unpaidCount > 0 ? 'danger' : 'muted' },
+      { label: 'Pénalités', value: pdfAmount(totalPenalties), tone: totalPenalties > 0 ? 'danger' : 'muted' },
+    ])
+    drawSectionTitle('Informations concernant la Caisse Imprévue', pageTopY + 23)
     const endDate = (() => {
       const duration = contract.subscriptionCIDuration || 0
       // Quotidien : la fin du contrat est la fin de la dernière période de
@@ -635,7 +583,7 @@ export default function ContractCIPaymentsPage() {
       },
       {
         leftLabel: 'FORFAIT',
-        leftValue: contract.subscriptionCICode || '-',
+        leftValue: formatForfaitCI(contract.subscriptionCICode, contract.subscriptionCILabel),
         rightLabel: 'MONTANT',
         rightValue: `${formatAmountForPDF(contract.subscriptionCIAmountPerMonth || 0)} FCFA`,
       },
@@ -652,64 +600,18 @@ export default function ContractCIPaymentsPage() {
         rightValue: 'TABLEAU RECAPITULATIF',
       },
     ]
-    drawGridRows(contractRows, 38.2)
-
-    doc.setFillColor(...colors.headerFill)
-    doc.setDrawColor(...colors.line)
-    doc.rect(marginX, 90, contentWidth, 8, 'FD')
-    doc.setFont('times', 'bold')
-    doc.setFontSize(10.5)
-    doc.setTextColor(...colors.navy)
-    doc.text('GESTION DES VERSEMENTS CAISSE IMPREVUE TABLEAU RECAPITULATIF CI-DESSOUS', pageWidth / 2, 95.3, { align: 'center' })
-
-    drawGridRows(
-      [
-        {
-          leftLabel: 'NOMBRE DE VERSEMENT',
-          leftValue: String(paidCount),
-          rightLabel: 'MOIS IMPAYE',
-          rightValue: String(unpaidCount),
-        },
-        {
-          leftLabel: 'MONTANT PAYE',
-          leftValue: `${formatAmountForPDF(totalPaid)} FCFA`,
-          rightLabel: 'RESTE A VERSER',
-          rightValue: `${formatAmountForPDF(totalUnpaid)} FCFA`,
-        },
-        {
-          leftLabel: 'TOTAL PENALITES',
-          leftValue: `${formatAmountForPDF(totalPenalties)} FCFA`,
-          rightLabel: 'TAXI',
-          rightValue: '',
-        },
-      ],
-      99,
-      {
-        leftLabelWidth: 50,
-        rightLabelWidth: 46,
-        labelFontSize: 8.8,
-        valueFontSize: 9.4,
-      }
+    const contractGridEnd = drawGridRows(
+      [...contractRows, { leftLabel: 'TAXI', leftValue: '', rightLabel: '', rightValue: '' }],
+      pageTopY + 31.2,
     )
+    drawSectionTitle('Détail des versements', contractGridEnd + 7)
 
-    let blockY = 130
+    let blockY = contractGridEnd + 16
     sortedPayments.filter((payment) => getCIRecordedVersements(payment).length > 0).forEach((payment) => {
       blockY = drawPaymentBlock(payment, blockY) + 6
     })
 
-    const pageCount = doc.getNumberOfPages()
-    for (let page = 1; page <= pageCount; page += 1) {
-      doc.setPage(page)
-      doc.setFont('times', 'italic')
-      doc.setFontSize(8.5)
-      doc.setTextColor(90, 90, 90)
-      doc.text(
-        `Page ${page} sur ${pageCount} - Généré le ${new Date().toLocaleDateString('fr-FR')}`,
-        pageWidth / 2,
-        pageHeight - 9,
-        { align: 'center' }
-      )
-    }
+    drawBrandFooter(doc, footerLabel, logoDataUrl)
 
     const dateStr = new Date().toISOString().split('T')[0]
     doc.save(`historique_versement_caisse_imprevue_${contractId}_${dateStr}.pdf`)
@@ -816,7 +718,7 @@ export default function ContractCIPaymentsPage() {
                 {contract.memberFirstName} {contract.memberLastName} - Contrat #{contract.id.slice(-8).toUpperCase()}
               </p>
               <p className="text-sm">
-                Forfait {contract.subscriptionCICode} - {contract.paymentFrequency === 'MONTHLY' ? 'Paiement Mensuel' : 'Paiement Quotidien'}
+                {formatForfaitCI(contract.subscriptionCICode, contract.subscriptionCILabel)} - {contract.paymentFrequency === 'MONTHLY' ? 'Paiement Mensuel' : 'Paiement Quotidien'}
               </p>
             </div>
           </CardHeader>
@@ -923,7 +825,7 @@ export default function ContractCIPaymentsPage() {
               </div>
               <div>
                 <p className="text-muted-foreground mb-1">Forfait</p>
-                <p className="font-semibold">{contract.subscriptionCICode} - {contract.subscriptionCILabel || 'Caisse Imprévue'}</p>
+                <p className="font-semibold">{formatForfaitCI(contract.subscriptionCICode, contract.subscriptionCILabel)}</p>
               </div>
               <div>
                 <p className="text-muted-foreground mb-1">Fréquence</p>

@@ -58,7 +58,7 @@ recomputeNow: async (...args: Parameters<typeof import('@/services/caisse/reader
 }
 export type CaisseMutationPorts = typeof browserCaissePorts
 export function createCaisseMutations(overrides: Partial<CaisseMutationPorts> = {}) {
-const { submitPreparedEarlyWithdrawal, createContract, getContract, updateContract, addPayment, listPayments, updatePayment, addRefund, listRefunds, updateRefund, deleteRefund, getActiveSettings, createFile, compressImage, auth, resolveIsSuperAdmin, logAdminAction, finalizeRefundHandover, addCaisseContractToUser, deleteObject, ref, getStorageInstance, getGroupById, getAdminById, getMemberWithSubscription, uploadSignedContract, addCaisseContractToEntity, recomputeNow } = { ...browserCaissePorts, ...overrides }
+const { submitPreparedEarlyWithdrawal, createContract, getContract, updateContract, addPayment, listPayments, updatePayment, addRefund, listRefunds, updateRefund, getActiveSettings, createFile, compressImage, auth, resolveIsSuperAdmin, logAdminAction, finalizeRefundHandover, addCaisseContractToUser, deleteObject, ref, getStorageInstance, getGroupById, getAdminById, getMemberWithSubscription, uploadSignedContract, addCaisseContractToEntity, recomputeNow } = { ...browserCaissePorts, ...overrides }
 
 
 /** Retire les clés à valeur `undefined` (Firestore rejette `undefined`). */
@@ -664,15 +664,16 @@ async function requestEarlyRefund(contractId: string, input?: {
   const amountBonus = computeContractBonusFromPayments(
     { ...c, nominalPaid: amountNominal }, payments, settings as any,
   ).amount
-  const approvedAt = new Date()
-  const payoutDueAt = addDays(approvedAt, EARLY_REFUND_PAYOUT_DAYS)
-  const requestedWithdrawalDate = input?.withdrawalDate ? new Date(input.withdrawalDate) : approvedAt
+  const requestedWithdrawalDate = input?.withdrawalDate ? new Date(input.withdrawalDate) : new Date()
   const withdrawalTime =
     input?.withdrawalTime ||
     `${new Date().getHours().toString().padStart(2, '0')}:${new Date().getMinutes().toString().padStart(2, '0')}`
   const withdrawalAmount = input?.withdrawalAmount && input.withdrawalAmount > 0
     ? Math.round(input.withdrawalAmount)
     : Math.round(amountNominal || 0)
+  if (withdrawalAmount <= 0 || withdrawalAmount > amountNominal) {
+    throw new Error(`Le montant du retrait doit être compris entre 1 et ${amountNominal.toLocaleString('fr-FR')} FCFA (total versé).`)
+  }
 
   let withdrawalProofUrl: string | undefined
   let withdrawalProofPath: string | undefined
@@ -767,34 +768,85 @@ async function requestEarlyRefund(contractId: string, input?: {
     return true
   }
 
+  // Demande signée hors préparation (application mobile) : même parcours que
+  // sur le site. Elle attend une validation ; le délai de 30 jours ne démarre
+  // qu'à l'approbation. Le contrat ne sera CLOSED qu'à la remise effective.
+  if (!document?.url || !withdrawalProofUrl) {
+    throw new Error('Joignez le PDF signé et le justificatif de la demande.')
+  }
   await addRefund(contractId, {
     ...refundData,
-    deadlineAt: payoutDueAt,
-    payoutDueAt,
-    approvedAt,
-    approvedBy: processedBy,
-    approvedByName: processedByName,
-    status: 'APPROVED',
+    status: 'PENDING',
+    preparedRevision: document.id,
+    documentUrl: document.url,
+    contractStatusBeforeSubmission: c.status,
+    submittedBy: processedBy,
   })
-  // L'approbation met fin aux versements, mais la remise d'argent reste à
-  // confirmer séparément. Le contrat ne sera CLOSED qu'à la remise effective.
   await updateContract(contractId, { status: 'EARLY_REFUND_PENDING' })
   return true
 }
 
 
+async function currentAdmin() {
+  const id = auth.currentUser?.uid || 'system'
+  try {
+    const admin = await getAdminById(id)
+    if (admin) return { id, name: `${admin.firstName || ''} ${admin.lastName || ''}`.trim() || id }
+  } catch {
+    // Ne pas bloquer l'opération si le profil admin est introuvable
+  }
+  return { id, name: id }
+}
+
 async function approveRefund(contractId: string, refundId: string) {
   const refunds = await listRefunds(contractId)
   const refund = refunds.find((item: any) => item.id === refundId)
   if (!refund) throw new Error('Demande introuvable')
+  if (refund.status !== 'PENDING') throw new Error('Seule une demande en attente peut être approuvée')
+  if ((refund.type === 'EARLY' || refund.type === 'FINAL') && !refund.document?.url && !refund.documentUrl) {
+    throw new Error('Joignez le document signé avant d’approuver la demande')
+  }
   const approvedAt = new Date()
+  const admin = await currentAdmin()
+  const payoutDueAt = addDays(approvedAt, EARLY_REFUND_PAYOUT_DAYS)
   await updateRefund(contractId, refundId, {
     status: 'APPROVED',
     approvedAt,
-    ...(refund.type === 'EARLY'
-      ? { payoutDueAt: addDays(approvedAt, EARLY_REFUND_PAYOUT_DAYS) }
-      : {}),
+    approvedBy: admin.id,
+    approvedByName: admin.name,
+    ...(refund.type === 'EARLY' ? { payoutDueAt, deadlineAt: payoutDueAt } : {}),
   })
+  return true
+}
+
+/**
+ * Archive une demande non encore remise (l'historique, le PDF signé et le
+ * motif sont conservés), puis recalcule le statut du contrat à partir des
+ * échéances et des demandes restantes.
+ */
+async function archiveOpenRefund(contractId: string, refundId: string, type: 'EARLY' | 'FINAL', reason: string) {
+  const motif = reason?.trim()
+  if (!motif) throw new Error('Le motif est obligatoire')
+  const refunds = await listRefunds(contractId)
+  const r = refunds.find((x: any) => x.id === refundId)
+  if (!r) throw new Error('Demande introuvable')
+  if (r.type !== type) {
+    throw new Error(type === 'EARLY'
+      ? 'Seules les demandes de retrait anticipé sont concernées'
+      : 'Seuls les remboursements finaux sont concernés')
+  }
+  if (r.status !== 'PENDING' && r.status !== 'APPROVED') {
+    throw new Error('Seules les demandes en attente ou approuvées peuvent être annulées')
+  }
+  const admin = await currentAdmin()
+  await updateRefund(contractId, refundId, {
+    status: 'ARCHIVED',
+    archivedBy: admin.id,
+    archivedByName: admin.name,
+    archivedAt: new Date(),
+    archiveReason: motif,
+  })
+  await recomputeNow(contractId)
   return true
 }
 
@@ -827,17 +879,9 @@ async function markRefundPaid(contractId: string, refundId: string, proof?: File
 }
 
 
-async function cancelEarlyRefund(contractId: string, refundId: string) {
-  // Autoriser l'annulation uniquement si statut PENDING
-  const refunds = await listRefunds(contractId)
-  const r = refunds.find((x: any) => x.id === refundId)
-  if (!r) throw new Error('Demande introuvable')
-  if (r.type !== 'EARLY') throw new Error('Seules les demandes de retrait anticipé peuvent être annulées')
-  if (r.status !== 'PENDING') throw new Error('Seules les demandes en attente peuvent être annulées')
-  await deleteRefund(contractId, refundId)
-  // Revenir à un statut actif cohérent si nécessaire
-  await updateContract(contractId, { status: 'ACTIVE' })
-  return true
+/** Annule un retrait anticipé tant que les fonds n'ont pas été remis. */
+async function cancelEarlyRefund(contractId: string, refundId: string, reason = 'Demande annulée depuis la fiche contrat') {
+  return archiveOpenRefund(contractId, refundId, 'EARLY', reason)
 }
 
 
@@ -847,38 +891,8 @@ async function cancelEarlyRefund(contractId: string, refundId: string) {
  * est recalculé : une nouvelle demande de remboursement final redevient possible.
  */
 async function cancelFinalRefund(contractId: string, refundId: string, reason: string) {
-  const motif = reason?.trim()
-  if (!motif) throw new Error('Le motif est obligatoire')
-  const refunds = await listRefunds(contractId)
-  const r = refunds.find((x: any) => x.id === refundId)
-  if (!r) throw new Error('Demande introuvable')
-  if (r.type !== 'FINAL') throw new Error('Seuls les remboursements finaux sont concernés')
-  if (r.status !== 'PENDING' && r.status !== 'APPROVED') {
-    throw new Error('Seuls les remboursements en attente ou approuvés peuvent être annulés')
-  }
-
-  const archivedBy = auth.currentUser?.uid || 'system'
-  let archivedByName = archivedBy
-  try {
-    const admin = await getAdminById(archivedBy)
-    if (admin) archivedByName = `${admin.firstName || ''} ${admin.lastName || ''}`.trim() || archivedBy
-  } catch {
-    // Ne pas bloquer l'annulation si le profil admin est introuvable
-  }
-
-  await updateRefund(contractId, refundId, {
-    status: 'ARCHIVED',
-    archivedBy,
-    archivedByName,
-    archivedAt: new Date(),
-    archiveReason: motif,
-  })
-  // FINAL_REFUND_PENDING → statut déduit des échéances et des demandes restantes
-
-  await recomputeNow(contractId)
-  return true
+  return archiveOpenRefund(contractId, refundId, 'FINAL', reason)
 }
-
 
 async function updatePaymentContribution(input: {
   contractId: string

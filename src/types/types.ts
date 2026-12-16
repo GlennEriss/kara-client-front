@@ -2550,6 +2550,8 @@ export interface VehicleInsuranceFilters {
   vehicleType?: VehicleType | 'all'
   searchQuery?: string
   sponsorMemberId?: string
+  /** Assurances sans parrain enregistré (anciennes fiches surtout). */
+  sponsorMissing?: boolean
   alphabeticalOrder?: 'asc' | 'desc'
   holderType?: VehicleInsuranceHolderType | 'all' // Filtrer par type de titulaire
   page?: number

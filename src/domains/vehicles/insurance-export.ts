@@ -24,7 +24,8 @@ const summary = (rows: Row[]) => [
 ]
 const amount = (value: number) => new Intl.NumberFormat('fr-FR').format(value).replace(/[\u00a0\u202f]/g, ' ')
 
-export function insuranceListPdf(headers: string[], rows: Row[], generated: Date) {
+/** `scope` : filtres appliqués, rappelés dans l'en-tête (« Toutes les assurances » sinon). */
+export function insuranceListPdf(headers: string[], rows: Row[], generated: Date, scope?: string) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
   const pageWidth = doc.internal.pageSize.getWidth()
   const margin = 14
@@ -51,7 +52,7 @@ export function insuranceListPdf(headers: string[], rows: Row[], generated: Date
       doc.setFont('helvetica', 'bold').setTextColor(255, 255, 255).setFontSize(15)
       doc.text(title, margin + 5, 19)
       doc.setFont('helvetica', 'normal').setFontSize(8)
-      doc.text('LE KARA | Suivi des assurances et du parrainage', margin + 5, 25)
+      doc.text(scope ? `LE KARA | ${scope}` : 'LE KARA | Suivi des assurances et du parrainage', margin + 5, 25, { maxWidth: contentWidth - 70 })
       doc.text(`Édité le ${dateLabel(generated)}`, pageWidth - margin - 5, 19, { align: 'right' })
       const gap = 3
       const cardWidth = (contentWidth - 2 * gap) / 3
@@ -75,7 +76,7 @@ export function insuranceListPdf(headers: string[], rows: Row[], generated: Date
   return doc
 }
 
-export function insuranceListExcel(headers: string[], rows: Row[], generated: Date) {
+export function insuranceListExcel(headers: string[], rows: Row[], generated: Date, scope?: string) {
   const workbook = new Workbook()
   workbook.creator = 'LE KARA'
   const recap = workbook.addWorksheet('Synthèse')
@@ -86,7 +87,7 @@ export function insuranceListExcel(headers: string[], rows: Row[], generated: Da
   recap.getCell('A1').fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF234D65' } }
   recap.getRow(1).height = 28
   recap.mergeCells('A2:C2')
-  recap.getCell('A2').value = `LE KARA | Édité le ${dateLabel(generated)}`
+  recap.getCell('A2').value = `LE KARA | ${scope ? `${scope} | ` : ''}Édité le ${dateLabel(generated)}`
   for (const [index, metric] of summary(rows).entries()) {
     const label = recap.getCell(4, index + 1)
     label.value = metric.label
@@ -103,7 +104,7 @@ export function insuranceListExcel(headers: string[], rows: Row[], generated: Da
 
   const sheet = workbook.addWorksheet('Assurances', { views: [{ state: 'frozen', ySplit: 5 }] })
   sheet.columns = headers.map(header => ({ width: Math.max(18, header.length + 4) }))
-  for (const [index, text] of [title.toUpperCase(), `LE KARA | Assurances validées | ${rows.length} dossier(s)`, `Généré le ${dateLabel(generated)}`].entries()) {
+  for (const [index, text] of [title.toUpperCase(), `LE KARA | Assurances validées${scope ? ` | ${scope}` : ''} | ${rows.length} dossier(s)`, `Généré le ${dateLabel(generated)}`].entries()) {
     const row = index + 1
     sheet.mergeCells(row, 1, row, headers.length)
     sheet.getCell(row, 1).value = text

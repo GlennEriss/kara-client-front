@@ -171,6 +171,16 @@ export const vehiculesHelp: HelpTopic = {
         },
         {
           type: 'steps',
+          title: 'Retrouver les dossiers d’un parrain et les exporter',
+          items: [
+            'Dans la liste des assurances, le filtre « Parrain » affiche les dossiers d’un parrain, avec leur nombre, ou « Sans parrain » pour les fiches à compléter. La recherche trouve aussi le nom et le matricule du parrain.',
+            'Dans la prospection, le même filtre propose chaque parrain et « Sans parrain — LE KARA » pour les prospects de l’association. Il est réservé à l’administration.',
+            'Les boutons « Exporter Excel » et « Exporter PDF » reprennent exactement la liste filtrée, toutes pages comprises. Le nombre exporté s’affiche sur le bouton et les filtres sont rappelés en tête du document.',
+            'Dans l’application mobile, le filtre « Parrain » propose les mêmes choix et l’export suit les filtres.',
+          ],
+        },
+        {
+          type: 'steps',
           title: 'Enregistrer et attribuer un prospect',
           items: [
             'Sur le site, ouvrez « Assurances et prospections » puis « Voir les prospects ». Dans l’app mobile, ouvrez l’onglet « Prospection » du module Véhicules.',

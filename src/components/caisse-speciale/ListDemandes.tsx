@@ -62,6 +62,8 @@ import DeleteDemandModal from './DeleteDemandModal'
 import RejectDemandModal from './RejectDemandModal'
 import ReopenDemandModal from './ReopenDemandModal'
 import StatisticsCaisseSpecialeDemandes from './StatisticsCaisseSpecialeDemandes'
+import { TabExplanation, TermExplanationsToggle } from '@/components/ui/term-explanations'
+import { DEMAND_TERMS } from '@/lib/explanations/finance-terms'
 import { StatusFilterBadgesCarousel } from './StatusFilterBadgesCarousel'
 import { TotalsTags } from '@/components/ui/totals-tags'
 import { useCaisseSpecialeDemandTotals } from '@/hooks/useSelectionTotals'
@@ -439,6 +441,14 @@ const DemandTableRow = ({
 }
 
 // Composant principal
+const DEMAND_TAB_LABELS = {
+  all: 'Toutes',
+  pending: 'En attente',
+  approved: 'Acceptées',
+  rejected: 'Refusées',
+  converted: 'Converties',
+} as const
+
 const ListDemandes = () => {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -818,7 +828,15 @@ const ListDemandes = () => {
   return (
     <div className="space-y-8 animate-in fade-in-0 duration-500">
       {/* Statistiques EN PREMIER (C.1) - chargées une seule fois */}
-      <StatisticsCaisseSpecialeDemandes />
+      <TermExplanationsToggle />
+      <StatisticsCaisseSpecialeDemandes
+        selected={activeTab}
+        onSelect={(tab) => {
+          // Comme les demandes d'adhésion : la liste affiche exactement le chiffre de la carte.
+          resetFilters()
+          setActiveTab(tab)
+        }}
+      />
 
       {/* Barre filtres : version allégée et structurée */}
       <Card className="relative overflow-hidden border border-slate-200/80 bg-white shadow-md">
@@ -1226,6 +1244,7 @@ const ListDemandes = () => {
             }}
           />
         </div>
+        <TabExplanation items={[{ label: DEMAND_TAB_LABELS[activeTab], text: DEMAND_TERMS[activeTab] }]} />
       </Tabs>
 
       {/* Liste des demandes */}

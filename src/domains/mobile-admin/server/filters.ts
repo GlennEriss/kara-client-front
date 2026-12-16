@@ -7,7 +7,15 @@ import {
 } from '@/domains/finance/actions'
 import { select, type AdminModule, type Dataset } from '../catalog'
 import { communityMetrics } from './community-presentation'
-import { daysToExpiry } from '@/domains/insurance-prospects/model'
+import { daysToExpiry, KARA_SPONSOR_ID } from '@/domains/insurance-prospects/model'
+import { selectField } from '@/domains/finance/actions'
+
+/** Valeur du filtre « Parrain » pour les dossiers sans parrain. */
+export const SPONSOR_NONE = 'none'
+
+/** Sans parrain : aucun parrain enregistré, ou prospect de l'association. */
+export const hasNoSponsor = (row: Record<string, any>) =>
+  !row.sponsorMemberId || row.sponsorMemberId === KARA_SPONSOR_ID
 export function sectionFilters(
   module: AdminModule,
   dataset: Dataset,
@@ -118,7 +126,31 @@ export function sectionFilters(
     }
     pick('holderType', 'Type de titulaire')
     pick('declarationStatus', 'Déclaration')
-    list.push(idField('sponsorMemberId', 'Parrain', 'members', false))
+    if (['prospects', 'insurance'].includes(dataset.key)) {
+      // Les parrains présents dans la liste, avec leur nombre de dossiers,
+      // et « Sans parrain » (comme sur le site).
+      const sponsors = new Map<string, { label: string; count: number }>()
+      let withoutSponsor = 0
+      for (const row of rows) {
+        if (hasNoSponsor(row)) {
+          withoutSponsor += 1
+          continue
+        }
+        const id = String(row.sponsorMemberId)
+        const entry = sponsors.get(id) ?? {
+          label: [row.sponsorName || id, row.sponsorMatricule].filter(Boolean).join(' · '),
+          count: 0,
+        }
+        entry.count += 1
+        sponsors.set(id, entry)
+      }
+      list.push(selectField('sponsorMemberId', 'Parrain', [
+        { value: SPONSOR_NONE, label: `Sans parrain (${withoutSponsor})` },
+        ...[...sponsors]
+          .sort(([, a], [, b]) => a.label.localeCompare(b.label, 'fr'))
+          .map(([value, { label, count }]) => ({ value, label: `${label} (${count})` })),
+      ], true))
+    }
   }
   if (module.key === 'shops') {
     pick('category', 'Catégorie')

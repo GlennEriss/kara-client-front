@@ -1,4 +1,5 @@
 import type { HelpTopic } from '../entities/help.types'
+import { LIST_EXPLANATIONS_FAQ, creditListGuide } from './list-guide'
 
 export const creditSpecialeHelp: HelpTopic = {
   key: 'credit-speciale',
@@ -43,7 +44,7 @@ export const creditSpecialeHelp: HelpTopic = {
             { term: 'Demandes', text: 'La liste des demandes avec leurs filtres (en attente, approuvées, rejetées). Chaque demande a sa fiche détaillée.' },
             {
               term: 'Contrats',
-              text: 'La liste des contrats, avec des onglets : Tous, Actif, Mois en cours, Partie fixe, Clos, En perte, Retard. Les statistiques en haut résument le portefeuille.',
+              text: 'La liste des contrats, avec des onglets : Tous, Actif, Mois en cours, Partie fixe, Hors partie fixe, Clos, En perte, Retard. Les statistiques en haut résument le portefeuille.',
             },
             {
               term: 'Fiche d’un contrat',
@@ -56,6 +57,7 @@ export const creditSpecialeHelp: HelpTopic = {
     {
       kind: 'howto',
       blocks: [
+        ...creditListGuide(true),
         {
           type: 'steps',
           title: 'Enregistrer une demande',
@@ -214,6 +216,7 @@ export const creditSpecialeHelp: HelpTopic = {
         {
           type: 'faq',
           items: [
+            LIST_EXPLANATIONS_FAQ,
             {
               question: 'Pourquoi des intérêts alors que le membre n’a rien versé ?',
               answer: 'Les intérêts dépendent de ce que le membre doit, pas de ce qu’il paie. Un mois impayé produit quand même des intérêts, qui s’ajoutent à la dette. Seuls le mois de repos et la partie fixe arrêtent les intérêts.',

@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { pay, payGroup, updatePaymentContribution, requestFinalRefund, createCaisseMutations } from '../mutations'
+import { pay, payGroup, updatePaymentContribution, requestFinalRefund, requestEarlyRefund, approveRefund, cancelEarlyRefund, createCaisseMutations } from '../mutations'
 import { CaisseContractsService } from '@/domains/financial/caisse-speciale/contrats/services/CaisseContractsService'
-import { addRefund, listRefunds } from '@/db/caisse/refunds.db'
+import { addRefund, listRefunds, updateRefund, deleteRefund } from '@/db/caisse/refunds.db'
+import { createFile } from '@/db/upload-image.db'
 import { updateContract } from '@/db/caisse/contracts.db'
 
 const state = vi.hoisted(() => ({
@@ -144,4 +145,62 @@ describe('recalcul global du bonus après modification des versements', () => {
     expect(updateContract).not.toHaveBeenCalled()
   })
 
+})
+
+describe('retrait anticipé caisse spéciale', () => {
+  const pdf = () => new File(['%PDF'], 'retrait.pdf', { type: 'application/pdf' })
+  const proof = () => new File(['img'], 'preuve.jpg', { type: 'image/jpeg' })
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(listRefunds).mockResolvedValue([])
+    vi.mocked(createFile).mockImplementation(async (file: File) => ({ url: `https://files/${file.name}`, path: file.name }) as never)
+    state.contract = {
+      id: 'contract-test', memberId: 'member-test', contractType: 'INDIVIDUAL', status: 'ACTIVE',
+      caisseType: 'STANDARD', monthlyAmount: 100_000, nominalPaid: 300_000, monthsPlanned: 12,
+      contractStartAt: new Date('2026-01-10T00:00:00'),
+    }
+    state.payments = Array.from({ length: 12 }, (_, index) => ({
+      id: `payment-${index}`, dueMonthIndex: index, amount: 100_000,
+      accumulatedAmount: index < 3 ? 100_000 : 0, status: index < 3 ? 'PAID' : 'DUE',
+    }))
+  })
+
+  it('enregistre une demande signée depuis le mobile en attente de validation', async () => {
+    await requestEarlyRefund('contract-test', {
+      reason: 'Besoin urgent', withdrawalAmount: 250_000, withdrawalMode: 'cash',
+      withdrawalProof: proof(), documentPdf: pdf(),
+    })
+    const refund = vi.mocked(addRefund).mock.calls[0][1] as Record<string, any>
+    expect(refund).toMatchObject({ type: 'EARLY', status: 'PENDING', withdrawalAmount: 250_000, contractStatusBeforeSubmission: 'ACTIVE' })
+    expect(refund.preparedRevision).toBe(refund.document.id)
+    expect(refund.approvedAt).toBeUndefined()
+    expect(state.contract.status).toBe('EARLY_REFUND_PENDING')
+  })
+
+  it('refuse un montant supérieur au total versé', async () => {
+    await expect(requestEarlyRefund('contract-test', {
+      reason: 'Trop', withdrawalAmount: 400_000, withdrawalMode: 'cash',
+      withdrawalProof: proof(), documentPdf: pdf(),
+    })).rejects.toThrow('total versé')
+    expect(addRefund).not.toHaveBeenCalled()
+  })
+
+  it('archive un retrait approuvé annulé, avec son motif, sans le supprimer', async () => {
+    vi.mocked(listRefunds).mockResolvedValue([{ id: 'r1', type: 'EARLY', status: 'APPROVED' }] as never)
+    await cancelEarlyRefund('contract-test', 'r1', 'Le membre renonce')
+    expect(updateRefund).toHaveBeenCalledWith('contract-test', 'r1', expect.objectContaining({ status: 'ARCHIVED', archiveReason: 'Le membre renonce' }))
+    expect(deleteRefund).not.toHaveBeenCalled()
+  })
+
+  it('n’approuve qu’une demande en attente, avec le délai de 30 jours', async () => {
+    vi.mocked(listRefunds).mockResolvedValue([
+      { id: 'paid', type: 'EARLY', status: 'PAID', documentUrl: 'x' },
+      { id: 'pending', type: 'EARLY', status: 'PENDING', documentUrl: 'x' },
+    ] as never)
+    await expect(approveRefund('contract-test', 'paid')).rejects.toThrow('en attente')
+    await approveRefund('contract-test', 'pending')
+    const update = vi.mocked(updateRefund).mock.calls[0][2] as Record<string, any>
+    expect(update).toMatchObject({ status: 'APPROVED', approvedBy: 'admin-test' })
+    expect(update.payoutDueAt.getTime() - update.approvedAt.getTime()).toBe(30 * 24 * 3600 * 1000)
+  })
 })

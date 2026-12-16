@@ -2,7 +2,7 @@
 import { ContractCardActions } from '@/components/shared/ContractCardActions'
 import { isCaisseSpecialeContractLocked } from '@/utils/contract-lock'
 import dynamic from 'next/dynamic'
-import { countElapsedCaisseInstallments, resolveContractEndAt } from '@/services/caisse/contractDates'
+import { resolveContractEndAt } from '@/services/caisse/contractDates'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -35,7 +35,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import routes from '@/constantes/routes'
 import { CaisseContractsService } from '@/domains/financial/caisse-speciale/contrats/services/CaisseContractsService'
+import type { OverdueBandFilter } from '@/domains/financial/caisse-speciale/contrats/entities/contract-filters.types'
 import { TotalsTags } from '@/components/ui/totals-tags'
+import { caisseSpecialeExportRow } from '@/lib/exports/caisse-contract-export'
+import { listPayments } from '@/db/caisse/payments.db'
 import { useCaisseSpecialeContractTotals } from '@/hooks/useSelectionTotals'
 import { mapWithConcurrency } from '@/utils/mapWithConcurrency'
 import { getUserById, getUsersByIds } from '@/db/user.db'
@@ -49,6 +52,13 @@ import { useCaisseSpecialeContractsRealtimeSync } from '@/hooks/caisse-speciale/
 import { useMembersByIds } from '@/domains/memberships/hooks'
 import { useDebounce } from '@/hooks/useDebounce'
 import { cn } from '@/lib/utils'
+import { StatsCard } from '@/components/ui/stats-card'
+import { TabExplanation, TermExplanationsToggle } from '@/components/ui/term-explanations'
+import {
+  CAISSE_SPECIALE_CONTRACT_CARDS as CARD_TERMS,
+  CAISSE_SPECIALE_CONTRACT_SUBFILTERS as SUBFILTER_TERMS,
+  CAISSE_SPECIALE_CONTRACT_TABS as TAB_TERMS,
+} from '@/lib/explanations/finance-terms'
 import {
     AlertCircle,
     Ban,
@@ -176,6 +186,37 @@ const GROUPED_CAISSE_SUBFILTER_OPTIONS: Record<
   ],
 }
 
+type ClosedSubFilterValue = 'all' | 'CLOSED' | 'RESCINDED'
+
+type TabSubFilterOption = { value: string; label: string }
+
+// Le statut se choisit uniquement par les onglets : ces sous-filtres en
+// gardent le détail (tranche de retard, nature de la clôture).
+const OVERDUE_SUBFILTER_OPTIONS: { value: OverdueBandFilter; label: string }[] = [
+  { value: 'all', label: 'Tous' },
+  { value: 'J0_3', label: 'J+0 à 3' },
+  { value: 'J4_PLUS', label: 'J+4 et plus' },
+]
+
+// Une sortie anticipée finalisée se termine aussi en CLOSED : on distingue
+// donc les contrats clôturés des contrats résiliés, pas « au terme » / « anticipé ».
+const CLOSED_SUBFILTER_OPTIONS: { value: ClosedSubFilterValue; label: string }[] = [
+  { value: 'all', label: 'Tous' },
+  { value: 'CLOSED', label: 'Clôturés' },
+  { value: 'RESCINDED', label: 'Résiliés' },
+]
+
+type ClosedFamilyValue = 'all' | GroupedCaisseTabValue
+
+// Famille de caisse sous l'onglet Clos : c'est ce que comptent les cartes
+// « Standard Clos », « Journalier Clos » et « Libre Clos » (charitable compris).
+const CLOSED_FAMILY_OPTIONS: { value: ClosedFamilyValue; label: string }[] = [
+  { value: 'all', label: 'Toutes les caisses' },
+  { value: 'STANDARD_GROUP', label: 'Standard' },
+  { value: 'JOURNALIERE_GROUP', label: 'Journalier' },
+  { value: 'LIBRE_GROUP', label: 'Libre' },
+]
+
 // Hook personnalisé pour le carousel avec drag/swipe
 const useCarousel = (itemCount: number, itemsPerView: number = 1) => {
   const [currentIndex, setCurrentIndex] = useState(0)
@@ -260,60 +301,47 @@ const useCarousel = (itemCount: number, itemsPerView: number = 1) => {
   }
 }
 
-// Carte stat horizontale compacte
-const StatsCard = ({
-  title,
-  value,
-  color,
-  icon: Icon,
-  hint,
-}: {
-  title: string
-  value: number | string
-  color: string
-  icon: React.ComponentType<any>
-  /** Précision facultative sous la valeur, quand le libellé seul est ambigu. */
-  hint?: string
-}) => {
-  return (
-    <div className="group flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm hover:shadow-md hover:border-gray-200 transition-all duration-200">
-      <div
-        className="p-1.5 rounded-lg shrink-0 transition-transform duration-200 group-hover:scale-110"
-        style={{ backgroundColor: `${color}15`, color }}
-      >
-        <Icon className="w-3.5 h-3.5" />
-      </div>
-      <div className="min-w-0 flex-1 leading-tight">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 truncate">
-          {title}
-        </p>
-        <p className="text-sm font-black text-gray-900 tabular-nums whitespace-nowrap">
-          {value}
-        </p>
-        {hint ? <p className="truncate text-[10px] text-gray-400">{hint}</p> : null}
-      </div>
-    </div>
-  )
-}
-
 // Grille responsive des statistiques
-const StatsCarousel = ({ stats, totalPaidSum }: { stats: any; totalPaidSum: number }) => {
-  const statsData = [
-    { title: 'Total', value: stats.total, color: '#234D65', icon: FileText },
-    { title: 'Montant Total', value: new Intl.NumberFormat('fr-FR').format(totalPaidSum || 0), color: '#CBB171', icon: DollarSign },
-    { title: 'Actifs', value: stats.active, color: '#10b981', icon: CheckCircle },
-    { title: 'Clos', value: stats.closedTotal ?? 0, color: '#ef4444', icon: Clock },
-    { title: 'Individuel', value: stats.individual, color: '#3b82f6', icon: User },
-    { title: 'Groupe', value: stats.group, color: '#8b5cf6', icon: GroupIcon },
-    { title: 'Standard Clos', value: stats.closedByCaisseType?.STANDARD ?? 0, color: '#059669', icon: DollarSign },
-    { title: 'Journalier Clos', value: stats.closedByCaisseType?.JOURNALIERE ?? 0, color: '#dc2626', icon: Calendar },
-    { title: 'Libre Clos', value: stats.closedByCaisseType?.LIBRE ?? 0, color: '#7c3aed', icon: BarChart3 },
+type StatsSelection =
+  | 'total'
+  | 'active'
+  | 'closed'
+  | 'individual'
+  | 'group'
+  | `closed:${GroupedCaisseTabValue}`
+
+const StatsCarousel = ({
+  stats,
+  totalPaidSum,
+  selected,
+  onSelect,
+}: {
+  stats: any
+  totalPaidSum: number
+  selected: StatsSelection | null
+  onSelect: (selection: StatsSelection) => void
+}) => {
+  const statsData: (React.ComponentProps<typeof StatsCard> & { key: string; selection?: StatsSelection })[] = [
+    { key: 'total', selection: 'total', title: 'Total', description: CARD_TERMS.total, value: stats.total, color: '#234D65', icon: FileText },
+    { key: 'amount', title: 'Montant Total', description: CARD_TERMS.amount, value: new Intl.NumberFormat('fr-FR').format(totalPaidSum || 0), color: '#CBB171', icon: DollarSign },
+    { key: 'active', selection: 'active', title: 'Actifs', description: CARD_TERMS.active, value: stats.active, color: '#10b981', icon: CheckCircle },
+    { key: 'closed', selection: 'closed', title: 'Clos', description: CARD_TERMS.closed, value: stats.closedTotal ?? 0, color: '#ef4444', icon: Clock },
+    { key: 'individual', selection: 'individual', title: 'Individuel', description: CARD_TERMS.individual, value: stats.individual, color: '#3b82f6', icon: User },
+    { key: 'group', selection: 'group', title: 'Groupe', description: CARD_TERMS.group, value: stats.group, color: '#8b5cf6', icon: GroupIcon },
+    { key: 'closed-standard', selection: 'closed:STANDARD_GROUP', title: 'Standard Clos', description: CARD_TERMS.closedStandard, value: stats.closedByCaisseType?.STANDARD ?? 0, color: '#059669', icon: DollarSign },
+    { key: 'closed-journaliere', selection: 'closed:JOURNALIERE_GROUP', title: 'Journalier Clos', description: CARD_TERMS.closedJournaliere, value: stats.closedByCaisseType?.JOURNALIERE ?? 0, color: '#dc2626', icon: Calendar },
+    { key: 'closed-libre', selection: 'closed:LIBRE_GROUP', title: 'Libre Clos', description: CARD_TERMS.closedLibre, value: stats.closedByCaisseType?.LIBRE ?? 0, color: '#7c3aed', icon: BarChart3 },
   ]
 
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 gap-2">
-      {statsData.map((stat, index) => (
-        <StatsCard key={index} {...stat} />
+      {statsData.map(({ key, selection, ...stat }) => (
+        <StatsCard
+          key={key}
+          {...stat}
+          onClick={selection ? () => onSelect(selection) : undefined}
+          selected={!!selection && selection === selected}
+        />
       ))}
     </div>
   )
@@ -345,16 +373,18 @@ const ContractFilters = ({
   onFiltersChange,
   onReset,
   activeTab,
+  caisseTypeLocked = false,
 }: {
   filters: any
   onFiltersChange: (filters: any) => void
   onReset: () => void
   activeTab: CaisseTypeTabValue
+  /** Famille de caisse déjà fixée sous l'onglet (ex. Clos › Standard). */
+  caisseTypeLocked?: boolean
 }) => {
   const [isFiltersExpanded, setIsFiltersExpanded] = useState(false)
   const safeFilters = {
     search: '',
-    status: 'all',
     earlyWithdrawal: 'all',
     contractType: 'all',
     caisseType: 'all',
@@ -362,7 +392,6 @@ const ContractFilters = ({
     createdAtTo: undefined,
     nextDueAtFrom: undefined,
     nextDueAtTo: undefined,
-    overdueOnly: false,
     monthlyAmountMin: undefined,
     monthlyAmountMax: undefined,
     contractAmountMin: undefined,
@@ -381,26 +410,8 @@ const ContractFilters = ({
   }
   const isCreatedAtRangeActive = Boolean(safeFilters.createdAtFrom || safeFilters.createdAtTo)
   const isNextDueRangeActive = Boolean(safeFilters.nextDueAtFrom || safeFilters.nextDueAtTo)
-  const isCaisseTabLocked = isGroupedCaisseTab(activeTab)
+  const isCaisseTabLocked = isGroupedCaisseTab(activeTab) || caisseTypeLocked
   const caisseTypeValue = isCaisseTabLocked ? 'all' : (safeFilters.caisseType || 'all')
-  const isOverdueTab = activeTab === 'overdue'
-  const isLateStatus =
-    safeFilters.status === 'LATE_NO_PENALTY' || safeFilters.status === 'LATE_WITH_PENALTY'
-  // Sur l'onglet Retard, « Tous les statuts » est le bon défaut : la sélection
-  // est déjà restreinte aux contrats en retard par `overdueOnly`.
-  const statusValue = isOverdueTab
-    ? (isLateStatus ? safeFilters.status : 'all')
-    : (safeFilters.status || 'all')
-
-  const statusLabels: Record<string, string> = {
-    all: 'Tous les statuts',
-    ACTIVE: 'Actif',
-    LATE_NO_PENALTY: 'Retard (J+0..3)',
-    LATE_WITH_PENALTY: 'Retard (J+4..12)',
-    RESCINDED: 'Clos (anticipé)',
-    CLOSED: 'Clos (terme)',
-    CLOTURE: 'Clos',
-  }
   const contractTypeLabels: Record<string, string> = {
     all: 'Tous les types',
     INDIVIDUAL: 'Individuels',
@@ -416,12 +427,8 @@ const ContractFilters = ({
     LIBRE_CHARITABLE: 'Libre Charitable',
   }
 
-  const defaultStatusValue = 'all'
-  const hasCustomStatus = statusValue !== defaultStatusValue
-
   const activeFilterLabels = [
     safeFilters.search?.trim() ? `Recherche: ${safeFilters.search.trim()}` : null,
-    hasCustomStatus ? `Statut: ${statusLabels[statusValue] || statusValue}` : null,
     safeFilters.earlyWithdrawal !== 'all'
       ? EARLY_WITHDRAWAL_FILTER_LABELS[safeFilters.earlyWithdrawal as EarlyWithdrawalFilter]
       : null,
@@ -433,7 +440,6 @@ const ContractFilters = ({
       : null,
     isCreatedAtRangeActive ? 'Période de création' : null,
     isNextDueRangeActive ? 'Prochaine échéance' : null,
-    !isOverdueTab && safeFilters.overdueOnly ? 'Retard uniquement' : null,
     typeof safeFilters.monthlyAmountMin === 'number' || typeof safeFilters.monthlyAmountMax === 'number'
       ? 'Montant à verser'
       : null,
@@ -461,7 +467,6 @@ const ContractFilters = ({
   const advancedFiltersCount = activeFilterLabels.filter(
     (label) =>
       label !== (safeFilters.search?.trim() ? `Recherche: ${safeFilters.search.trim()}` : '') &&
-      label !== (hasCustomStatus ? `Statut: ${statusLabels[statusValue] || statusValue}` : '') &&
       label !== (safeFilters.earlyWithdrawal !== 'all'
         ? EARLY_WITHDRAWAL_FILTER_LABELS[safeFilters.earlyWithdrawal as EarlyWithdrawalFilter]
         : '') &&
@@ -524,7 +529,7 @@ const ContractFilters = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4 [&>div]:min-w-0">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3 [&>div]:min-w-0">
           <div className="space-y-1.5">
             <Label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Recherche</Label>
             <div className="relative">
@@ -537,27 +542,6 @@ const ContractFilters = ({
                 onChange={(e) => onFiltersChange({ ...safeFilters, search: e.target.value })}
               />
             </div>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label className="text-xs font-semibold uppercase tracking-wide text-slate-500">Statut</Label>
-            <Select
-              value={statusValue}
-              onValueChange={(value) => onFiltersChange({ ...safeFilters, status: value })}
-            >
-              <SelectTrigger className={controlClassName}>
-                <SelectValue placeholder="Tous les statuts" />
-              </SelectTrigger>
-              <SelectContent>
-                {!isOverdueTab && <SelectItem value="all">Tous les statuts</SelectItem>}
-                {!isOverdueTab && <SelectItem value="ACTIVE">Actif</SelectItem>}
-                <SelectItem value="LATE_NO_PENALTY">Retard (J+0..3)</SelectItem>
-                <SelectItem value="LATE_WITH_PENALTY">Retard (J+4..12)</SelectItem>
-                {!isOverdueTab && <SelectItem value="CLOTURE">Clos</SelectItem>}
-                {!isOverdueTab && <SelectItem value="RESCINDED">Clos (anticipé)</SelectItem>}
-                {!isOverdueTab && <SelectItem value="CLOSED">Clos (terme)</SelectItem>}
-              </SelectContent>
-            </Select>
           </div>
 
           <div className="space-y-1.5">
@@ -922,32 +906,19 @@ const ContractFilters = ({
               </div>
             </div>
 
-            <div className="flex flex-col gap-3 border-t border-slate-100 pt-2 md:flex-row md:items-start md:justify-between">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700">
-                <input
-                  type="checkbox"
-                  className="h-4 w-4 rounded border-slate-300 text-[#234D65] focus:ring-[#234D65]"
-                  checked={isOverdueTab ? true : !!safeFilters.overdueOnly}
-                  onChange={(e) => onFiltersChange({ ...safeFilters, overdueOnly: e.target.checked })}
-                  disabled={isOverdueTab}
-                />
-                Afficher uniquement les contrats en retard
-              </label>
-
-              {activeFilterLabels.length > 0 && (
-                <div className="flex flex-wrap gap-2 md:justify-end">
-                  {activeFilterLabels.map((label) => (
-                    <Badge
-                      key={label}
-                      variant="outline"
-                      className="max-w-full whitespace-normal break-words border-[#234D65]/25 bg-[#234D65]/5 px-2.5 py-1 text-left text-xs font-medium text-[#234D65]"
-                    >
-                      {label}
-                    </Badge>
-                  ))}
-                </div>
-              )}
-            </div>
+            {activeFilterLabels.length > 0 && (
+              <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-2">
+                {activeFilterLabels.map((label) => (
+                  <Badge
+                    key={label}
+                    variant="outline"
+                    className="max-w-full whitespace-normal break-words border-[#234D65]/25 bg-[#234D65]/5 px-2.5 py-1 text-left text-xs font-medium text-[#234D65]"
+                  >
+                    {label}
+                  </Badge>
+                ))}
+              </div>
+            )}
           </>
         )}
       </CardContent>
@@ -1217,10 +1188,13 @@ const ListContracts = () => {
     LIBRE_GROUP: 'all',
   })
   
+  const [overdueSubFilter, setOverdueSubFilter] = useState<OverdueBandFilter>('all')
+  const [closedSubFilter, setClosedSubFilter] = useState<ClosedSubFilterValue>('all')
+  const [closedFamily, setClosedFamily] = useState<ClosedFamilyValue>('all')
+
   // États
   const [filters, setFilters] = useState({
     search: searchParams.get('q') || '',
-    status: 'all',
     earlyWithdrawal: (
       ['IN_PROGRESS', 'FINALIZED'].includes(searchParams.get('withdrawal') || '')
         ? searchParams.get('withdrawal')
@@ -1232,7 +1206,6 @@ const ListContracts = () => {
     createdAtTo: undefined as Date | undefined,
     nextDueAtFrom: undefined as Date | undefined,
     nextDueAtTo: undefined as Date | undefined,
-    overdueOnly: false,
     monthlyAmountMin: undefined as number | undefined,
     monthlyAmountMax: undefined as number | undefined,
     contractAmountMin: undefined as number | undefined,
@@ -1282,6 +1255,62 @@ const ListContracts = () => {
   const activeGroupedCaisseSubFilter = isGroupedCaisseTab(activeTab)
     ? groupedCaisseSubFilters[activeTab]
     : 'all'
+  const tabSubFilters: {
+    key: string
+    options: TabSubFilterOption[]
+    value: string
+    onChange: (value: string) => void
+  }[] = isGroupedCaisseTab(activeTab)
+    ? [{
+        key: 'type',
+        options: GROUPED_CAISSE_SUBFILTER_OPTIONS[activeTab],
+        value: activeGroupedCaisseSubFilter,
+        onChange: (value) =>
+          setGroupedCaisseSubFilters((prev) => ({
+            ...prev,
+            [activeTab]: value as GroupedCaisseSubFilterValue,
+          })),
+      }]
+    : activeTab === 'overdue'
+      ? [{
+          key: 'band',
+          options: OVERDUE_SUBFILTER_OPTIONS,
+          value: overdueSubFilter,
+          onChange: (value) => setOverdueSubFilter(value as OverdueBandFilter),
+        }]
+      : activeTab === 'rescinded'
+        ? [
+            {
+              key: 'closed',
+              options: CLOSED_SUBFILTER_OPTIONS,
+              value: closedSubFilter,
+              onChange: (value) => setClosedSubFilter(value as ClosedSubFilterValue),
+            },
+            {
+              key: 'family',
+              options: CLOSED_FAMILY_OPTIONS,
+              value: closedFamily,
+              onChange: (value) => setClosedFamily(value as ClosedFamilyValue),
+            },
+          ]
+        : []
+  const isClosedFamilyLocked = activeTab === 'rescinded' && closedFamily !== 'all'
+
+  // Carte encadrée : celle dont le chiffre correspond à la liste affichée.
+  const statsSelection: StatsSelection | null =
+    activeTab === 'all'
+      ? filters.contractType === 'INDIVIDUAL'
+        ? 'individual'
+        : filters.contractType === 'GROUP'
+          ? 'group'
+          : 'total'
+      : activeTab === 'active'
+        ? 'active'
+        : activeTab === 'rescinded' && closedSubFilter === 'all'
+          ? closedFamily === 'all'
+            ? 'closed'
+            : `closed:${closedFamily}`
+          : null
 
   const effectiveFilters = React.useMemo(() => {
     const nextFilters: any = { ...filters, caisseTypes: undefined }
@@ -1294,11 +1323,10 @@ const ListContracts = () => {
     }
 
     if (activeTab === 'overdue') {
-      // `overdueOnly` retient déjà les deux statuts de retard ET les contrats
-      // actifs dont l'échéance est dépassée. Forcer `status` en plus réduisait
-      // la requête aux seuls retards J+0..3 : les retards J+4..12 et les actifs
-      // échus n'apparaissaient jamais, et l'onglet pouvait sembler vide.
+      // `overdueOnly` retient les deux statuts de retard ET les contrats actifs
+      // dont l'échéance est dépassée ; la tranche se calcule sur la même base.
       nextFilters.overdueOnly = true
+      nextFilters.overdueBand = overdueSubFilter
     }
 
     if (activeTab === 'currentMonth') {
@@ -1321,20 +1349,25 @@ const ListContracts = () => {
       }
     }
 
+    // Les onglets sont la seule source du filtre de statut : le panneau de
+    // filtres n'en propose plus, deux réglages concurrents donnaient des
+    // résultats différents pour une même intention.
     if (activeTab === 'rescinded') {
-      // Onglet dédié : tous les contrats terminés — au terme (CLOSED) comme
-      // par anticipation (RESCINDED).
-      nextFilters.status = 'CLOTURE'
-      nextFilters.overdueOnly = false
-    } else if (activeTab === 'active') {
-      // Onglet dédié : contrats en cours, clos exclus.
-      nextFilters.status = 'EXCLUDE_RESCINDED'
+      // Clos = clôturés (CLOSED) et résiliés (RESCINDED).
+      nextFilters.status = closedSubFilter === 'all' ? 'CLOTURE' : closedSubFilter
+      if (closedFamily !== 'all') {
+        nextFilters.caisseType = 'all'
+        nextFilters.caisseTypes = GROUPED_CAISSE_TAB_TO_TYPES[closedFamily]
+      }
     } else if (activeTab === 'all') {
-      // « Tous » affiche vraiment tous les contrats, clos compris — c'est
-      // l'onglet « Actifs » qui porte désormais la restriction.
-      if (!nextFilters.status) nextFilters.status = 'all'
-    } else if (!nextFilters.status || nextFilters.status === 'all') {
-      // Onglets par type : on masque les clos, qui ont leur propre onglet.
+      // « Tous » affiche vraiment tous les contrats, clos compris.
+      nextFilters.status = 'all'
+    } else if (activeTab === 'active') {
+      // Même périmètre que la carte « Actifs » : en cours, sans les brouillons
+      // (pas encore démarrés, ils restent visibles dans « Tous »).
+      nextFilters.status = 'RUNNING'
+    } else {
+      // Types de caisse, mois en cours, retard : clos exclus.
       nextFilters.status = 'EXCLUDE_RESCINDED'
     }
 
@@ -1346,12 +1379,11 @@ const ListContracts = () => {
     }
 
     return nextFilters
-  }, [filters, activeTab, debouncedSearch, activeGroupedCaisseSubFilter])
+  }, [filters, activeTab, debouncedSearch, activeGroupedCaisseSubFilter, overdueSubFilter, closedSubFilter, closedFamily])
 
   const hasAnyActiveFilter = React.useMemo(() => {
     return Boolean(
       filters.search.trim() ||
-      filters.status !== 'all' ||
       filters.earlyWithdrawal !== 'all' ||
       filters.contractType !== 'all' ||
       filters.caisseType !== 'all' ||
@@ -1359,7 +1391,6 @@ const ListContracts = () => {
       filters.createdAtTo ||
       filters.nextDueAtFrom ||
       filters.nextDueAtTo ||
-      filters.overdueOnly ||
       typeof filters.monthlyAmountMin === 'number' ||
       typeof filters.monthlyAmountMax === 'number' ||
       typeof filters.contractAmountMin === 'number' ||
@@ -1395,7 +1426,7 @@ const ListContracts = () => {
   useEffect(() => {
     setCurrentPage(1)
     setPageCursors({ 1: null })
-  }, [filters, activeTab, activeGroupedCaisseSubFilter])
+  }, [filters, activeTab, activeGroupedCaisseSubFilter, overdueSubFilter, closedSubFilter, closedFamily])
 
   // Charger les refunds pour chaque contrat
   useEffect(() => {
@@ -1442,10 +1473,7 @@ const ListContracts = () => {
   const handleFiltersChange = (newFilters: any) => {
     const withdrawalChanged = newFilters.earlyWithdrawal !== filters.earlyWithdrawal
     const hasWithdrawalFilter = newFilters.earlyWithdrawal && newFilters.earlyWithdrawal !== 'all'
-    const nextFilters = withdrawalChanged && hasWithdrawalFilter
-      ? { ...newFilters, status: 'all', overdueOnly: false }
-      : newFilters
-    setFilters(nextFilters)
+    setFilters(newFilters)
     if (withdrawalChanged && hasWithdrawalFilter) setActiveTab('all')
     setCurrentPage(1)
     setPageCursors({ 1: null })
@@ -1454,7 +1482,6 @@ const ListContracts = () => {
   const handleResetFilters = () => {
     setFilters({
       search: '',
-      status: 'all',
       earlyWithdrawal: 'all',
       contractType: 'all',
       caisseType: 'all',
@@ -1462,7 +1489,6 @@ const ListContracts = () => {
       createdAtTo: undefined,
       nextDueAtFrom: undefined,
       nextDueAtTo: undefined,
-      overdueOnly: false,
       monthlyAmountMin: undefined,
       monthlyAmountMax: undefined,
       contractAmountMin: undefined,
@@ -1483,8 +1509,28 @@ const ListContracts = () => {
       JOURNALIERE_GROUP: 'all',
       LIBRE_GROUP: 'all',
     })
+    setOverdueSubFilter('all')
+    setClosedSubFilter('all')
+    setClosedFamily('all')
     setCurrentPage(1)
     setPageCursors({ 1: null })
+  }
+
+  // Comme les demandes d'adhésion : une carte affiche la liste qu'elle compte,
+  // donc repart des filtres par défaut avant de poser son onglet.
+  const handleSelectStats = (selection: StatsSelection) => {
+    handleResetFilters()
+    if (selection === 'individual' || selection === 'group') {
+      setFilters((prev) => ({ ...prev, contractType: selection === 'individual' ? 'INDIVIDUAL' : 'GROUP' }))
+      setActiveTab('all')
+    } else if (selection === 'total') {
+      setActiveTab('all')
+    } else if (selection === 'active') {
+      setActiveTab('active')
+    } else {
+      setActiveTab('rescinded')
+      if (selection !== 'closed') setClosedFamily(selection.slice('closed:'.length) as GroupedCaisseTabValue)
+    }
   }
 
   const handleNextPage = () => {
@@ -1555,17 +1601,6 @@ const ListContracts = () => {
     setSelectedViewDocumentId(undefined)
   }
 
-  const formatAmountWithSpaces = (value: number | string | undefined | null): string => {
-    const numeric = typeof value === 'number' ? value : Number(value ?? 0)
-    if (!Number.isFinite(numeric)) return '0'
-
-    const rounded = Math.round(numeric)
-    const sign = rounded < 0 ? '-' : ''
-    const digits = String(Math.abs(rounded))
-
-    return `${sign}${digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}`
-  }
-
   const buildExportData = async () => {
     const contracts = await CaisseContractsService.getInstance().getContractsForExport(effectiveFilters)
     const groupIds = [...new Set(contracts.flatMap(contract =>
@@ -1589,57 +1624,19 @@ const ListContracts = () => {
     const fallbackMembers = new Map(await mapWithConcurrency(missingIds, 6, async id =>
       [id, await getUserById(id)] as const
     ))
-    const today = new Date()
-    return contracts.map((contract: any) => {
-      const _toISO = (v: any) => {
-        try {
-          if (!v) return ''
-          const d = v?.toDate ? v.toDate() : v instanceof Date ? v : new Date(v)
-          return isNaN(d.getTime()) ? '' : d.toISOString()
-        } catch {
-          return ''
-        }
-      }
-
-      const toDate = (v: any) => {
-        try {
-          if (!v) return ''
-          const d = v?.toDate ? v.toDate() : v instanceof Date ? v : new Date(v)
-          return isNaN(d.getTime()) ? '' : d.toLocaleDateString('fr-FR')
-        } catch {
-          return ''
-        }
-      }
-
+    // Colonnes demandées pour les exports : le nombre de versements et le
+    // montant réellement versé se lisent sur les échéances de chaque contrat.
+    return mapWithConcurrency(contracts, 8, async (contract: any) => {
       const memberId = normalizeMemberId(contract.memberId)
       const member = exportMembers.get(memberId) ?? fallbackMembers.get(memberId)
-      const displayName = isGroupContract(contract)
-        ? groups.get(contract.groupeId)?.name
-        : [member?.firstName, member?.lastName].filter(Boolean).join(' ')
-      return {
-        'ID Contrat': contract?.id || '',
-        'Nom': displayName || 'Nom indisponible',
-        'Statut': getStatusLabel(contract.status),
-        'Montant mensuel (FCFA)': contract?.monthlyAmount || 0,
-        'Durée (mois)': contract?.monthsPlanned || 0,
-        'Montant total (FCFA)': (contract?.monthlyAmount || 0) * (contract?.monthsPlanned || 0),
-        'Montant versé (FCFA)': contract?.nominalPaid || 0,
-        'Montant restant (FCFA)': (contract?.caisseType === 'LIBRE' || contract?.caisseType === 'LIBRE_CHARITABLE')
-          ? 0
-          : ((contract?.monthlyAmount || 0) * (contract?.monthsPlanned || 0)) - (contract?.nominalPaid || 0),
-        'Échéances passées': countElapsedCaisseInstallments(contract, today),
-        'Prochaine échéance': toDate(contract?.nextDueAt),
-        'Date de création': toDate(contract?.createdAt),
-        'Dernière modification': toDate(contract?.updatedAt),
-        'Type de caisse': contract?.caisseType || '',
-        'Date premier versement': toDate(contract?.firstPaymentDate),
-        'Jours de retard': contract?.daysLate || 0,
-        'Pénalités (FCFA)': contract?.penalties || 0,
-        'Bonus (FCFA)': contract?.bonuses || 0,
-        'ID Membre': contract?.memberId || '',
-        'ID Groupe': contract?.groupeId || '',
-        'CreatedAt ISO': _toISO(contract?.createdAt),
-      }
+      const payments = await listPayments(contract.id).catch(() => [])
+      return caisseSpecialeExportRow(
+        contract,
+        isGroupContract(contract)
+          ? { groupName: groups.get(contract.groupeId)?.name || 'Groupe' }
+          : { lastName: member?.lastName || 'Nom indisponible', firstName: member?.firstName || '' },
+        payments,
+      )
     })
   }
 
@@ -1674,120 +1671,28 @@ const ListContracts = () => {
 
     setIsExporting(true)
     try {
-      const { jsPDF } = await import('jspdf')
-      const autoTable = (await import('jspdf-autotable')).default
-      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
-      const activeTabLabel = tabItems.find((tab) => tab.value === activeTab)?.label || 'Tous'
-      const pageWidth = doc.internal.pageSize.getWidth()
-      const pageHeight = doc.internal.pageSize.getHeight()
-      const horizontalMargin = 20
+      const tabLabel = tabItems.find((tab) => tab.value === activeTab)?.label || 'Tous'
+      const subFilterLabels = tabSubFilters
+        .filter((row) => row.value !== 'all')
+        .map((row) => row.options.find((option) => option.value === row.value)?.label)
+        .filter(Boolean)
+      const scope = [
+        [tabLabel, ...subFilterLabels].join(' · '),
+        filters.search?.trim() ? `Recherche « ${filters.search.trim()} »` : '',
+      ].filter(Boolean).join(' · ')
 
-      const rows = (await buildExportData()).map((row) => [
-        row['ID Contrat'],
-        row['Nom'],
-        row['Statut'],
-        formatAmountWithSpaces(row['Montant mensuel (FCFA)']),
-        `${row['Durée (mois)']} mois`,
-        formatAmountWithSpaces(row['Montant total (FCFA)']),
-        formatAmountWithSpaces(row['Montant versé (FCFA)']),
-        formatAmountWithSpaces(row['Montant restant (FCFA)']),
-        String(row['Échéances passées']),
-        row['Prochaine échéance'],
-        row['Date de création'],
-        row['Type de caisse'],
-      ])
-
-      if (!rows.length) {
+      const exportRows = await buildExportData()
+      if (!exportRows.length) {
         toast.error('Aucun contrat à exporter')
         return
       }
-
-      doc.setFont('times', 'bold')
-      doc.setTextColor(20, 33, 50)
-      doc.setFontSize(16)
-      doc.text('Liste des Contrats Caisse Spéciale', horizontalMargin, 14)
-
-      doc.setFont('times', 'normal')
-      doc.setTextColor(70, 70, 70)
-      doc.setFontSize(10)
-      doc.text(`Onglet: ${activeTabLabel}`, horizontalMargin, 20)
-      doc.text(`Généré le ${new Date().toLocaleDateString('fr-FR')}`, horizontalMargin, 24)
-      doc.text(`Total: ${rows.length} contrat(s)`, horizontalMargin, 28)
-      doc.setDrawColor(35, 77, 101)
-      doc.setLineWidth(0.3)
-      doc.line(horizontalMargin, 31, pageWidth - horizontalMargin, 31)
-
-      const headers = [
-        'ID',
-        'Nom',
-        'Statut',
-        'Mensualité FCFA',
-        'Durée',
-        'Total FCFA',
-        'Versé FCFA',
-        'Restant FCFA',
-        'Échéances passées',
-        'Prochaine échéance',
-        'Créé le',
-        'Caisse',
-      ]
-
-      autoTable(doc, {
-        head: [headers],
-        body: rows,
-        startY: 35,
-        tableWidth: pageWidth - horizontalMargin * 2,
-        theme: 'grid',
-        styles: {
-          font: 'times',
-          fontSize: 8,
-          cellPadding: 2,
-          lineColor: [226, 232, 240],
-          lineWidth: 0.15,
-          textColor: [30, 41, 59],
-          valign: 'middle',
-          overflow: 'linebreak',
-        },
-        headStyles: {
-          font: 'times',
-          fillColor: [35, 77, 101],
-          textColor: 255,
-          fontStyle: 'bold',
-          halign: 'center',
-          lineColor: [35, 77, 101],
-          lineWidth: 0.2,
-        },
-        bodyStyles: {
-          font: 'times',
-        },
-        alternateRowStyles: { fillColor: [248, 250, 252] },
-        margin: { top: 35, right: horizontalMargin, bottom: 14, left: horizontalMargin },
-        columnStyles: {
-          // Largeurs calibrées pour totaliser exactement la largeur utile (257mm)
-          0: { cellWidth: 34 },
-          1: { cellWidth: 30 },
-          2: { cellWidth: 21 },
-          3: { cellWidth: 22, halign: 'right' },
-          4: { cellWidth: 14, halign: 'center' },
-          5: { cellWidth: 22, halign: 'right' },
-          6: { cellWidth: 22, halign: 'right' },
-          7: { cellWidth: 22, halign: 'right' },
-          8: { cellWidth: 15, halign: 'center' },
-          9: { cellWidth: 21, halign: 'center' },
-          10: { cellWidth: 18, halign: 'center' },
-          11: { cellWidth: 16, halign: 'center' },
-        },
-      })
-
-      // Pagination centrée en pied de page: "Page X/Y"
-      const totalPages = doc.getNumberOfPages()
-      for (let page = 1; page <= totalPages; page++) {
-        doc.setPage(page)
-        doc.setFont('times', 'normal')
-        doc.setFontSize(9)
-        doc.setTextColor(75, 85, 99)
-        doc.text(`Page ${page}/${totalPages}`, pageWidth / 2, pageHeight - 6, { align: 'center' })
-      }
+      const [{ createBrandedListPdf, loadBrandLogo }, { caisseContractListPdfContent }] = await Promise.all([
+        import('@/lib/pdf/brand-pdf'),
+        import('@/lib/exports/caisse-contract-export'),
+      ])
+      const content = caisseContractListPdfContent('caisse-speciale', exportRows, scope)
+      const doc = await createBrandedListPdf({ ...content, logo: await loadBrandLogo() })
+      const rows = content.rows
 
       const filename = `contrats-caisse-speciale-${new Date().toISOString().split('T')[0]}.pdf`
       doc.save(filename)
@@ -2040,7 +1945,15 @@ const ListContracts = () => {
   return (
     <div className="space-y-8 animate-in fade-in-0 duration-500">
       {/* Carrousel de statistiques */}
-      {computedStats && <StatsCarousel stats={computedStats} totalPaidSum={totalPaidSum} />}
+      <TermExplanationsToggle />
+      {computedStats && (
+        <StatsCarousel
+          stats={computedStats}
+          totalPaidSum={totalPaidSum}
+          selected={statsSelection}
+          onSelect={handleSelectStats}
+        />
+      )}
 
       {/* Diagramme circulaire par type de caisse */}
       {computedStats && computedStats.byCaisseType && Object.keys(computedStats.byCaisseType).length > 0 && (() => {
@@ -2116,6 +2029,7 @@ const ListContracts = () => {
         onFiltersChange={handleFiltersChange}
         onReset={handleResetFilters}
         activeTab={activeTab}
+        caisseTypeLocked={isClosedFamilyLocked}
       />
 
       {/* Barre d'actions moderne */}
@@ -2316,35 +2230,44 @@ const ListContracts = () => {
           </div>
         </div>
 
-        {isGroupedCaisseTab(activeTab) && (
-          <div className="mt-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-2">
-            <div className="flex flex-wrap items-center gap-2">
-              {GROUPED_CAISSE_SUBFILTER_OPTIONS[activeTab].map((option) => {
-                const isActive = activeGroupedCaisseSubFilter === option.value
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() =>
-                      setGroupedCaisseSubFilters((prev) => ({
-                        ...prev,
-                        [activeTab]: option.value,
-                      }))
-                    }
-                    className={cn(
-                      'rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all',
-                      isActive
-                        ? 'border-[#234D65] bg-white text-[#234D65] shadow-sm'
-                        : 'border-slate-200 bg-white/80 text-slate-600 hover:border-[#234D65]/40 hover:text-[#234D65]'
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                )
-              })}
-            </div>
+        {tabSubFilters.length > 0 && (
+          <div className="mt-3 space-y-2 rounded-xl border border-slate-200/80 bg-slate-50/70 p-2">
+            {tabSubFilters.map((row) => (
+              <div key={row.key} className="flex flex-wrap items-center gap-2">
+                {row.options.map((option) => {
+                  const isActive = row.value === option.value
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => row.onChange(option.value)}
+                      className={cn(
+                        'rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all',
+                        isActive
+                          ? 'border-[#234D65] bg-white text-[#234D65] shadow-sm'
+                          : 'border-slate-200 bg-white/80 text-slate-600 hover:border-[#234D65]/40 hover:text-[#234D65]'
+                      )}
+                    >
+                      {option.label}
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
           </div>
         )}
+        <TabExplanation
+          items={[
+            { label: tabItems.find((tab) => tab.value === activeTab)?.label ?? '', text: TAB_TERMS[activeTab] },
+            ...tabSubFilters
+              .filter((row) => row.value !== 'all')
+              .map((row) => ({
+                label: row.options.find((option) => option.value === row.value)?.label ?? '',
+                text: SUBFILTER_TERMS[row.value as keyof typeof SUBFILTER_TERMS],
+              })),
+          ]}
+        />
       </Tabs>
 
       {/* Liste des contrats */}

@@ -1,4 +1,5 @@
 import type { HelpSection, HelpTopic } from '../entities/help.types'
+import { LIST_EXPLANATIONS_FAQ, creditListGuide } from './list-guide'
 
 /** Parcours commun aux crédits à intérêt unique (fixe et aide). */
 const commonHowTo = (base: string, canExtend: boolean): HelpSection => ({
@@ -32,6 +33,7 @@ const commonHowTo = (base: string, canExtend: boolean): HelpSection => ({
         ...(canExtend ? ['« Augmenter le crédit » ajoute un montant au contrat ; un seul rajout est autorisé.'] : []),
       ],
     },
+    ...creditListGuide(false),
   ],
 })
 
@@ -98,6 +100,7 @@ export const creditFixeHelp: HelpTopic = {
         {
           type: 'faq',
           items: [
+            LIST_EXPLANATIONS_FAQ,
             {
               question: 'Quelle différence avec le crédit spécial ?',
               answer: 'Au crédit spécial, les intérêts sont recalculés chaque mois sur ce qui reste dû. Au crédit fixe, l’intérêt est calculé une fois, au départ, et ne change plus.',
@@ -167,6 +170,7 @@ export const creditAideHelp: HelpTopic = {
         {
           type: 'faq',
           items: [
+            LIST_EXPLANATIONS_FAQ,
             {
               question: 'Un contrat transformé est-il repris automatiquement en crédit spécial ?',
               answer: 'Non. Le statut « Transformé » signale le solde à reprendre ; le nouveau crédit spécial se crée par une demande, comme les autres.',

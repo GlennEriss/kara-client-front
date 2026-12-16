@@ -19,7 +19,7 @@ import {
   type FieldRow,
 } from '@/components/pdf/mutuelle/MutuelleDocumentKit'
 import type { ContractCI } from '@/types/types'
-import { getContractEndDate } from '@/utils/caisse-imprevue-utils'
+import { formatForfaitCI, getContractEndDate } from '@/utils/caisse-imprevue-utils'
 import { Document, Page, Text } from '@react-pdf/renderer'
 import React from 'react'
 
@@ -102,7 +102,7 @@ export const buildCaisseImprevueContractFields = (inputContract?: ContractCI | n
     ] as FieldRow[],
     engagements: [
       [
-        field('contract.formula', 'Formule souscrite :', contract?.subscriptionCILabel ?? contract?.subscriptionCICode),
+        field('contract.formula', 'Formule souscrite :', formatForfaitCI(contract?.subscriptionCICode, contract?.subscriptionCILabel)),
         field('contract.frequency', 'Fréquence de versement :', frequencyLabel(contract?.paymentFrequency)),
       ],
       [

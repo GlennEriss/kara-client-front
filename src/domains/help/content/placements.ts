@@ -1,4 +1,5 @@
 import type { HelpTopic } from '../entities/help.types'
+import { LIST_EXPLANATIONS_FAQ, PLACEMENT_LIST_GUIDE } from './list-guide'
 
 export const placementsHelp: HelpTopic = {
   key: 'placements',
@@ -30,6 +31,7 @@ export const placementsHelp: HelpTopic = {
     {
       kind: 'howto',
       blocks: [
+        ...PLACEMENT_LIST_GUIDE,
         {
           type: 'steps',
           title: 'De la demande au placement',
@@ -109,6 +111,7 @@ export const placementsHelp: HelpTopic = {
         {
           type: 'faq',
           items: [
+            LIST_EXPLANATIONS_FAQ,
             {
               question: 'Le bienfaiteur sort après trois semaines : touche-t-il une commission ?',
               answer: 'Non. Sans mois complet écoulé, la sortie anticipée rend le capital seul.',

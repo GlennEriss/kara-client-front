@@ -11,6 +11,8 @@ export interface ContractCIFilters {
   nextDueAtFrom?: Date
   nextDueAtTo?: Date
   overdueOnly?: boolean
+  /** Contrats dont une aide (support) n'est pas encore remboursée. */
+  supportInProgress?: boolean
   earlyWithdrawal?: EarlyWithdrawalFilter
   monthlyAmountMin?: number
   monthlyAmountMax?: number

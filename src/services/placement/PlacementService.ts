@@ -326,17 +326,33 @@ export class PlacementService {
     }
   }
 
+  /**
+   * Modifie un placement encore en brouillon.
+   *
+   * Dès le dépôt du contrat signé, le placement devient actif et ses
+   * commissions sont calculées à partir du capital, du taux, de la durée et du
+   * mode de versement : les changer ensuite contredirait le contrat signé et
+   * laisserait l'échéancier des commissions faux. Seul un brouillon se modifie.
+   */
   async updatePlacement(id: string, data: Partial<Placement>, adminId: string): Promise<Placement> {
-    assertContractUnlocked(isPlacementLocked((await this.placementRepository.getById(id))?.status))
     const amount = data.amount !== undefined ? this.validatePlacementAmount(data.amount) : undefined
     const rate = data.rate !== undefined ? this.validatePlacementRate(data.rate) : undefined
     const periodMonths = data.periodMonths !== undefined
       ? this.validatePlacementPeriod(data.periodMonths)
       : undefined
+    const existing = await this.placementRepository.getById(id)
+    if (!existing) throw new Error('Placement introuvable')
+    assertContractUnlocked(isPlacementLocked(existing.status))
+    if (existing.status !== 'Draft') {
+      throw new Error('Seul un placement en brouillon peut être modifié : le contrat est signé et les commissions sont calculées.')
+    }
+    // Changement de bienfaiteur : son nom et son téléphone suivent.
+    const memberInfo = data.benefactorId && data.benefactorId !== existing.benefactorId
+      ? await this.enrichMemberInfo(data.benefactorId)
+      : {}
     let computed = {}
     if (data.startDate || data.periodMonths || data.payoutMode) {
-      const existing = await this.placementRepository.getById(id)
-      const base = existing || {} as Placement
+      const base = existing
       const dates = this.computeDates({
         startDate: data.startDate ?? base.startDate,
         periodMonths: periodMonths ?? base.periodMonths,
@@ -352,13 +368,14 @@ export class PlacementService {
       }
     }
 
-    return this.placementRepository.update(id, { 
+    return this.placementRepository.update(id, {
       ...data,
+      ...memberInfo,
       ...computed,
-      amount,
-      rate,
-      periodMonths,
-      updatedBy: adminId 
+      ...(amount !== undefined ? { amount } : {}),
+      ...(rate !== undefined ? { rate } : {}),
+      ...(periodMonths !== undefined ? { periodMonths } : {}),
+      updatedBy: adminId,
     })
   }
 

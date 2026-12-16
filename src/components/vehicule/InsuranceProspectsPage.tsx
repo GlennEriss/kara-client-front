@@ -9,10 +9,13 @@ import {
   type InsuranceProspect,
 } from '@/domains/insurance-prospects/model'
 import { ProspectsPage } from '@/domains/insurance-prospects/ProspectsPage'
+import { useAuditLogger } from '@/hooks/useAuditLog'
+import { VEHICLE_AUDIT_MODULE } from '@/constantes/audit-modules'
 
 export function AdminProspectsPage() {
   const { user } = useAuth(),
-    { can } = useMyAccess()
+    { can } = useMyAccess(),
+    { log } = useAuditLogger()
   if (!user) return <p>Chargement…</p>
   if (!can('vehicules.view')) return <p>Accès non autorisé.</p>
   return (
@@ -24,6 +27,17 @@ export function AdminProspectsPage() {
       }}
       canCreate={can('vehicules.create')}
       canEdit={can('vehicules.edit')}
+      canExport={can('vehicules.export')}
+      onExported={({ format, filename, count, scope }) =>
+        log({
+          action: 'export',
+          ...VEHICLE_AUDIT_MODULE,
+          targetType: 'prospects',
+          targetId: filename,
+          description: `Export des prospects — ${count} dossier(s)${scope ? ` — ${scope}` : ''}`,
+          metadata: { format, count, scope },
+        })
+      }
       loadMembers={async (search) => {
         const [members, staff] = await Promise.all([
           getMembers({ searchQuery: search }, 1, 30),

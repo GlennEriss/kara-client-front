@@ -504,6 +504,8 @@ export function visibleActions(
       if (a.id === 'demand.approve' || a.id === 'demand.reject')
         return row.status === 'PENDING'
       if (a.id === 'demand.reopen') return row.status === 'REJECTED'
+      // Après le contrat signé, capital, taux et durée fondent les commissions.
+      if (a.id === 'placement.update') return row.status === 'Draft'
       if (a.id === 'demand.convert')
         return row.status === 'APPROVED' && !row.placementId
       if (a.id === 'insurance.validate' || a.id === 'insurance.reject')

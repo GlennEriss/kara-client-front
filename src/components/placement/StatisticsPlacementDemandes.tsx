@@ -10,53 +10,29 @@ import {
     XCircle
 } from 'lucide-react'
 import React from 'react'
+import { StatsCard } from '@/components/ui/stats-card'
+import { PLACEMENT_DEMAND_TERMS as TERMS } from '@/lib/explanations/finance-terms'
 
-// Carte stat horizontale compacte
-const StatsCard = ({
-  title,
-  value,
-  color,
-  icon: Icon
-}: {
-  title: string
-  value: number | string
-  color: string
-  icon: React.ComponentType<any>
-}) => {
-  return (
-    <div className="group flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm hover:shadow-md hover:border-gray-200 transition-all duration-200">
-      <div
-        className="p-1.5 rounded-lg shrink-0 transition-transform duration-200 group-hover:scale-110"
-        style={{ backgroundColor: `${color}15`, color: color }}
-      >
-        <Icon className="w-3.5 h-3.5" />
-      </div>
-      <div className="min-w-0 flex-1 leading-tight">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 truncate">
-          {title}
-        </p>
-        <p className="text-sm font-black text-gray-900 tabular-nums whitespace-nowrap">
-          {value}
-        </p>
-      </div>
-    </div>
-  )
-}
+export type PlacementDemandStatsTab = 'all' | 'pending' | 'approved' | 'rejected' | 'converted'
 
 interface StatisticsPlacementDemandesProps {
-  // Les statistiques affichent toujours les totaux globaux, pas de filtrage
+  // Les statistiques affichent toujours les totaux globaux, pas de filtrage.
+  /** Onglet affiché : sa carte est encadrée. */
+  selected?: PlacementDemandStatsTab
+  /** Comme les demandes d'adhésion : une carte affiche la liste qu'elle compte. */
+  onSelect?: (tab: PlacementDemandStatsTab) => void
 }
 
-export default function StatisticsPlacementDemandes({}: StatisticsPlacementDemandesProps = {}) {
+export default function StatisticsPlacementDemandes({ selected, onSelect }: StatisticsPlacementDemandesProps = {}) {
   const { data: stats, isLoading } = usePlacementDemandsStats(undefined)
 
-  const statsData = stats ? [
-    { title: 'Total', value: stats.total, color: '#234D65', icon: FileText },
-    { title: 'En attente', value: stats.pending, color: '#f59e0b', icon: Clock },
-    { title: 'Acceptées', value: stats.approved, color: '#10b981', icon: CheckCircle },
-    { title: 'Refusées', value: stats.rejected, color: '#ef4444', icon: XCircle },
-    { title: 'Converties', value: stats.converted, color: '#8b5cf6', icon: CheckCircle },
-    { title: 'Montant total', value: stats.totalAmount.toLocaleString('fr-FR'), color: '#CBB171', icon: DollarSign },
+  const statsData: { tab?: PlacementDemandStatsTab; description: string; title: string; value: number | string; color: string; icon: typeof FileText }[] = stats ? [
+    { tab: 'all', description: TERMS.all, title: 'Total', value: stats.total, color: '#234D65', icon: FileText },
+    { tab: 'pending', description: TERMS.pending, title: 'En attente', value: stats.pending, color: '#f59e0b', icon: Clock },
+    { tab: 'approved', description: TERMS.approved, title: 'Acceptées', value: stats.approved, color: '#10b981', icon: CheckCircle },
+    { tab: 'rejected', description: TERMS.rejected, title: 'Refusées', value: stats.rejected, color: '#ef4444', icon: XCircle },
+    { tab: 'converted', description: TERMS.converted, title: 'Converties', value: stats.converted, color: '#8b5cf6', icon: CheckCircle },
+    { description: TERMS.amount, title: 'Montant total', value: stats.totalAmount.toLocaleString('fr-FR'), color: '#CBB171', icon: DollarSign },
   ] : []
 
   if (isLoading) {
@@ -81,8 +57,13 @@ export default function StatisticsPlacementDemandes({}: StatisticsPlacementDeman
 
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6 gap-2">
-      {statsData.map((stat, index) => (
-        <StatsCard key={index} {...stat} />
+      {statsData.map(({ tab, ...stat }, index) => (
+        <StatsCard
+          key={index}
+          {...stat}
+          onClick={tab && onSelect ? () => onSelect(tab) : undefined}
+          selected={!!tab && tab === selected}
+        />
       ))}
     </div>
   )

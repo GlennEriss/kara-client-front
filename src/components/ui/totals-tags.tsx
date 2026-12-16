@@ -14,6 +14,7 @@ import * as React from 'react'
 
 import { Skeleton } from '@/components/ui/skeleton'
 import { cn } from '@/lib/utils'
+import { useTermExplanations } from '@/hooks/useTermExplanations'
 import type { SelectionTotal } from '@/lib/totals/selection-totals'
 import { formatTotalValue } from '@/lib/totals/selection-totals'
 
@@ -42,6 +43,7 @@ export function TotalsTags({
   error?: boolean
   className?: string
 }) {
+  const [showExplanations] = useTermExplanations()
   return (
     <section
       aria-label="Totaux de la sélection"
@@ -81,6 +83,18 @@ export function TotalsTags({
             </li>
           ))}
         </ul>
+      )}
+      {showExplanations && !error && !isLoading && items.some((item) => item.hint) && (
+        <dl className="mt-2 grid gap-x-4 gap-y-1 border-t border-gray-200/70 pt-2 text-xs leading-snug sm:grid-cols-2">
+          {items
+            .filter((item) => item.hint)
+            .map((item) => (
+              <div key={item.label}>
+                <dt className="inline font-semibold text-gray-600">{item.label}</dt>
+                <dd className="inline text-gray-500"> : {item.hint}</dd>
+              </div>
+            ))}
+        </dl>
       )}
     </section>
   )

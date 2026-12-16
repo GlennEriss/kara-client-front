@@ -27,7 +27,9 @@ import type {
   PaginatedContracts,
   ContractStats,
   SpecificCaisseTypeFilter,
+  OverdueBandFilter,
 } from '../entities/contract-filters.types'
+import { caisseContractOverdueBand } from '../utils/overdue-band'
 import type { ContractPayment, CreateCaisseContractInput, ContractPdfMetadata, UploadContractPdfInput } from '../entities/contract.types'
 import { getEarlyWithdrawalContractIds } from '@/domains/financial/refunds/earlyWithdrawalFilter'
 
@@ -121,8 +123,11 @@ export class CaisseContractsRepository implements ICaisseContractsRepository {
         // Filtre groupé « Clos » = terminés au terme (CLOSED) ou par anticipation (RESCINDED)
         constraints.push(where('status', 'in', ['CLOSED', 'RESCINDED']))
       } else if ((filters.status as string) === 'EXCLUDE_RESCINDED') {
-        // Onglet « Tous » : on masque les contrats clos (CLOSED, RESCINDED).
+        // Onglets de type, retard, mois en cours : contrats clos (CLOSED, RESCINDED) masqués.
         constraints.push(where('status', 'in', ONGOING_STATUSES as unknown as string[]))
+      } else if ((filters.status as string) === 'RUNNING') {
+        // Onglet « Actifs » : même périmètre que la carte Actifs (en cours, hors brouillons).
+        constraints.push(where('status', 'in', RUNNING_STATUSES as unknown as string[]))
       } else {
         constraints.push(where('status', '==', filters.status))
       }
@@ -194,20 +199,17 @@ export class CaisseContractsRepository implements ICaisseContractsRepository {
     return filters
   }
 
-  private applyOverdueFilter(contracts: CaisseContract[], overdueOnly?: boolean): CaisseContract[] {
+  private applyOverdueFilter(
+    contracts: CaisseContract[],
+    overdueOnly?: boolean,
+    band: OverdueBandFilter = 'all',
+  ): CaisseContract[] {
     if (!overdueOnly) return contracts
 
     const today = new Date()
-    today.setHours(0, 0, 0, 0)
-
     return contracts.filter((c) => {
-      if (c.status === 'LATE_NO_PENALTY' || c.status === 'LATE_WITH_PENALTY') return true
-      if (c.status === 'ACTIVE' && c.nextDueAt) {
-        const nextDue = c.nextDueAt instanceof Date ? c.nextDueAt : new Date(c.nextDueAt)
-        nextDue.setHours(0, 0, 0, 0)
-        return nextDue < today
-      }
-      return false
+      const contractBand = caisseContractOverdueBand(c, today)
+      return contractBand !== null && (band === 'all' || band === contractBand)
     })
   }
 
@@ -415,7 +417,7 @@ export class CaisseContractsRepository implements ICaisseContractsRepository {
             return searchWords.every((w) => contractWords.includes(w))
           })
 
-    let filtered = this.applyOverdueFilter(byWords, normalizedFilters.overdueOnly)
+    let filtered = this.applyOverdueFilter(byWords, normalizedFilters.overdueOnly, normalizedFilters.overdueBand)
     if (clientSideNextDueFilter) {
       filtered = this.applyNextDueRangeFilter(filtered, normalizedFilters)
     }
@@ -495,7 +497,7 @@ export class CaisseContractsRepository implements ICaisseContractsRepository {
     const items: CaisseContract[] = []
     snapshot.forEach((docSnap) => items.push(this.transformDocument(docSnap)))
 
-    let filtered = this.applyOverdueFilter(items, normalizedFilters.overdueOnly)
+    let filtered = this.applyOverdueFilter(items, normalizedFilters.overdueOnly, normalizedFilters.overdueBand)
     if (clientSideNextDueFilter) {
       filtered = this.applyNextDueRangeFilter(filtered, normalizedFilters)
     }

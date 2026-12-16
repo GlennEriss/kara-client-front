@@ -52,6 +52,7 @@ import type { FinanceModule } from '../actions'
 import type { FinanceServices } from './services'
 import { enrichFinanceRows, financeCollection } from './read-model'
 import { financeContractTotals } from './selection-totals'
+import { caisseContractOverdueBand } from '@/domains/financial/caisse-speciale/contrats/utils/overdue-band'
 
 type Row = Record<string, any>
 export interface PresentationFilters {
@@ -62,6 +63,8 @@ export interface PresentationFilters {
   profile?: string
   category?: string
   tab?: string
+  /** Tranche de retard (onglet Retard, Caisse spéciale). */
+  overdueBand?: 'J0_3' | 'J4_PLUS'
   earlyWithdrawal?: string
   monthlyMin?: number
   monthlyMax?: number
@@ -152,20 +155,31 @@ export function filterPresentedRows(
       !v.earlyWithdrawals.includes(input.earlyWithdrawal)
     )
       return false
+    // Caisses, comme l'admin web : « Actifs » = en cours sans les brouillons
+    // (même chiffre que la carte Actifs) ; « open » (onglets de type) = non clos.
+    if (input.tab === 'open' && ended.has(row.status)) return false
     if (
       input.tab === 'active' &&
-      ![
-        'ACTIVE',
-        'PARTIAL',
-        'OVERDUE',
-        'LATE_NO_PENALTY',
-        'LATE_WITH_PENALTY',
-      ].includes(row.status)
+      (v.isCaisse
+        ? ended.has(row.status) || row.status === 'DRAFT'
+        : ![
+            'ACTIVE',
+            'PARTIAL',
+            'OVERDUE',
+            'LATE_NO_PENALTY',
+            'LATE_WITH_PENALTY',
+          ].includes(row.status))
     )
       return false
     if (input.tab === 'closed' && !ended.has(row.status)) return false
     if (input.tab === 'overdue' && !v.overdue) return false
+    if (input.tab === 'overdue' && input.overdueBand && v.overdueBand !== input.overdueBand)
+      return false
     if (input.tab === 'fixed' && !v.fixedPhase) return false
+    // Crédit spécial : non clos et intérêts qui courent encore (carte « Non clos hors partie fixe »).
+    if (input.tab === 'nonFixed' && (ended.has(row.status) || v.fixedPhase)) return false
+    // Caisse imprévue : aide (support) pas encore remboursée ni refusée.
+    if (input.tab === 'support' && !row.currentSupportId) return false
     if (
       input.tab === 'writtenOff' &&
       row.status !== 'WRITTEN_OFF' &&
@@ -204,7 +218,10 @@ export function summarizePresentedRows(rows: Row[], module: FinanceModule) {
   }
   return {
     total: rows.length,
-    active: count('ACTIVE'),
+    // Crédits : même liste que l'onglet Actifs (remboursement commencé ou non).
+    active: isCreditModule(module)
+      ? count('ACTIVE', 'PARTIAL', 'OVERDUE', 'LATE_NO_PENALTY', 'LATE_WITH_PENALTY')
+      : count('ACTIVE'),
     closed: rows.filter((r) => ended.has(r.status)).length,
     partial: count('PARTIAL'),
     overdue: isCreditModule(module) && module !== 'credit-speciale'
@@ -417,6 +434,7 @@ export async function projectFinanceContract(
   let nextDueAt: any = null,
     endAt: any = null,
     overdue = false,
+    overdueBand: 'J0_3' | 'J4_PLUS' | null = null,
     fixedPhase = false,
     penalties = number(row.penaltiesTotal)
   let cardCredit: Row | null = null
@@ -450,10 +468,15 @@ export async function projectFinanceContract(
         row.caisseType,
       )
     endAt = resolveContractEndAt(contract)
-    overdue =
-      !ended.has(row.status) &&
-      ((!!nextDueAt && day(nextDueAt) < day(now)) ||
-        String(row.status).startsWith('LATE'))
+    // Même règle que l'onglet Retard de l'admin web (échéance dépassée ou
+    // statut de retard), pour que les deux listes donnent le même résultat.
+    // Calcul en heure de Libreville, comme le navigateur de l'admin.
+    const dueAt = date(nextDueAt)
+    overdueBand = caisseContractOverdueBand(
+      { status: row.status, nextDueAt: dueAt ? businessWallTime(new Date(dueAt)) : null },
+      wallNow,
+    )
+    overdue = overdueBand !== null
   } else if (module === 'caisse-imprevue') {
     const [payments, contractRefunds]: [Row[], Row[]] = await Promise.all([
       loaded.payments ?? services.caisseImprevue.getPaymentsByContractId(row.id),
@@ -601,6 +624,8 @@ export async function projectFinanceContract(
       nextDueAt: ended.has(row.status) ? null : date(nextDueAt),
       endAt: date(endAt),
       overdue,
+      overdueBand,
+      isCaisse: module === 'caisse-speciale' || module === 'caisse-imprevue',
       fixedPhase,
       type: row.caisseType || row.paymentFrequency || row.creditType,
       documentStatus:

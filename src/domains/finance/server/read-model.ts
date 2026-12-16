@@ -121,6 +121,9 @@ export async function enrichFinanceRows(
     return {
       ...row,
       memberName: name || row.label || row.code || 'Dossier KARA',
+      // Nom et prénom séparés (exports) : la caisse spéciale ne les copie pas sur le contrat.
+      memberFirstName: row.memberFirstName || member?.firstName || undefined,
+      memberLastName: row.memberLastName || member?.lastName || undefined,
       memberContacts:
         row.memberContacts || row.clientContacts || member?.contacts || [],
       memberEmail: row.memberEmail || row.clientEmail || member?.email || null,

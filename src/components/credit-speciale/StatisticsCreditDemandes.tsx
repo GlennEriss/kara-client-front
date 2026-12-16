@@ -12,45 +12,22 @@ import {
     XCircle
 } from 'lucide-react'
 import React from 'react'
+import { StatsCard } from '@/components/ui/stats-card'
+import { CREDIT_DEMAND_TERMS as TERMS } from '@/lib/explanations/finance-terms'
 
-// Carte stat horizontale compacte
-const StatsCard = ({
-  title,
-  value,
-  color,
-  icon: Icon
-}: {
-  title: string
-  value: number | string
-  color: string
-  icon: React.ComponentType<any>
-}) => {
-  return (
-    <div className="group flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm hover:shadow-md hover:border-gray-200 transition-all duration-200">
-      <div
-        className="p-1.5 rounded-lg shrink-0 transition-transform duration-200 group-hover:scale-110"
-        style={{ backgroundColor: `${color}15`, color: color }}
-      >
-        <Icon className="w-3.5 h-3.5" />
-      </div>
-      <div className="min-w-0 flex-1 leading-tight">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 truncate">
-          {title}
-        </p>
-        <p className="text-sm font-black text-gray-900 tabular-nums whitespace-nowrap">
-          {value}
-        </p>
-      </div>
-    </div>
-  )
-}
+/** Liste que compte une carte : un onglet de statut, ou un type de crédit (onglet Toutes). */
+export type CreditDemandStatsSelection = 'all' | 'pending' | 'approved' | 'rejected' | CreditType
 
 interface StatisticsCreditDemandesProps {
   status?: CreditDemandStatus | 'all'
   creditType?: CreditType | 'all'
+  /** Sélection affichée : sa carte est encadrée. */
+  selected?: CreditDemandStatsSelection | null
+  /** Comme les demandes d'adhésion : une carte affiche la liste qu'elle compte. */
+  onSelect?: (selection: CreditDemandStatsSelection) => void
 }
 
-export default function StatisticsCreditDemandes({ status, creditType }: StatisticsCreditDemandesProps = {}) {
+export default function StatisticsCreditDemandes({ status, creditType, selected = null, onSelect }: StatisticsCreditDemandesProps = {}) {
   const filters: CreditDemandFilters = {}
 
   if (status && status !== 'all') {
@@ -66,44 +43,60 @@ export default function StatisticsCreditDemandes({ status, creditType }: Statist
   const { data: stats, isLoading } = useCreditDemandsStats(hasFilters ? filters : undefined)
 
   // Préparer les données de stats
-  const statsData = stats ? [
+  // Sur une page dédiée à un type, les cartes des autres types ne filtrent rien.
+  const typeSelectable = !creditType || creditType === 'all'
+  const statsData: (React.ComponentProps<typeof StatsCard> & { selection?: CreditDemandStatsSelection })[] = stats ? [
     {
+      selection: 'all',
+      description: TERMS.all,
       title: 'Total',
       value: stats.total,
       color: '#234D65',
       icon: FileText
     },
     {
+      selection: 'pending',
+      description: TERMS.pending,
       title: 'En attente',
       value: stats.pending,
       color: '#f59e0b',
       icon: Clock
     },
     {
+      selection: 'approved',
+      description: TERMS.approved,
       title: 'Approuvées',
       value: stats.approved,
       color: '#10b981',
       icon: CheckCircle
     },
     {
+      selection: 'rejected',
+      description: TERMS.rejected,
       title: 'Rejetées',
       value: stats.rejected,
       color: '#ef4444',
       icon: XCircle
     },
     {
+      selection: typeSelectable ? 'SPECIALE' : undefined,
+      description: TERMS.SPECIALE,
       title: 'Spéciale',
       value: stats.byType.speciale,
       color: '#3b82f6',
       icon: FileText
     },
     {
+      selection: typeSelectable ? 'FIXE' : undefined,
+      description: TERMS.FIXE,
       title: 'Fixe',
       value: stats.byType.fixe,
       color: '#8b5cf6',
       icon: FileText
     },
     {
+      selection: typeSelectable ? 'AIDE' : undefined,
+      description: TERMS.AIDE,
       title: 'Aide',
       value: stats.byType.aide,
       color: '#ec4899',
@@ -141,8 +134,13 @@ export default function StatisticsCreditDemandes({ status, creditType }: Statist
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-4 gap-2">
-        {statsData.map((stat, index) => (
-          <StatsCard key={index} {...stat} />
+        {statsData.map(({ selection, ...stat }, index) => (
+          <StatsCard
+            key={index}
+            {...stat}
+            onClick={selection && onSelect ? () => onSelect(selection) : undefined}
+            selected={!!selection && selection === selected}
+          />
         ))}
       </div>
 

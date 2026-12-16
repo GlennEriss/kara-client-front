@@ -58,6 +58,8 @@ import Link from 'next/link'
 import routes from '@/constantes/routes'
 import { StatusFilterBadgesCarousel } from '@/components/caisse-speciale/StatusFilterBadgesCarousel'
 import StatisticsPlacementDemandes from '@/components/placement/StatisticsPlacementDemandes'
+import { TabExplanation, TermExplanationsToggle } from '@/components/ui/term-explanations'
+import { PLACEMENT_DEMAND_TERMS } from '@/lib/explanations/finance-terms'
 import AcceptDemandModal from '@/components/placement/AcceptDemandModal'
 import RejectDemandModal from '@/components/placement/RejectDemandModal'
 import ReopenDemandModal from '@/components/placement/ReopenDemandModal'
@@ -69,6 +71,14 @@ import { usePlacementDemandTotals } from '@/hooks/useSelectionTotals'
 
 type ViewMode = 'grid' | 'list'
 type TabValue = 'all' | 'pending' | 'approved' | 'rejected' | 'converted'
+
+const PLACEMENT_TAB_LABELS: Record<TabValue, string> = {
+  all: 'Toutes',
+  pending: 'En attente',
+  approved: 'Acceptées',
+  rejected: 'Refusées',
+  converted: 'Converties',
+}
 
 const ModernSkeleton = ({ viewMode }: { viewMode: ViewMode }) => (
   <Card className="group animate-pulse bg-gradient-to-br from-white to-gray-50/50 border-0 shadow-md">
@@ -466,7 +476,15 @@ export function PlacementDemandesSection() {
 
   return (
     <div className="space-y-8 animate-in fade-in-0 duration-500">
-      <StatisticsPlacementDemandes />
+      <TermExplanationsToggle />
+      <StatisticsPlacementDemandes
+        selected={activeTab}
+        onSelect={(tab) => {
+          // Comme les demandes d'adhésion : la liste affiche exactement le chiffre de la carte.
+          resetFilters()
+          setActiveTab(tab)
+        }}
+      />
 
       {/* Totaux de la sélection : suivent l’onglet, les filtres et la recherche */}
       <TotalsTags
@@ -509,6 +527,7 @@ export function PlacementDemandesSection() {
             counts={{ all: stats.total, pending: stats.pending, approved: stats.approved, rejected: stats.rejected, converted: stats.converted }}
           />
         </div>
+        <TabExplanation items={[{ label: PLACEMENT_TAB_LABELS[activeTab], text: PLACEMENT_DEMAND_TERMS[activeTab] }]} />
       </Tabs>
 
       <Card className="bg-gradient-to-r from-white via-gray-50/50 to-white border-0 shadow-lg">

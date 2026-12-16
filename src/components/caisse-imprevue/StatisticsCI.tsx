@@ -11,9 +11,12 @@ import {
     Clock,
     DollarSign,
     FileText,
+    HandCoins,
     XCircle
 } from 'lucide-react'
 import React, { useMemo } from 'react'
+import { StatsCard } from '@/components/ui/stats-card'
+import { CAISSE_IMPREVUE_CONTRACT_CARDS as CARD_TERMS } from '@/lib/explanations/finance-terms'
 import dynamic from 'next/dynamic'
 import { DeferredRender } from '@/components/ui/deferred-render'
 
@@ -22,40 +25,13 @@ const ContractFrequencyChart = dynamic(() => import('./ContractFrequencyChart'),
   loading: () => <div className="h-60 animate-pulse rounded-lg bg-gray-50" aria-label="Chargement du graphique" />,
 })
 
-// Carte stat horizontale compacte
-const StatsCard = ({
-  title,
-  value,
-  color,
-  icon: Icon,
-}: {
-  title: string
-  value: number | string
-  color: string
-  icon: React.ComponentType<any>
-}) => {
-  return (
-    <div className="group flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm hover:shadow-md hover:border-gray-200 transition-all duration-200">
-      <div
-        className="p-1.5 rounded-lg shrink-0 transition-transform duration-200 group-hover:scale-110"
-        style={{ backgroundColor: `${color}15`, color: color }}
-      >
-        <Icon className="w-3.5 h-3.5" />
-      </div>
-      <div className="min-w-0 flex-1 leading-tight">
-        <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 truncate">
-          {title}
-        </p>
-        <p className="text-sm font-black text-gray-900 tabular-nums whitespace-nowrap">
-          {value}
-        </p>
-      </div>
-    </div>
-  )
-}
+export type StatisticsCISelection = 'total' | 'active' | 'finished' | 'canceled' | 'support'
 
 interface StatisticsCIProps {
   paymentFrequency?: CaisseImprevuePaymentFrequency
+  /** Carte encadrée : celle dont le chiffre correspond à la liste affichée. */
+  selected?: StatisticsCISelection | null
+  onSelect?: (selection: StatisticsCISelection) => void
 }
 
 const COLORS = ['#234D65', '#2C5A73', '#CBB171', '#F97316', '#EF4444']
@@ -65,7 +41,7 @@ const PAYMENT_FREQUENCY_LABELS: Record<CaisseImprevuePaymentFrequency, string> =
   MONTHLY: 'Mensuel',
 }
 
-export default function StatisticsCI({ paymentFrequency }: StatisticsCIProps = {}) {
+export default function StatisticsCI({ paymentFrequency, selected = null, onSelect }: StatisticsCIProps = {}) {
   // Mobile : étiquettes extérieures des camemberts coupées → masquées.
   const isMobile = useIsMobile()
   const filters: ContractsCIFilters | undefined = paymentFrequency 
@@ -77,8 +53,10 @@ export default function StatisticsCI({ paymentFrequency }: StatisticsCIProps = {
   const { data: globalStats } = useContractsCIStats()
 
   // Préparer les données de stats (même si vide pour éviter les erreurs)
-  const statsData = stats ? [
+  const statsData: (React.ComponentProps<typeof StatsCard> & { selection?: StatisticsCISelection })[] = stats ? [
     {
+      selection: 'total',
+      description: CARD_TERMS.total,
       title: 'Total',
       value: stats.total,
       color: '#234D65',
@@ -86,27 +64,42 @@ export default function StatisticsCI({ paymentFrequency }: StatisticsCIProps = {
     },
     {
       title: 'Montant Total',
+      description: CARD_TERMS.amount,
       value: new Intl.NumberFormat('fr-FR').format(stats.totalAmount || 0),
       color: '#CBB171',
       icon: DollarSign,
     },
     {
+      selection: 'active',
+      description: CARD_TERMS.active,
       title: 'En cours',
       value: stats.active,
       color: '#10b981',
       icon: CheckCircle,
     },
     {
+      selection: 'finished',
+      description: CARD_TERMS.finished,
       title: 'Terminés',
       value: stats.finished,
       color: '#3b82f6',
       icon: Clock,
     },
     {
+      selection: 'canceled',
+      description: CARD_TERMS.canceled,
       title: 'Résiliés',
       value: stats.canceled,
       color: '#ef4444',
       icon: XCircle,
+    },
+    {
+      selection: 'support',
+      description: CARD_TERMS.support,
+      title: 'Aide en cours',
+      value: stats.withSupport ?? 0,
+      color: '#d97706',
+      icon: HandCoins,
     },
   ] : []
 
@@ -129,8 +122,8 @@ export default function StatisticsCI({ paymentFrequency }: StatisticsCIProps = {
   // Retours anticipés APRÈS tous les hooks
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
-        {[...Array(5)].map((_, i) => (
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        {[...Array(6)].map((_, i) => (
           <div key={i} className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm animate-pulse">
             <Skeleton className="h-7 w-7 rounded-lg shrink-0" />
             <div className="flex-1 space-y-1.5">
@@ -148,9 +141,14 @@ export default function StatisticsCI({ paymentFrequency }: StatisticsCIProps = {
   return (
     <div className="space-y-6">
       {/* Grille responsive */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
-        {statsData.map((stat, index) => (
-          <StatsCard key={index} {...stat} />
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+        {statsData.map(({ selection, ...stat }, index) => (
+          <StatsCard
+            key={index}
+            {...stat}
+            onClick={selection && onSelect ? () => onSelect(selection) : undefined}
+            selected={!!selection && selection === selected}
+          />
         ))}
       </div>
 

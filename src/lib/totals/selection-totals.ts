@@ -24,7 +24,7 @@ export type SelectionTotal = {
   /** `fcfa` par défaut. */
   unit?: 'fcfa' | 'count' | 'percent'
   tone?: 'default' | 'accent' | 'success' | 'warning' | 'danger'
-  /** Explication du calcul, affichée au survol. */
+  /** Explication du calcul : au survol, et sous les totaux quand les explications sont affichées. */
   hint?: string
 }
 
@@ -86,7 +86,7 @@ export function creditContractTotals(
       hint: 'Montant total à rembourser moins le capital prêté.',
     },
     { label: 'Total à rembourser', value: totalDue, hint: 'Capital + intérêts de tous les contrats.' },
-    { label: 'Déjà remboursé', value: paid, tone: 'success' },
+    { label: 'Déjà remboursé', value: paid, tone: 'success', hint: 'Somme des remboursements reçus sur ces contrats.' },
     {
       label: 'Reste à recouvrer',
       value: remaining,
@@ -122,7 +122,12 @@ export function creditContractTotals(
         tone: 'danger',
         hint: 'Reste dû enregistré à la clôture en perte.',
       },
-      { label: 'Récupéré sur pertes', value: recovered, tone: 'success' },
+      {
+        label: 'Récupéré sur pertes',
+        value: recovered,
+        tone: 'success',
+        hint: 'Sommes récupérées après la clôture en perte.',
+      },
     )
   }
   return totals
@@ -132,17 +137,28 @@ export function creditDemandTotals(demands: CreditDemand[]): SelectionTotal[] {
   const pending = demands.filter((d) => d.status === 'PENDING')
   const approved = demands.filter((d) => d.status === 'APPROVED')
   return [
-    { label: 'Montant demandé', value: sum(demands, (d) => d.amount ?? 0), tone: 'accent' },
+    {
+      label: 'Montant demandé',
+      value: sum(demands, (d) => d.amount ?? 0),
+      tone: 'accent',
+      hint: 'Somme des montants demandés.',
+    },
     {
       label: `En attente (${pending.length})`,
       value: sum(pending, (d) => d.amount ?? 0),
       tone: 'warning',
       hint: 'Montant des demandes qui attendent une décision.',
     },
-    { label: `Approuvé (${approved.length})`, value: sum(approved, (d) => d.amount ?? 0), tone: 'success' },
+    {
+      label: `Approuvé (${approved.length})`,
+      value: sum(approved, (d) => d.amount ?? 0),
+      tone: 'success',
+      hint: 'Montant des demandes approuvées, pas encore transformées en contrat.',
+    },
     {
       label: 'Mensualités demandées',
       value: sum(demands, (d) => d.monthlyPaymentAmount ?? 0),
+      hint: 'Somme des mensualités prévues par ces demandes.',
     },
   ]
 }
@@ -196,8 +212,18 @@ export function caisseSpecialeContractTotals(contracts: CaisseSpecialeContractLi
       value: sum(running, (c) => num(c.monthlyAmount)),
       hint: 'Somme des mensualités des contrats en cours.',
     },
-    { label: 'Bonus acquis', value: sum(contracts, (c) => num(c.bonusAccrued)), tone: 'success' },
-    { label: 'Pénalités', value: sum(contracts, (c) => num(c.penaltiesTotal)), tone: 'danger' },
+    {
+      label: 'Bonus acquis',
+      value: sum(contracts, (c) => num(c.bonusAccrued)),
+      tone: 'success',
+      hint: 'Bonus déjà gagnés selon le barème, avant retrait des pénalités.',
+    },
+    {
+      label: 'Pénalités',
+      value: sum(contracts, (c) => num(c.penaltiesTotal)),
+      tone: 'danger',
+      hint: 'Pénalités de retard, retirées du bonus et jamais de l’épargne.',
+    },
   ]
 
   if (late.length > 0) {
@@ -222,9 +248,23 @@ export function caisseSpecialeDemandTotals(demands: CaisseSpecialeDemand[]): Sel
       tone: 'accent',
       hint: 'Mensualité × durée de chaque demande.',
     },
-    { label: `En attente (${pending.length})`, value: sum(pending, target), tone: 'warning' },
-    { label: `Approuvé (${approved.length})`, value: sum(approved, target), tone: 'success' },
-    { label: 'Mensualités demandées', value: sum(demands, (d) => num(d.monthlyAmount)) },
+    {
+      label: `En attente (${pending.length})`,
+      value: sum(pending, target),
+      tone: 'warning',
+      hint: 'Épargne visée par les demandes qui attendent une décision.',
+    },
+    {
+      label: `Approuvé (${approved.length})`,
+      value: sum(approved, target),
+      tone: 'success',
+      hint: 'Épargne visée par les demandes acceptées, pas encore converties.',
+    },
+    {
+      label: 'Mensualités demandées',
+      value: sum(demands, (d) => num(d.monthlyAmount)),
+      hint: 'Somme des mensualités prévues par ces demandes.',
+    },
   ]
 }
 
@@ -268,6 +308,7 @@ export function caisseImprevueContractTotals(
       label: 'Contrats avec aide en cours',
       value: withSupport.length,
       unit: 'count',
+      hint: 'Contrats dont un support (avance) n’est pas encore remboursé.',
     },
   ]
 
@@ -292,6 +333,7 @@ export function caisseImprevueContractTotals(
         value: Math.max(0, ...withOverdue.map((c) => num(c.overdueSummary?.maxDaysLate))),
         unit: 'count',
         tone: 'danger',
+        hint: 'Plus ancien retard de la sélection, en jours.',
       },
     )
   }
@@ -311,6 +353,7 @@ export function caisseImprevueDemandTotals(
       label: 'Cotisation mensuelle demandée',
       value: sum(demands, (d) => d.subscriptionCIAmountPerMonth ?? 0),
       tone: 'accent',
+      hint: 'Somme des cotisations mensuelles des forfaits demandés.',
     },
     {
       label: `En attente (${pending.length})`,
@@ -343,7 +386,12 @@ export function placementTotals(placements: Placement[], now = new Date()): Sele
   const plannedCommissions = sum(placements, (p) => monthlyCommissionOf(p) * num(p.periodMonths))
 
   const totals: SelectionTotal[] = [
-    { label: 'Capital placé', value: sum(placements, (p) => p.amount), tone: 'accent' },
+    {
+      label: 'Capital placé',
+      value: sum(placements, (p) => p.amount),
+      tone: 'accent',
+      hint: 'Somme des capitaux confiés par les bienfaiteurs.',
+    },
     {
       label: 'Commissions prévues',
       value: plannedCommissions,
@@ -368,7 +416,12 @@ export function placementTotals(placements: Placement[], now = new Date()): Sele
       ),
       hint: 'Commission versée chaque mois par les placements actifs en mode mensuel.',
     },
-    { label: 'Capital restitué', value: sum(placements, (p) => p.capitalRepaidAmount ?? 0), tone: 'success' },
+    {
+      label: 'Capital restitué',
+      value: sum(placements, (p) => p.capitalRepaidAmount ?? 0),
+      tone: 'success',
+      hint: 'Capital déjà rendu aux bienfaiteurs.',
+    },
   ]
 
   if (capitalDueSoon.length > 0) {
@@ -393,6 +446,7 @@ export function placementTotals(placements: Placement[], now = new Date()): Sele
       value: placements.filter((p) => p.hasOverdueCommission).length,
       unit: 'count',
       tone: 'danger',
+      hint: 'Placements dont une commission due n’a pas été versée à temps.',
     })
   }
   return totals
@@ -402,9 +456,24 @@ export function placementDemandTotals(demands: PlacementDemand[]): SelectionTota
   const pending = demands.filter((d) => d.status === 'PENDING')
   const approved = demands.filter((d) => d.status === 'APPROVED')
   return [
-    { label: 'Capital demandé', value: sum(demands, (d) => d.amount), tone: 'accent' },
-    { label: `En attente (${pending.length})`, value: sum(pending, (d) => d.amount), tone: 'warning' },
-    { label: `Approuvé (${approved.length})`, value: sum(approved, (d) => d.amount), tone: 'success' },
+    {
+      label: 'Capital demandé',
+      value: sum(demands, (d) => d.amount),
+      tone: 'accent',
+      hint: 'Somme des capitaux proposés dans les demandes.',
+    },
+    {
+      label: `En attente (${pending.length})`,
+      value: sum(pending, (d) => d.amount),
+      tone: 'warning',
+      hint: 'Capital des demandes qui attendent une décision.',
+    },
+    {
+      label: `Approuvé (${approved.length})`,
+      value: sum(approved, (d) => d.amount),
+      tone: 'success',
+      hint: 'Capital des demandes acceptées, pas encore converties en placement.',
+    },
     {
       label: 'Commissions demandées',
       value: sum(demands, (d) => monthlyCommissionOf(d) * num(d.periodMonths)),

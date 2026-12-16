@@ -41,6 +41,7 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import React, { useMemo, useRef, useState } from 'react'
+import { StatsCard } from '@/components/ui/stats-card'
 import { useListUrlSync } from '@/hooks/useListUrlSync'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useMyAccess } from '@/hooks/useMyAccess'
@@ -70,6 +71,8 @@ const PlacementFinalQuittanceModal = dynamic(
 import ViewPlacementDocumentModal from './ViewPlacementDocumentModal'
 import { TotalsTags } from '@/components/ui/totals-tags'
 import { placementTotals } from '@/lib/totals/selection-totals'
+import { TabExplanation, TermExplanationsToggle } from '@/components/ui/term-explanations'
+import { PLACEMENT_CARDS, PLACEMENT_TABS } from '@/lib/explanations/finance-terms'
 
 // Composant wrapper pour le modal de paiement de commission
 function PayCommissionModalWrapper({
@@ -294,69 +297,81 @@ const downloadCsv = (filename: string, rows: readonly (readonly unknown[])[]) =>
   URL.revokeObjectURL(url)
 }
 
-const escapeHtml = (value: unknown): string =>
-  String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#039;')
-
 const formatFcfa = (value: unknown): string =>
-  `${roundFcfa(Number(value)).toLocaleString('fr-FR')} FCFA`
+  `${roundFcfa(Number(value)).toLocaleString('fr-FR').replace(/[\u00a0\u202f]/g, ' ')} FCFA`
 
-const writePrintableTable = ({
-  win,
+const PLACEMENT_STATUS_PDF_LABELS: Record<string, string> = {
+  Draft: 'Brouillon',
+  Active: 'Actif',
+  Closed: 'Clos',
+  EarlyExit: 'Sortie anticipée',
+  Canceled: 'Annulé',
+}
+
+const PLACEMENT_STATUS_PDF_TONES: Record<string, 'success' | 'muted' | 'warning' | 'danger' | 'info'> = {
+  Draft: 'muted',
+  Active: 'success',
+  Closed: 'info',
+  EarlyExit: 'warning',
+  Canceled: 'danger',
+}
+
+/** PDF de marque (même design que la liste des membres), téléchargé directement. */
+const savePlacementPdf = async ({
   title,
+  lines,
+  cards,
   headers,
   rows,
   footer,
+  amountFrom,
+  filename,
+  cellTone,
 }: {
-  win: Window
   title: string
+  lines: string[]
+  cards: import('@/lib/pdf/brand-pdf').BrandCard[]
   headers: string[]
   rows: unknown[][]
   footer: unknown[]
+  /** Index de la première colonne de montants (alignée à droite). */
+  amountFrom: number
+  filename: string
+  cellTone?: (rowIndex: number, columnIndex: number) => import('@/lib/pdf/brand-pdf').BrandTone | undefined
 }) => {
-  const headerHtml = headers.map((header) => `<th>${escapeHtml(header)}</th>`).join('')
-  const rowsHtml = rows
-    .map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`)
-    .join('')
-  const footerHtml = footer.map((cell) => `<th>${escapeHtml(cell)}</th>`).join('')
-
-  win.document.write(`
-    <!doctype html>
-    <html lang="fr">
-      <head>
-        <meta charset="utf-8" />
-        <title>${escapeHtml(title)}</title>
-        <style>
-          @page { size: landscape; margin: 10mm; }
-          body { font-family: Arial, sans-serif; color: #1f2937; }
-          h1 { color: #234D65; font-size: 20px; }
-          table { border-collapse: collapse; width: 100%; font-size: 9px; }
-          th, td { border: 1px solid #cbd5e1; padding: 5px; text-align: right; vertical-align: top; }
-          th { background: #e8eef2; color: #234D65; }
-          th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
-          tfoot th { background: #dbe7ed; font-weight: 700; }
-        </style>
-      </head>
-      <body>
-        <h1>${escapeHtml(title)}</h1>
-        <table>
-          <thead><tr>${headerHtml}</tr></thead>
-          <tbody>${rowsHtml}</tbody>
-          <tfoot><tr>${footerHtml}</tr></tfoot>
-        </table>
-      </body>
-    </html>
-  `)
-  win.document.close()
-  win.focus()
-  win.print()
+  const { createBrandedListPdf, loadBrandLogo } = await import('@/lib/pdf/brand-pdf')
+  const doc = await createBrandedListPdf({
+    title,
+    lines,
+    cards,
+    // Les montants du PDF portent déjà « FCFA » : on allège les en-têtes.
+    headers: headers.map((header) => header.replace(/ \(FCFA\)$/, '')),
+    rows: rows.map((row) => row.map((cell) => String(cell ?? ''))),
+    foot: footer.map((cell) => String(cell ?? '')),
+    logo: await loadBrandLogo(),
+    fontSize: 6.8,
+    emptyMessage: 'Aucune donnée à exporter avec les critères actuels.',
+    cellTone,
+    columnStyles: Object.fromEntries(
+      headers.map((_, index) => [index, index >= amountFrom ? { halign: 'right' } : {}]),
+    ),
+  })
+  doc.save(filename)
 }
 
 const TYPE_ID_OPTIONS = ['CNI', 'Passeport', 'Carte consulaire', 'Carte étudiant', 'Autre']
+
+const PLACEMENT_TAB_LABELS: Record<string, string> = {
+  all: 'Tous',
+  mensuel: 'Mensuel',
+  final: 'Final',
+  month: 'Commissions du mois',
+  late: 'En retard',
+  actifs: 'Actifs',
+  brouillons: 'Brouillons',
+  clos: 'Clos',
+  early: 'Sortie anticipée',
+}
 
 export default function PlacementList() {
   // État initialisé depuis l'URL : le retour navigateur retrouve la liste au même endroit.
@@ -793,29 +808,43 @@ export default function PlacementList() {
     }
   }
 
-  const exportPDF = async () => {
-    const win = window.open('', '_blank')
-    if (!win) {
-      toast.error('Autorisez les fenêtres contextuelles pour générer le PDF')
-      return
-    }
+  /** Lignes d'en-tête du PDF : onglet et recherche en cours. */
+  const placementPdfScope = (count: string): string[] => {
+    const tab = PLACEMENT_TAB_LABELS[activeTab] ?? 'Tous'
+    const search = filters.search.trim()
+    return [`Onglet : ${tab}${search ? ` · Recherche : « ${search} »` : ''}`, count]
+  }
 
+  const placementPdfDate = () => new Date().toISOString().slice(0, 10)
+
+  const exportPDF = async () => {
     try {
       const rows = await loadFinancialExportRows()
       if (rows.length === 0) {
-        win.close()
         toast.info('Aucun placement à exporter')
         return
       }
       const totals = sumFinancialRows(rows)
-      writePrintableTable({
-        win,
+      await savePlacementPdf({
         title: 'Liste financière des placements',
+        lines: placementPdfScope(`${rows.length} placement(s)`),
+        cards: [
+          { label: 'Placements', value: String(rows.length), tone: 'brand' },
+          { label: 'Capital placé', value: formatFcfa(totals.capital), tone: 'info' },
+          { label: 'Commissions payées', value: formatFcfa(totals.paidCommissions), tone: 'success' },
+          { label: 'Commissions restantes', value: formatFcfa(totals.remainingCommissions), tone: 'warning' },
+          { label: 'Total contractuel', value: formatFcfa(totals.contractualTotal), tone: 'gold' },
+        ],
         headers: placementExportHeaders,
         rows: rows.map((row) => {
           const values = placementExportValues(row)
-          return values.map((value, index) => index >= 7 ? formatFcfa(value) : value)
+          return values.map((value, index) => {
+            if (index === 3) return PLACEMENT_STATUS_PDF_LABELS[String(value)] ?? value
+            return index >= 7 ? formatFcfa(value) : value
+          })
         }),
+        cellTone: (rowIndex, columnIndex) =>
+          columnIndex === 3 ? PLACEMENT_STATUS_PDF_TONES[rows[rowIndex]?.placement.status] : undefined,
         footer: [
           `TOTAL (${rows.length} placements)`, '', '', '', '', '', '',
           formatFcfa(totals.capital),
@@ -825,9 +854,11 @@ export default function PlacementList() {
           formatFcfa(totals.remainingCommissions),
           formatFcfa(totals.contractualTotal),
         ],
+        amountFrom: 7,
+        filename: `placements-${placementPdfDate()}.pdf`,
       })
+      toast.success(`Export PDF généré · ${rows.length} placement(s)`)
     } catch (error: any) {
-      win.close()
       toast.error(error?.message || 'Erreur lors de l’export PDF des placements')
     }
   }
@@ -886,23 +917,24 @@ export default function PlacementList() {
   }
 
   const exportBenefactorsPDF = async () => {
-    const win = window.open('', '_blank')
-    if (!win) {
-      toast.error('Autorisez les fenêtres contextuelles pour générer le PDF')
-      return
-    }
-
     try {
       const rows = aggregateBenefactorRows(await loadFinancialExportRows())
       if (rows.length === 0) {
-        win.close()
         toast.info('Aucun bienfaiteur à exporter')
         return
       }
       const totals = sumFinancialRows(rows)
-      writePrintableTable({
-        win,
+      const placementCount = rows.reduce((sum, row) => sum + row.placementCount, 0)
+      await savePlacementPdf({
         title: 'Synthèse financière des bienfaiteurs',
+        lines: placementPdfScope(`${rows.length} bienfaiteur(s) · ${placementCount} placement(s)`),
+        cards: [
+          { label: 'Bienfaiteurs', value: String(rows.length), tone: 'brand' },
+          { label: 'Capital placé', value: formatFcfa(totals.capital), tone: 'info' },
+          { label: 'Commissions payées', value: formatFcfa(totals.paidCommissions), tone: 'success' },
+          { label: 'Commissions restantes', value: formatFcfa(totals.remainingCommissions), tone: 'warning' },
+          { label: 'Total contractuel', value: formatFcfa(totals.contractualTotal), tone: 'gold' },
+        ],
         headers: benefactorExportHeaders,
         rows: rows.map((row) => {
           const values = benefactorExportValues(row)
@@ -910,7 +942,7 @@ export default function PlacementList() {
         }),
         footer: [
           `TOTAL (${rows.length} bienfaiteurs)`, '', '',
-          rows.reduce((sum, row) => sum + row.placementCount, 0),
+          placementCount,
           formatFcfa(totals.capital),
           formatFcfa(totals.monthlyCommission),
           formatFcfa(totals.plannedCommissions),
@@ -918,9 +950,11 @@ export default function PlacementList() {
           formatFcfa(totals.remainingCommissions),
           formatFcfa(totals.contractualTotal),
         ],
+        amountFrom: 4,
+        filename: `bienfaiteurs-${placementPdfDate()}.pdf`,
       })
+      toast.success(`Export PDF généré · ${rows.length} bienfaiteur(s)`)
     } catch (error: any) {
-      win.close()
       toast.error(error?.message || 'Erreur lors de l’export PDF des bienfaiteurs')
     }
   }
@@ -1004,24 +1038,24 @@ export default function PlacementList() {
   }
 
   const exportReceiptsPDF = async () => {
-    const win = window.open('', '_blank')
-    if (!win) {
-      toast.error('Autorisez les fenêtres contextuelles pour générer le PDF')
-      return
-    }
-
     try {
       const rows = buildReceiptRows(await loadFinancialExportRows())
       if (rows.length === 0) {
-        win.close()
         toast.info('Aucun reçu disponible sur la sélection')
         return
       }
       const totals = sumFinancialRows(rows)
       const receiptCount = rows.reduce((sum, row) => sum + row.receipts.length, 0)
-      writePrintableTable({
-        win,
+      const receiptAmount = rows.reduce((sum, row) => sum + row.receiptAmount, 0)
+      await savePlacementPdf({
         title: 'Synthèse financière des reçus de commissions',
+        lines: placementPdfScope(`${receiptCount} reçu(s) · ${rows.length} placement(s)`),
+        cards: [
+          { label: 'Reçus', value: String(receiptCount), tone: 'brand' },
+          { label: 'Montant des reçus', value: formatFcfa(receiptAmount), tone: 'success' },
+          { label: 'Capital placé', value: formatFcfa(totals.capital), tone: 'info' },
+          { label: 'Commissions restantes', value: formatFcfa(totals.remainingCommissions), tone: 'warning' },
+        ],
         headers: receiptExportHeaders,
         rows: rows.map((row) => {
           const values = receiptExportValues(row)
@@ -1029,7 +1063,7 @@ export default function PlacementList() {
         }),
         footer: [
           `TOTAL (${receiptCount} reçus)`, '', '', '', '', receiptCount,
-          formatFcfa(rows.reduce((sum, row) => sum + row.receiptAmount, 0)),
+          formatFcfa(receiptAmount),
           formatFcfa(totals.capital),
           formatFcfa(totals.monthlyCommission),
           formatFcfa(totals.plannedCommissions),
@@ -1037,16 +1071,16 @@ export default function PlacementList() {
           formatFcfa(totals.remainingCommissions),
           formatFcfa(totals.contractualTotal),
         ],
+        amountFrom: 6,
+        filename: `recus-commissions-${placementPdfDate()}.pdf`,
       })
+      toast.success(`Export PDF généré · ${receiptCount} reçu(s)`)
     } catch (error: any) {
-      win.close()
       toast.error(error?.message || 'Erreur lors de l’export PDF des reçus')
     }
   }
 
   const statsItems = useMemo(() => {
-    const total = stats.total || 0
-    const pct = (value: number) => (total > 0 ? Math.round((value / total) * 100) : 0)
     const statsData = placementStats || {
       total: stats.total,
       totalAmount: stats.totalAmount,
@@ -1063,14 +1097,29 @@ export default function PlacementList() {
       topBenefactors: [],
     }
     
+    const total = statsData.total || 0
+    const pct = (value: number) => (total > 0 ? Math.round((value / total) * 100) : 0)
     const commissionPct = statsData.totalCommissionsAmount > 0 
       ? Math.round((statsData.paidCommissionsAmount / statsData.totalCommissionsAmount) * 100)
       : 0
 
-    return [
+    const items: {
+      tab?: string
+      title: string
+      description: string
+      value: number | string
+      subtitle: string
+      percentage: number
+      color: string
+      icon: React.ComponentType<any>
+    }[] = [
       {
+        // Chiffres globaux, identiques sur tous les onglets : chaque carte
+        // cliquable ouvre l'onglet qu'elle compte.
+        tab: 'all',
         title: 'Total',
-        value: stats.total,
+        description: PLACEMENT_CARDS.total,
+        value: statsData.total,
         subtitle: 'Tous les placements',
         percentage: 100,
         color: '#234D65',
@@ -1078,6 +1127,7 @@ export default function PlacementList() {
       },
       {
         title: 'Capital',
+        description: PLACEMENT_CARDS.capital,
         value: new Intl.NumberFormat('fr-FR', { 
           style: 'decimal',
           minimumFractionDigits: 0,
@@ -1089,15 +1139,18 @@ export default function PlacementList() {
         icon: DollarSign,
       },
       {
+        tab: 'actifs',
         title: 'Actifs',
-        value: stats.active,
+        description: PLACEMENT_CARDS.active,
+        value: statsData.active,
         subtitle: 'En cours',
-        percentage: pct(stats.active),
+        percentage: pct(statsData.active),
         color: '#10b981',
         icon: CheckCircle,
       },
       {
         title: 'Commissions dues',
+        description: PLACEMENT_CARDS.commissionsDue,
         value: statsData.commissionsDue,
         subtitle: `${statsData.commissionsPaid} payées`,
         percentage: commissionPct,
@@ -1106,6 +1159,7 @@ export default function PlacementList() {
       },
       {
         title: 'Commissions payées',
+        description: PLACEMENT_CARDS.commissionsPaid,
         value: statsData.commissionsPaid,
         subtitle: `${new Intl.NumberFormat('fr-FR').format(statsData.paidCommissionsAmount)} FCFA`,
         percentage: commissionPct,
@@ -1113,7 +1167,9 @@ export default function PlacementList() {
         icon: CheckCircle,
       },
       {
+        tab: 'early',
         title: 'Retrait anticipé',
+        description: PLACEMENT_CARDS.earlyExit,
         value: statsData.earlyExit,
         subtitle: 'Sorties anticipées',
         percentage: pct(statsData.earlyExit),
@@ -1121,7 +1177,9 @@ export default function PlacementList() {
         icon: AlertCircle,
       },
       {
+        tab: 'mensuel',
         title: 'Mode mensuel',
+        description: PLACEMENT_CARDS.monthly,
         value: statsData.payoutModeDistribution.MonthlyCommission_CapitalEnd,
         subtitle: 'Commission mensuelle',
         percentage: pct(statsData.payoutModeDistribution.MonthlyCommission_CapitalEnd),
@@ -1129,7 +1187,9 @@ export default function PlacementList() {
         icon: TrendingUp,
       },
       {
+        tab: 'final',
         title: 'Mode final',
+        description: PLACEMENT_CARDS.final,
         value: statsData.payoutModeDistribution.CapitalPlusCommission_End,
         subtitle: 'Commissions regroupées à la fin',
         percentage: pct(statsData.payoutModeDistribution.CapitalPlusCommission_End),
@@ -1137,6 +1197,7 @@ export default function PlacementList() {
         icon: CheckCircle,
       },
     ]
+    return items
   }, [stats, placementStats])
 
   // Seules les parts non nulles sont tracées : un camembert vide n'apporte rien
@@ -1251,7 +1312,9 @@ export default function PlacementList() {
       form.reset()
       setUrgentMemberId(undefined)
     } catch (e) {
-      // handled by react-query if needed
+      // Sans ce message, un refus (montant hors bornes, placement déjà signé…)
+      // laissait la fenêtre ouverte sans aucune explication.
+      toast.error(e instanceof Error ? e.message : 'L’enregistrement du placement a échoué')
     }
   }
 
@@ -1270,7 +1333,7 @@ export default function PlacementList() {
       earlyExitForm.reset()
       setEarlyExitPlacementId(null)
     } catch (e) {
-      // handled by react-query si besoin
+      toast.error(e instanceof Error ? e.message : 'La sortie anticipée n’a pas pu être enregistrée')
     }
   }
 
@@ -1415,24 +1478,30 @@ export default function PlacementList() {
 
         {/* Statistiques compactes - alignées avec caisse imprévue */}
         <div className="space-y-2">
-          <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider">Statistiques</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wider">Statistiques</h2>
+            <TermExplanationsToggle />
+          </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
-            {statsItems.map((item, idx) => (
-              <div
+            {statsItems.map(({ tab, title, description, value, color, icon }, idx) => (
+              <StatsCard
                 key={idx}
-                className="group flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm hover:shadow-md hover:border-gray-200 transition-all duration-200"
-              >
-                <div
-                  className="p-1.5 rounded-lg shrink-0 transition-transform duration-200 group-hover:scale-110"
-                  style={{ backgroundColor: `${item.color}15`, color: item.color }}
-                >
-                  <item.icon className="w-3.5 h-3.5" />
-                </div>
-                <div className="min-w-0 flex-1 leading-tight">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-500 truncate">{item.title}</p>
-                  <p className="text-sm font-black text-gray-900 tabular-nums truncate">{item.value}</p>
-                </div>
-              </div>
+                title={title}
+                description={description}
+                value={value}
+                color={color}
+                icon={icon}
+                onClick={
+                  tab
+                    ? () => {
+                        // Comme les demandes d'adhésion : la liste affiche exactement le chiffre de la carte.
+                        handleResetFilters()
+                        setActiveTab(tab)
+                      }
+                    : undefined
+                }
+                selected={!!tab && tab === activeTab}
+              />
             ))}
           </div>
         </div>
@@ -1523,6 +1592,14 @@ export default function PlacementList() {
             <TabsTrigger value="clos">Clos</TabsTrigger>
             <TabsTrigger value="early">Sortie anticipée</TabsTrigger>
           </TabsList>
+          <TabExplanation
+            items={[
+              activeTab in PLACEMENT_TAB_LABELS && {
+                label: PLACEMENT_TAB_LABELS[activeTab],
+                text: PLACEMENT_TABS[activeTab as keyof typeof PLACEMENT_TABS],
+              },
+            ]}
+          />
 
           <TabsContent value={activeTab} className="space-y-4">
             {/* Filtres */}

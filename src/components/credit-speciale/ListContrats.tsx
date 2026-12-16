@@ -51,6 +51,7 @@ import {
     List,
     Loader2,
     Lock,
+    LockOpen,
     MoreVertical,
     RefreshCw,
     Search,
@@ -70,11 +71,13 @@ const CreditSpecialeContractPDFModal = dynamic(
   { ssr: false },
 )
 import DeleteCreditContractModal from './DeleteCreditContractModal'
-import StatisticsCreditContrats from './StatisticsCreditContrats'
+import { TabExplanation, TermExplanationsToggle } from '@/components/ui/term-explanations'
+import { CREDIT_CONTRACT_STATUS_TERMS, CREDIT_CONTRACT_TABS } from '@/lib/explanations/finance-terms'
+import StatisticsCreditContrats, { type CreditContractStatsSelection } from './StatisticsCreditContrats'
 
 type ViewMode = 'grid' | 'list'
 type CreditTypeFilter = CreditType | 'all'
-type ContractTabValue = 'all' | 'active' | 'currentMonth' | 'fixedPhase' | 'closed' | 'writtenOff' | 'overdue'
+type ContractTabValue = 'all' | 'active' | 'currentMonth' | 'fixedPhase' | 'nonFixedPhase' | 'closed' | 'writtenOff' | 'overdue'
 type CreditContractFilterState = {
   search: string
   status: CreditContractStatus | 'all'
@@ -108,7 +111,7 @@ type ContractTabItem = {
 }
 
 const HIDDEN_FILTER_STATUSES = new Set(['DRAFT', 'SIMULATED'])
-const CONTRACT_TAB_VALUES: ContractTabValue[] = ['all', 'active', 'currentMonth', 'fixedPhase', 'closed', 'writtenOff', 'overdue']
+const CONTRACT_TAB_VALUES: ContractTabValue[] = ['all', 'active', 'currentMonth', 'fixedPhase', 'nonFixedPhase', 'closed', 'writtenOff', 'overdue']
 const isContractTabValue = (value: string | null): value is ContractTabValue =>
   value !== null && CONTRACT_TAB_VALUES.includes(value as ContractTabValue)
 
@@ -758,7 +761,7 @@ const ListContrats = ({
   const showFixedPhaseTab = !forcedCreditType || forcedCreditType === 'SPECIALE'
   const searchParamTab = searchParams.get('tab')
   const initialTab: ContractTabValue =
-    isContractTabValue(searchParamTab) && (searchParamTab !== 'fixedPhase' || showFixedPhaseTab)
+    isContractTabValue(searchParamTab) && ((searchParamTab !== 'fixedPhase' && searchParamTab !== 'nonFixedPhase') || showFixedPhaseTab)
       ? searchParamTab
       : 'all'
   
@@ -808,7 +811,12 @@ const ListContrats = ({
     { value: 'all', label: 'Tous', icon: FileText },
     { value: 'active', label: 'Actif', icon: CheckCircle2 },
     { value: 'currentMonth', label: 'Mois en cours', icon: Calendar },
-    ...(showFixedPhaseTab ? [{ value: 'fixedPhase' as const, label: 'Partie fixe', icon: Lock }] : []),
+    ...(showFixedPhaseTab
+      ? [
+          { value: 'fixedPhase' as const, label: 'Partie fixe', icon: Lock },
+          { value: 'nonFixedPhase' as const, label: 'Hors partie fixe', icon: LockOpen },
+        ]
+      : []),
     { value: 'closed', label: 'Clos', icon: Shield },
     { value: 'writtenOff', label: 'En perte', icon: AlertCircle },
     { value: 'overdue', label: 'Retard', icon: AlertCircle, isDanger: true },
@@ -861,9 +869,10 @@ const ListContrats = ({
     [contrats, isLossTab]
   )
   const { data: lossesById, isLoading: isLoadingLosses } = useCreditContractsLosses(endedContrats, isLossTab)
-  // Onglet « Partie fixe » : contrats spéciale non clôturés dont les intérêts ne
-  // courent plus. La phase se déduit des versements, chargés pour ces seuls contrats.
-  const isFixedPhaseTab = activeTab === 'fixedPhase'
+  // Onglets « Partie fixe » / « Hors partie fixe » : contrats spéciale non
+  // clôturés dont les intérêts ne courent plus / courent encore. La phase se
+  // déduit des versements, chargés pour ces seuls contrats.
+  const isFixedPhaseTab = activeTab === 'fixedPhase' || activeTab === 'nonFixedPhase'
   const fixedPhaseCandidates = React.useMemo(
     () => (isFixedPhaseTab ? contrats.filter(canCreditContractBeInFixedPhase) : []),
     [contrats, isFixedPhaseTab]
@@ -949,6 +958,23 @@ const ListContrats = ({
     setCurrentPage(1)
   }
 
+  // Carte encadrée : celle dont le chiffre correspond à la liste affichée.
+  const statsSelection: CreditContractStatsSelection | null =
+    activeTab === 'all'
+      ? filters.status === 'all'
+        ? 'all'
+        : null
+      : activeTab === 'active' || activeTab === 'overdue' || activeTab === 'fixedPhase' || activeTab === 'nonFixedPhase'
+        ? activeTab
+        : null
+
+  // Comme les demandes d'adhésion : une carte affiche la liste qu'elle compte,
+  // donc repart des filtres par défaut avant de poser son onglet.
+  const handleSelectStats = (selection: CreditContractStatsSelection) => {
+    handleResetFilters()
+    setActiveTab(selection)
+  }
+
   const handlePageChange = (page: number) => {
     setCurrentPage(page)
     window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -994,6 +1020,7 @@ const ListContrats = ({
         active: 'Actif',
         currentMonth: 'Mois en cours',
         fixedPhase: 'Partie fixe',
+        nonFixedPhase: 'Hors partie fixe',
         closed: 'Clos',
         writtenOff: 'En perte',
         overdue: 'Retard',
@@ -1047,18 +1074,12 @@ const ListContrats = ({
 
     setIsExporting(true)
     try {
-      const { jsPDF } = await import('jspdf')
-      const autoTable = (await import('jspdf-autotable')).default
-      const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
-      const pageWidth = doc.internal.pageSize.getWidth()
-      const pageHeight = doc.internal.pageSize.getHeight()
-      const horizontalMargin = 14
-
       const tabLabels: Record<ContractTabValue, string> = {
         all: 'Tous',
         active: 'Actif',
         currentMonth: 'Mois en cours',
         fixedPhase: 'Partie fixe',
+        nonFixedPhase: 'Hors partie fixe',
         closed: 'Clos',
         writtenOff: 'En perte',
         overdue: 'Retard',
@@ -1067,21 +1088,6 @@ const ListContrats = ({
       const exportModuleLabel = forcedCreditType
         ? `Crédit ${getCreditTypeLabel(forcedCreditType)}`
         : 'Crédit Spéciale'
-
-      doc.setFont('times', 'bold')
-      doc.setTextColor(20, 33, 50)
-      doc.setFontSize(16)
-      doc.text(`Liste des Contrats de ${exportModuleLabel}`, horizontalMargin, 14)
-
-      doc.setFont('times', 'normal')
-      doc.setTextColor(70, 70, 70)
-      doc.setFontSize(10)
-      doc.text(`Type: ${tabLabel}`, horizontalMargin, 20)
-      doc.text(`Généré le ${new Date().toLocaleDateString('fr-FR')}`, horizontalMargin, 24)
-      doc.text(`Total: ${contractsToExport.length} contrat(s)`, horizontalMargin, 28)
-      doc.setDrawColor(35, 77, 101)
-      doc.setLineWidth(0.3)
-      doc.line(horizontalMargin, 31, pageWidth - horizontalMargin, 31)
 
       const rows = buildExportRows(contractsToExport).map((row) => [
         row[0],  // ID Contrat
@@ -1114,36 +1120,25 @@ const ListContrats = ({
         'Créé le',
       ]
 
-      autoTable(doc, {
-        head: [headers],
-        body: rows,
-        startY: 35,
-        tableWidth: pageWidth - horizontalMargin * 2,
-        theme: 'grid',
-        styles: {
-          font: 'times',
-          fontSize: 7,
-          cellPadding: 1.8,
-          lineColor: [226, 232, 240],
-          lineWidth: 0.15,
-          textColor: [30, 41, 59],
-          valign: 'middle',
-          overflow: 'linebreak',
-        },
-        headStyles: {
-          font: 'times',
-          fillColor: [35, 77, 101],
-          textColor: 255,
-          fontStyle: 'bold',
-          halign: 'center',
-          lineColor: [35, 77, 101],
-          lineWidth: 0.2,
-        },
-        bodyStyles: {
-          font: 'times',
-        },
-        alternateRowStyles: { fillColor: [248, 250, 252] },
-        margin: { top: 35, right: horizontalMargin, bottom: 14, left: horizontalMargin },
+      const { createBrandedListPdf, loadBrandLogo, pdfAmount } = await import('@/lib/pdf/brand-pdf')
+      const sum = (read: (contract: CreditContract) => number | undefined) =>
+        contractsToExport.reduce((total, contract) => total + (Number(read(contract)) || 0), 0)
+      const doc = await createBrandedListPdf({
+        title: `Contrats de ${exportModuleLabel}`,
+        lines: [
+          `Onglet : ${tabLabel}${filters.search?.trim() ? ` · Recherche « ${filters.search.trim()} »` : ''}`,
+          `${contractsToExport.length} contrat(s)`,
+        ],
+        logo: await loadBrandLogo(),
+        cards: [
+          { label: 'Contrats', value: String(contractsToExport.length), tone: 'info' },
+          { label: 'Montant prêté', value: pdfAmount(sum((c) => c.amount)), tone: 'brand' },
+          { label: 'Montant versé', value: pdfAmount(sum((c) => c.amountPaid)), tone: 'success' },
+          { label: 'Reste à rembourser', value: pdfAmount(sum((c) => c.amountRemaining)), tone: 'warning' },
+        ],
+        headers,
+        rows,
+        fontSize: 7,
         columnStyles: {
           2: { halign: 'center' },
           3: { halign: 'right' },
@@ -1156,20 +1151,20 @@ const ListContrats = ({
           11: { halign: 'center' },
           12: { halign: 'center' },
         },
+        // Statut en couleur, comme sur la liste des membres.
+        cellTone: (rowIndex, columnIndex) => {
+          if (columnIndex !== 2) return undefined
+          const status = contractsToExport[rowIndex]?.status
+          if (status === 'OVERDUE' || status === 'BLOCKED' || status === 'WRITTEN_OFF') return 'danger'
+          if (status === 'ACTIVE' || status === 'PARTIAL') return 'success'
+          if (status === 'DISCHARGED' || status === 'CLOSED') return 'muted'
+          return 'info'
+        },
       })
-
-      const totalPages = doc.getNumberOfPages()
-      for (let page = 1; page <= totalPages; page++) {
-        doc.setPage(page)
-        doc.setFont('times', 'normal')
-        doc.setFontSize(9)
-        doc.setTextColor(75, 85, 99)
-        doc.text(`Page ${page}/${totalPages}`, pageWidth / 2, pageHeight - 6, { align: 'center' })
-      }
 
       const filename = `contrats_credit_${activeTab}_${new Date().toISOString().slice(0, 10)}.pdf`
       doc.save(filename)
-      toast.success('Exporter PDF généré')
+      toast.success(`Export PDF généré · ${contractsToExport.length} contrat(s)`)
     } catch (error) {
       console.error('Erreur lors de l\'export PDF:', error)
       toast.error('Erreur lors de l\'export PDF')
@@ -1293,6 +1288,16 @@ const ListContrats = ({
     if (activeTab === 'fixedPhase') {
       items = items.filter(
         (contract) => !ENDED_CREDIT_STATUSES.includes(contract.status) && Boolean(fixedPhaseById?.has(contract.id))
+      )
+    }
+
+    // Même compte que la carte « Non clos hors partie fixe ».
+    if (activeTab === 'nonFixedPhase') {
+      items = items.filter(
+        (contract) =>
+          contract.creditType === 'SPECIALE' &&
+          !ENDED_CREDIT_STATUSES.includes(contract.status) &&
+          !fixedPhaseById?.has(contract.id)
       )
     }
 
@@ -1458,7 +1463,12 @@ const ListContrats = ({
     <>
     <div className="space-y-8 animate-in fade-in-0 duration-500">
       {/* Carrousel de statistiques (chargé une fois, mêmes stats pour tous les onglets) */}
-      <StatisticsCreditContrats creditType={forcedCreditType} />
+      <TermExplanationsToggle />
+      <StatisticsCreditContrats
+        creditType={forcedCreditType}
+        selected={statsSelection}
+        onSelect={handleSelectStats}
+      />
 
       {/* Filtres */}
       <ContractFilters
@@ -1655,6 +1665,16 @@ const ListContrats = ({
             })}
           </div>
         </div>
+        <TabExplanation
+          items={[
+            {
+              label: tabItems.find((tab) => tab.value === activeTab)?.label ?? 'Onglet',
+              text: CREDIT_CONTRACT_TABS[activeTab],
+            },
+            filters.status === 'ACTIVE' && { label: 'Statut Actif', text: CREDIT_CONTRACT_STATUS_TERMS.ACTIVE },
+            filters.status === 'PARTIAL' && { label: 'Statut Partiel', text: CREDIT_CONTRACT_STATUS_TERMS.PARTIAL },
+          ]}
+        />
       </Tabs>
 
       {/* Liste des contrats */}
