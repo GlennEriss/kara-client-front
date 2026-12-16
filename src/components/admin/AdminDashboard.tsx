@@ -379,7 +379,7 @@ export default function AdminDashboard() {
           { title: 'Super Admins', value: stats.byRole.SuperAdmin, color: '#8b5cf6', icon: ShieldCheck },
           { title: 'Admins', value: stats.byRole.Admin, color: '#3b82f6', icon: Shield },
           { title: 'Secrétaires', value: stats.byRole.Secretary, color: '#f59e0b', icon: Edit3 },
-          { title: 'Agents', value: stats.byRole.AgentRecouvrement, color: '#14b8a6', icon: Users },
+          { title: 'Chargés de relance', value: stats.byRole.AgentRecouvrement, color: '#14b8a6', icon: Users },
           { title: 'Assurances et prospections', value: stats.byRole.GestionnaireVehicules, color: '#f97316', icon: Car },
         ].map((stat, i) => (
           <div

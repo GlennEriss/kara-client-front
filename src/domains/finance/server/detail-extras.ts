@@ -8,6 +8,7 @@ import {
   buildCreditLossHistory,
   computeMissedEarningsBalance,
   computePostTermPenaltyBalance,
+  transformedAideShortfall,
 } from '@/utils/credit-losses'
 import type { CreditContract, CreditPayment } from '@/types/types'
 import type { FinanceServices } from './services'
@@ -35,6 +36,8 @@ export function creditDetailExtras(
   return {
     lossHistory: buildCreditLossHistory(contract, paidRows),
     ...(['FIXE', 'AIDE'].includes(contract.creditType) ? { postTermPenaltyBalance: computePostTermPenaltyBalance(contract, paidRows) } : {}),
+    // Crédit aide transformé : manque à gagner = reste à rembourser + pénalités impayées.
+    transformedShortfall: transformedAideShortfall(contract, paidRows),
     commissions,
     commissionBalance: buildGuarantorCommissionBalance(
       commissions,

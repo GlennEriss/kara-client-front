@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CreditContract, CreditPayment } from '@/types/types'
-import { buildSimpleCreditSchedule, computeCreditLossTotal, computePostTermPenaltyBalance, buildPostTermPenaltyHistory, simpleCreditUnreturnedAmount } from '@/utils/credit-losses'
+import { buildSimpleCreditSchedule, computeCreditLossTotal, computePostTermPenaltyBalance, buildPostTermPenaltyHistory, simpleCreditUnreturnedAmount, transformedAideShortfall, simpleCreditPlannedInstallments } from '@/utils/credit-losses'
 
 const payment = (id: string, creditId: string, amount: number, date: string) =>
   ({ id, creditId, amount, paymentDate: new Date(date), comment: '' }) as CreditPayment
@@ -130,9 +130,11 @@ for (const creditType of ['FIXE', 'AIDE'] as const) describe(`pénalités après
     const paid = [payment('M3_simple', 'simple', 100000, '2026-03-15')]
     expect(computePostTermPenaltyBalance(contract, paid, new Date('2026-11-20')).gross).toBe(10000)
   })
-  it('ne génère pas de nouvelles pénalités après la clôture ou la transformation', () => {
+  it('ne génère pas de nouvelles pénalités après la clôture', () => {
     expect(buildPostTermPenaltyHistory({ ...contract, status: 'CLOSED', closedAt: new Date('2026-03-20') }, [], new Date('2026-11-20'))).toHaveLength(1)
-    expect(buildPostTermPenaltyHistory({ ...contract, status: 'TRANSFORMED', transformedAt: new Date('2026-03-20') }, [], new Date('2026-11-20'))).toHaveLength(1)
+  })
+  it('continue les pénalités après la transformation automatique', () => {
+    expect(buildPostTermPenaltyHistory({ ...contract, status: 'TRANSFORMED', transformedAt: new Date('2026-03-20') }, [], new Date('2026-11-20'))).toHaveLength(9)
   })
 })
 
@@ -149,4 +151,38 @@ it('reconstitue le montant non remboursé du bon cycle à la date du bilan, avan
   expect(simpleCreditUnreturnedAmount(contract, payments, new Date('2026-05-10'))).toBe(60000)
   expect(simpleCreditUnreturnedAmount(contract, payments, new Date('2026-05-20'))).toBe(0)
   expect(simpleCreditUnreturnedAmount(contract, payments, new Date('2026-07-20'))).toBe(120000)
+})
+
+describe('manque à gagner d’un crédit aide transformé', () => {
+  // Cas réel : 677 000 FCFA sur 3 mois, 250 000 versés, transformé la veille du terme.
+  const aide = {
+    id: 'aide-1', creditType: 'AIDE', status: 'TRANSFORMED', amount: 677_000, totalAmount: 677_000,
+    monthlyPaymentAmount: 225_667, duration: 3, interestRate: 0,
+    firstPaymentDate: new Date('2026-10-17'), createdAt: new Date('2026-09-18'),
+    transformedAt: new Date('2026-12-16T14:15:00'), restMonths: [],
+  } as unknown as CreditContract
+  const paid = [payment('M1_aide-1', 'aide-1', 250_000, '2026-10-17')]
+
+  it('est suivi dès la transformation, à 0 FCFA avant la première pénalité', () => {
+    expect(transformedAideShortfall(aide, paid, new Date('2026-12-16T15:00:00'))).toEqual({ remaining: 427_000, generated: 0, total: 0 })
+  })
+
+  it('ne compte que les pénalités impayées, sans le capital restant', () => {
+    expect(transformedAideShortfall(aide, paid, new Date('2027-02-20'))).toEqual({ remaining: 427_000, generated: 85_400, total: 85_400 })
+    const withPaid = { ...aide, missedEarningsPayments: [{ amount: 42_700, date: new Date('2027-01-20') }] } as unknown as CreditContract
+    expect(transformedAideShortfall(withPaid, paid, new Date('2027-02-20'))).toEqual({ remaining: 427_000, generated: 85_400, total: 42_700 })
+  })
+
+  it('ne concerne que les crédits aide transformés', () => {
+    expect(transformedAideShortfall({ ...aide, status: 'PARTIAL' } as CreditContract, paid)).toBeNull()
+    expect(transformedAideShortfall({ ...aide, creditType: 'FIXE' } as CreditContract, paid)).toBeNull()
+  })
+})
+
+describe('échéances prévues d’un crédit simple', () => {
+  it('suit la durée du contrat ou l’échéancier personnalisé', () => {
+    expect(simpleCreditPlannedInstallments({ duration: 2 })).toBe(2)
+    expect(simpleCreditPlannedInstallments({ duration: 1, customSchedule: [{ month: 1, amount: 10 }, { month: 2, amount: 10 }] } as any)).toBe(2)
+    expect(simpleCreditPlannedInstallments({ duration: 0 } as any)).toBe(1)
+  })
 })

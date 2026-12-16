@@ -19,7 +19,7 @@ export const administrationHelp: HelpTopic = {
           items: [
             { term: 'Super administrateur', text: 'Tous les droits, sans restriction. Lui seul voit les bilans financiers et la réinitialisation.' },
             { term: 'Administrateur, Secrétaire', text: 'Accès selon les cases cochées sur leur fiche.' },
-            { term: 'Agent de recouvrement', text: 'Rôle restreint : par défaut le calendrier (appels, sans encaissement), Bienfaiteur, Événements et les anniversaires. Pas de tableau de bord ni de notifications.' },
+            { term: 'Chargé de relance', text: 'Rôle restreint : par défaut le calendrier (appels, sans encaissement, et rapport du jour), Bienfaiteur, Événements et les anniversaires. Pas de tableau de bord ni de notifications.' },
             { term: 'Gestionnaire des véhicules', text: 'Rôle restreint : par défaut tout le module Véhicules, sans le téléchargement des pièces jointes.' },
           ],
         },
@@ -145,7 +145,7 @@ export const agentsRecouvrementHelp: HelpTopic = {
           type: 'definitions',
           items: [
             { term: 'Suivi', text: 'L’onglet Recouvrement du tableau de bord répartit les encaissements par agent, et montre le montant encaissé sans agent.' },
-            { term: 'Agent et compte admin', text: 'Un agent de terrain n’a pas forcément de compte sur la plateforme. Pour qu’il s’y connecte, créez-lui un compte admin avec le rôle « Agent de recouvrement ».' },
+            { term: 'Agent et compte admin', text: 'Un agent de terrain n’a pas forcément de compte sur la plateforme. Pour qu’il s’y connecte, créez-lui un compte dans Administration avec le rôle « Chargé de relance ». La fiche d’agent et le compte restent deux éléments distincts.' },
           ],
         },
       ],
@@ -169,7 +169,7 @@ export const agentsRecouvrementHelp: HelpTopic = {
           type: 'faq',
           items: [
             { question: 'Pourquoi un agent n’apparaît-il pas lors d’un versement ?', answer: 'Vérifiez qu’il est actif. La fiche d’agent de terrain et le compte de connexion admin sont deux éléments différents.' },
-            { question: 'Comment lui permettre d’utiliser le calendrier ?', answer: 'Créez ou modifiez son compte dans Administration, attribuez le rôle Agent de recouvrement et autorisez la consultation du calendrier.' },
+            { question: 'Comment lui permettre d’utiliser le calendrier ?', answer: 'Créez ou modifiez son compte dans Administration, attribuez le rôle « Chargé de relance » et autorisez la consultation du calendrier.' },
           ],
         },
       ],

@@ -4,7 +4,7 @@ import {
   resolveContractEndAt,
   computeDueAt,
 } from '@/services/caisse/contractDates'
-import { getContractEndDate } from '@/utils/caisse-imprevue-utils'
+import { formatForfaitCI, getContractEndDate } from '@/utils/caisse-imprevue-utils'
 import {
   businessWallTime,
   civilDayToTimestamp,
@@ -353,7 +353,7 @@ export function contractDTO(
   return {
     id: c.id,
     status: text(c.status),
-    type: text(c.caisseType || c.subscriptionCILabel || c.subscriptionCICode),
+    type: text(c.caisseType || formatForfaitCI(c.subscriptionCICode, c.subscriptionCILabel)),
     amount,
     duration,
     frequency:
@@ -440,7 +440,7 @@ export function demandDTO(d: MemberData) {
   return {
     id: d.id,
     status: text(d.status),
-    type: text(d.caisseType || d.subscriptionCILabel || d.subscriptionCICode),
+    type: text(d.caisseType || formatForfaitCI(d.subscriptionCICode, d.subscriptionCILabel)),
     amount: number(d.monthlyAmount ?? d.subscriptionCIAmountPerMonth),
     duration: number(d.monthsPlanned ?? d.subscriptionCIDuration),
     frequency:
@@ -486,7 +486,7 @@ export async function memberFinanceList(
           const p = d.data()
           return {
             id: d.id,
-            label: text(p.label || p.code),
+            label: text(formatForfaitCI(p.code, p.label)),
             code: text(p.code),
             amount: number(p.amountPerMonth),
             duration: number(p.durationInMonths),

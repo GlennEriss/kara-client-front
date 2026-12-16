@@ -58,7 +58,7 @@ const DocumentSignableWorkspace: React.FC<DocumentSignableWorkspaceProps> = ({
   publication,
 }) => {
   const { user } = useAuth()
-  // L'agent de recouvrement consulte seulement : ni remplissage, ni téléchargement, ni publication.
+  // Le chargé de relance consulte seulement : ni remplissage, ni téléchargement, ni publication.
   const { canDownloadDocuments, isAgent } = useMyAccess()
   const [isExporting, setIsExporting] = useState(false)
   const [fillData, setFillData] = useState<SignataireFillData>(() =>

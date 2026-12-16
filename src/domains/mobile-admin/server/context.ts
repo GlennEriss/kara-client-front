@@ -15,6 +15,7 @@ import { createCharityParticipantService } from '@/services/bienfaiteur/CharityP
 import { createCharityStarsService } from '@/domains/community/charity-stars/services/CharityStarsService'
 import { createCallLogsService } from '@/services/call-logs/callLog'
 import { createCallPlansService } from '@/services/call-logs/callPlan'
+import { createCallReportsService } from '@/services/call-logs/callReport'
 import { createUsersRepository } from '@/db/user.db'
 import { createSubscriptionsRepository } from '@/db/subscription.db'
 import { createPaymentRepositoryV2 } from '@/domains/memberships/repositories/PaymentRepositoryV2'
@@ -175,6 +176,7 @@ export function createAdminServices(caller: MobileCaller) {
     createCharityStarsService(port).CharityStarsService.getInstance()
   const callLogs = createCallLogsService({ ...port, fbLimit: port.limit })
   const callPlans = createCallPlansService(port)
+  const callReports = createCallReportsService(port)
   const adminAccounts = createAdminsRepository(port)
   const publications = createAssociationPublications(port)
   const duplicates =
@@ -290,6 +292,7 @@ export function createAdminServices(caller: MobileCaller) {
     charityStars,
     callLogs,
     callPlans,
+    callReports,
     users,
     duplicates,
     subscriptions,

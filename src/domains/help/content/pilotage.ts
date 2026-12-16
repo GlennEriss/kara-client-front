@@ -128,7 +128,8 @@ export const calendrierHelp: HelpTopic = {
             'Le bouton « Payer » ouvre directement le bon onglet, le bon mois et l’échéance concernée. Lorsqu’un membre a plusieurs retards, développez sa ligne pour choisir précisément l’échéance à régler.',
             'Les boutons « Ouvrir le contrat » ou « Ouvrir le placement » permettent de retrouver le dossier depuis les retards, les versements à venir, le panneau d’une échéance et les remises d’argent. Si une personne a plusieurs contrats en retard, développez sa ligne pour choisir le contrat exact.',
             'Le tableau « Versements à venir » anticipe les échéances sur 7, 30, 60 ou 90 jours. Il permet de prévenir le membre sur WhatsApp, d’ouvrir l’échéance et d’exporter la prévision dans Excel.',
-            'Le superadmin peut sélectionner plusieurs retardataires, planifier leurs appels sur un jour de la semaine en cours et attribuer le lot à tout compte actif autorisé à consulter le calendrier, notamment un agent de recouvrement. Un lot non attribué reste visible par tous les utilisateurs du calendrier.',
+            'Le superadmin peut sélectionner plusieurs retardataires, planifier leurs appels sur un jour de la semaine en cours et attribuer le lot à tout compte actif autorisé à consulter le calendrier, notamment un chargé de relance. Un lot non attribué reste visible par tous les utilisateurs du calendrier.',
+            'En fin de journée, le chargé de relance rédige son rapport du jour depuis le planning (« Rédiger le rapport »). C’est un texte libre, un seul par jour, qu’il peut corriger jusqu’à minuit. Le super administrateur est notifié au premier envoi, retrouve tous les rapports dans l’onglet « Rapports » du planning et peut les télécharger en PDF, un par un ou pour toute la semaine. Dans l’application mobile, les rapports se trouvent dans Relances et appels, onglet « Rapports ».',
           ],
         },
       ],
@@ -200,7 +201,7 @@ export const calendrierHelp: HelpTopic = {
           items: [
             { term: 'Encaisser', text: 'Nécessite les droits « Consulter les échéances et versements » et « Encaisser depuis le calendrier ». La date, le montant, le moyen de paiement et la preuve sont confirmés lors de l’enregistrement.' },
             { term: 'Ouvrir un contrat', text: 'Nécessite le droit « Ouvrir les contrats depuis le calendrier » et le droit de consultation de la section du contrat. Un lien de contrat n’accorde aucun droit de paiement supplémentaire.' },
-            { term: 'Montants masqués', text: 'L’agent de recouvrement relance les membres sans voir les sommes en jeu.' },
+            { term: 'Montants masqués', text: 'Le chargé de relance appelle les membres sans voir les sommes en jeu.' },
           ],
         },
       ],
@@ -214,6 +215,10 @@ export const calendrierHelp: HelpTopic = {
             {
               question: 'Pourquoi je ne vois pas le bouton d’encaissement ?',
               answer: 'Il faut le droit d’encaisser depuis le calendrier ; demandez-le au super admin.',
+            },
+            {
+              question: 'Je ne vois pas le bouton « Rédiger le rapport ».',
+              answer: 'Il apparaît dans le planning sur la journée d’aujourd’hui quand vous avez des appels prévus. Après minuit, le rapport de la veille reste consultable mais ne se modifie plus.',
             },
           ],
         },

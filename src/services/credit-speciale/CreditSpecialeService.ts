@@ -34,7 +34,7 @@ import {
 } from "@/utils/credit-speciale-history";
 import { getCreditPaymentDeletionBlocker } from "@/utils/credit-payment-deletion";
 import { buildWriteOffAmounts, canWriteOffContract, computeWriteOffLoss, isCreditContractEnded } from "@/utils/credit-write-off";
-import { computeMissedEarningsBalance, computePostTermPenaltyBalance } from "@/utils/credit-losses";
+import { computeMissedEarningsBalance, computePostTermPenaltyBalance, simpleCreditPlannedInstallments } from "@/utils/credit-losses";
 import { getMonthPenaltyReferenceDate } from "@/utils/credit-penalty-due-date";
 import { WEEKLY_CREDIT_MAX_WEEKS, applyShopPartnerTerms, clampShopCreditInstallments, getWeeklyCreditStartDate, isFlatCredit, isWeeklyCredit, splitFlatInstallments } from "@/utils/credit-weekly";
 import { getCreditPeriodDueDate, getCreditPeriodIndex } from '@/utils/credit-periods';
@@ -1594,8 +1594,11 @@ export class CreditSpecialeService implements ICreditSpecialeService {
             newStatus = 'PARTIAL';
         }
 
+        // Transformation au bout du nombre d'échéances prévues (1, 2 ou 3), pas
+        // systématiquement au 3e mois.
+        const plannedInstallments = simpleCreditPlannedInstallments(contract);
         const shouldTransformAideToSpeciale = contract.creditType === 'AIDE'
-            && monthNumber >= 3
+            && monthNumber >= plannedInstallments
             && totalRemaining > 0;
 
         if (shouldTransformAideToSpeciale) {
@@ -1620,7 +1623,7 @@ export class CreditSpecialeService implements ICreditSpecialeService {
                 : {}),
             ...(shouldTransformAideToSpeciale ? {
                 transformedAt: new Date(),
-                blockedReason: `Crédit aide arrivé au terme de 3 mois. Solde restant à transformer en crédit spéciale : ${Math.round(totalRemaining).toLocaleString('fr-FR')} FCFA.`,
+                blockedReason: `Crédit aide arrivé au terme de ses ${plannedInstallments} échéance${plannedInstallments > 1 ? 's' : ''} prévue${plannedInstallments > 1 ? 's' : ''}. Solde restant à transformer en crédit spéciale : ${Math.round(totalRemaining).toLocaleString('fr-FR')} FCFA.`,
             } : {}),
             updatedBy: data.createdBy,
         });
@@ -1704,7 +1707,7 @@ export class CreditSpecialeService implements ICreditSpecialeService {
                         entityId: contract.id,
                         type: 'contract_finished',
                         title: 'Crédit aide à transformer',
-                        message: `Le crédit aide de ${contract.clientFirstName} ${contract.clientLastName} a atteint 3 mois avec un solde restant de ${Math.round(totalRemaining).toLocaleString('fr-FR')} FCFA. Créez un contrat de crédit spéciale pour ce solde.`,
+                        message: `Le crédit aide de ${contract.clientFirstName} ${contract.clientLastName} a atteint sa dernière échéance prévue (${plannedInstallments}) avec un solde restant de ${Math.round(totalRemaining).toLocaleString('fr-FR')} FCFA. Créez un contrat de crédit spéciale pour ce solde.`,
                         metadata: {
                             contractId: contract.id,
                             clientId: contract.clientId,

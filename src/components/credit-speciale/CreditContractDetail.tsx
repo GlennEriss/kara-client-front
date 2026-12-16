@@ -132,7 +132,7 @@ import RestMonthModal from './RestMonthModal'
 import SignedQuittanceUploadModal from './SignedQuittanceUploadModal'
 import SwitchToFixedPhaseModal from './SwitchToFixedPhaseModal'
 import { addContractMonths } from '@/utils/contract-months'
-import { buildSimpleCreditSchedule, missedEarningsPaid, buildPostTermPenaltyHistory, computePostTermPenaltyBalance, simpleCreditUnreturnedAmount } from '@/utils/credit-losses'
+import { buildSimpleCreditSchedule, missedEarningsPaid, buildPostTermPenaltyHistory, computePostTermPenaltyBalance, simpleCreditUnreturnedAmount, transformedAideShortfall, type TransformedAideShortfall } from '@/utils/credit-losses'
 
 interface CreditContractDetailProps {
   contract: CreditContract
@@ -190,7 +190,7 @@ interface DueItem {
 
 // Composant pour les statistiques modernes (même design que StatisticsCreditDemandes)
 // Statistiques du contrat — grille statique (même design que la liste des contrats)
-const ContractStatsGrid = ({ contract, penalties = [], realRemainingAmount, totalPaidFromSchedule, totalAmountToRepay, totalLosses = 0, historyInterestTotal = 0, historyInterestCollected = 0, missedEarningsCollected = 0, hasManualFixedTransition = false, postTermPenaltiesRemaining = 0 }: { contract: CreditContract; penalties?: CreditPenalty[]; realRemainingAmount: number; totalPaidFromSchedule: number; totalAmountToRepay: number; totalLosses?: number; historyInterestTotal?: number; historyInterestCollected?: number; missedEarningsCollected?: number; hasManualFixedTransition?: boolean; postTermPenaltiesRemaining?: number }) => {
+const ContractStatsGrid = ({ contract, penalties = [], realRemainingAmount, totalPaidFromSchedule, totalAmountToRepay, totalLosses = 0, historyInterestTotal = 0, historyInterestCollected = 0, missedEarningsCollected = 0, hasManualFixedTransition = false, postTermPenaltiesRemaining = 0, transformedShortfall = null }: { contract: CreditContract; penalties?: CreditPenalty[]; realRemainingAmount: number; totalPaidFromSchedule: number; totalAmountToRepay: number; totalLosses?: number; historyInterestTotal?: number; historyInterestCollected?: number; missedEarningsCollected?: number; hasManualFixedTransition?: boolean; postTermPenaltiesRemaining?: number; transformedShortfall?: TransformedAideShortfall | null }) => {
   // Calculer la somme des pénalités impayées
   const unpaidPenaltiesTotal = penalties
     .filter(p => !p.paid)
@@ -259,6 +259,16 @@ const ContractStatsGrid = ({ contract, penalties = [], realRemainingAmount, tota
           : 'Aucune pénalité impayée',
       tone: unpaidPenaltiesTotal > 0 ? 'danger' : undefined,
     },
+    // Crédit aide transformé : manque à gagner = pénalités après terme impayées
+    // (les intérêts perdus, sans le capital), suivi dès la transformation.
+    ...(transformedShortfall
+      ? [{
+          title: 'Manque à gagner',
+          value: fcfa(transformedShortfall.total),
+          subtitle: `10 % par mois sur le reste de ${fcfa(transformedShortfall.remaining)}`,
+          tone: transformedShortfall.total > 0 ? 'danger' as const : undefined,
+        }]
+      : []),
     ...(totalLosses > 0 && showMissedEarnings
       ? [{
           title: isSimpleCredit ? 'Montant non remboursé' : 'Manque à gagner',
@@ -837,6 +847,7 @@ export default function CreditContractDetail({
   }, [contract, payments, currentCycle, specialHistory])
 
   const postTermPenaltyBalance = React.useMemo(() => computePostTermPenaltyBalance(contract, payments), [contract, payments])
+  const transformedShortfall = React.useMemo(() => transformedAideShortfall(contract, payments), [contract, payments])
   const totalLosses = React.useMemo(
     () => isSimpleCredit ? simpleCreditUnreturnedAmount(contract, payments) : customRound(lossHistoryRows.reduce((sum, row) => sum + row.lossAmount, 0)),
     [isSimpleCredit, contract, payments, lossHistoryRows]
@@ -854,7 +865,9 @@ export default function CreditContractDetail({
     (missedEarningsRemaining > 0 || afterClosurePenalties.length > 0) &&
     (isSuperAdmin || can('creditSpeciale.payment'))
   const shouldShowLossesTab =
-    contract.creditType === 'FIXE' || contract.creditType === 'AIDE'
+    transformedShortfall
+      ? true
+      : contract.creditType === 'FIXE' || contract.creditType === 'AIDE'
       ? totalLosses > 0
       : hasEnteredFixedPhase && lossHistoryRows.length > 0
   const lossesTabDescription =
@@ -2007,6 +2020,11 @@ export default function CreditContractDetail({
           contractLabel={CREDIT_TYPE_LABELS[contract.creditType]}
           statusLabel={statusConfig.label}
           statusClassName={cn(statusConfig.bgColor, statusConfig.color)}
+          extraBadges={transformedShortfall ? (
+            <Badge className="max-w-full whitespace-normal rounded-lg bg-red-100 px-3 py-1.5 text-left text-xs leading-5 text-red-700 hover:bg-red-100 sm:text-sm">
+              Manque à gagner : {Math.round(transformedShortfall.total).toLocaleString('fr-FR')} FCFA
+            </Badge>
+          ) : undefined}
           onBack={() => backOr(router, listPath)}
         >
           <EmergencyContact emergencyContact={contract.emergencyContact} />
@@ -2167,6 +2185,7 @@ export default function CreditContractDetail({
             missedEarningsCollected={isSimpleCredit ? 0 : missedEarningsCollectedTotal}
             postTermPenaltiesRemaining={postTermPenaltyBalance.net}
             hasManualFixedTransition={hasManualFixedNotice}
+            transformedShortfall={transformedShortfall}
           />
         </div>
 
@@ -2251,7 +2270,7 @@ export default function CreditContractDetail({
                 {shouldShowLossesTab && (
                   <TabsTrigger value="losses" className="flex items-center gap-2">
                     <TrendingUp className="h-4 w-4" />
-                    {isSimpleCredit ? 'Montant non remboursé' : 'Manque à gagner'}
+                    {isSimpleCredit && !transformedShortfall ? 'Montant non remboursé' : 'Manque à gagner'}
                   </TabsTrigger>
                 )}
                 {!isSimpleCredit && (
@@ -2877,7 +2896,27 @@ export default function CreditContractDetail({
 
               {shouldShowLossesTab && (
                 <TabsContent value="losses" className="p-6 space-y-6 m-0">
-                  {isSimpleCredit ? <div className="space-y-3 rounded-xl border border-slate-200 p-5"><h3 className="font-semibold">Montant non remboursé après le terme</h3><p className="text-2xl font-bold text-red-700">{totalLosses.toLocaleString('fr-FR')} FCFA</p><p className="text-sm text-slate-500">Le montant dû qui n’a pas été remboursé. Les pénalités mensuelles sont suivies séparément dans l’onglet Pénalité ; leur paiement ne réduit pas ce solde.</p></div> : renderAccrualHistory()}
+                  {transformedShortfall ? (
+                    <div className="space-y-3 rounded-xl border border-slate-200 p-5">
+                      <h3 className="font-semibold">Manque à gagner du crédit transformé</h3>
+                      <p className="text-2xl font-bold text-red-700">{transformedShortfall.total.toLocaleString('fr-FR')} FCFA</p>
+                      <dl className="grid gap-2 text-sm sm:grid-cols-3">
+                        <div className="rounded-lg bg-slate-50 p-3">
+                          <dt className="text-slate-500">Pénalités générées</dt>
+                          <dd className="font-semibold tabular-nums">{transformedShortfall.generated.toLocaleString('fr-FR')} FCFA</dd>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 p-3">
+                          <dt className="text-slate-500">Déjà payées</dt>
+                          <dd className="font-semibold tabular-nums">{Math.max(0, transformedShortfall.generated - transformedShortfall.total).toLocaleString('fr-FR')} FCFA</dd>
+                        </div>
+                        <div className="rounded-lg bg-slate-50 p-3">
+                          <dt className="text-slate-500">Capital non remboursé (hors manque à gagner)</dt>
+                          <dd className="font-semibold tabular-nums">{transformedShortfall.remaining.toLocaleString('fr-FR')} FCFA</dd>
+                        </div>
+                      </dl>
+                      <p className="text-sm text-slate-500">Le crédit n’était pas soldé à sa dernière échéance prévue. Le manque à gagner, ce sont les pénalités de 10 % par mois après le terme, encore impayées ; le capital restant n’en fait pas partie. Le détail mois par mois est dans l’onglet Pénalité.</p>
+                    </div>
+                  ) : isSimpleCredit ? <div className="space-y-3 rounded-xl border border-slate-200 p-5"><h3 className="font-semibold">Montant non remboursé après le terme</h3><p className="text-2xl font-bold text-red-700">{totalLosses.toLocaleString('fr-FR')} FCFA</p><p className="text-sm text-slate-500">Le montant dû qui n’a pas été remboursé. Les pénalités mensuelles sont suivies séparément dans l’onglet Pénalité ; leur paiement ne réduit pas ce solde.</p></div> : renderAccrualHistory()}
                 </TabsContent>
               )}
 

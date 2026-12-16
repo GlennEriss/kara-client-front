@@ -413,6 +413,41 @@ service cloud.firestore {
       allow delete: if isSuperAdmin();
     }
 
+    // Rapport du jour d'un chargé de relance : un document par compte et par
+    // jour (ID `${uid}_${AAAA-MM-JJ}`). L'auteur lit et corrige le sien jusqu'à
+    // minuit (`editableUntil`) ; seul le superAdmin lit ceux des autres.
+    // La lecture se juge sur l'ID pour accepter un rapport pas encore créé.
+    match /callReports/{reportId} {
+      function validCallReportText(data) {
+        return data.text is string && data.text.size() > 0 && data.text.size() <= 5000;
+      }
+      allow read: if isSuperAdmin() || (
+        isAdmin() && reportId.matches('^' + request.auth.uid + '_[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+      );
+      allow create: if isAdmin() &&
+        request.resource.data.keys().hasOnly([
+          'date', 'authorId', 'authorEmail', 'authorName', 'text', 'createdAt', 'updatedAt', 'editableUntil'
+        ]) &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.date is string &&
+        request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        reportId == request.auth.uid + '_' + request.resource.data.date &&
+        request.resource.data.authorName is string &&
+        validCallReportText(request.resource.data) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.editableUntil is timestamp &&
+        request.resource.data.editableUntil > request.time &&
+        request.resource.data.editableUntil < request.time + duration.value(25, 'h');
+      allow update: if isAdmin() &&
+        resource.data.authorId == request.auth.uid &&
+        request.time < resource.data.editableUntil &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['text', 'updatedAt']) &&
+        validCallReportText(request.resource.data) &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
     // ==========================================
     // BOUTIQUES (annuaire des commerces des membres)
     // ==========================================

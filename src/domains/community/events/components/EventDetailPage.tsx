@@ -98,7 +98,7 @@ export function EventDetailPage({ eventId }: Props) {
     )
   }
 
-  // Sans events.manage (ex. agent de recouvrement), l'événement est en lecture seule.
+  // Sans events.manage (ex. chargé de relance), l'événement est en lecture seule.
   const canManage = can('events.manage')
   const canPublish = canManage && event.status === 'draft'
   const canEdit = canManage && event.status !== 'cancelled' && event.status !== 'completed'

@@ -2,6 +2,7 @@ import type { FinanceModule } from '../actions'
 import type { FinanceServices } from './services'
 import { fromFirestore } from '@/domains/mobile/server/calendar-service'
 import { caisseTypes } from '../operations/demands'
+import { formatForfaitCI } from '@/utils/caisse-imprevue-utils'
 type Row = Record<string, any>
 export function settingsRow(module: FinanceModule, row: Row): Row {
   const value = fromFirestore(row) as Row
@@ -10,7 +11,7 @@ export function settingsRow(module: FinanceModule, row: Row): Row {
     displayName:
       module === 'caisse-speciale'
         ? value.id
-        : value.label || `Forfait ${value.code}`,
+        : formatForfaitCI(value.code, value.label),
     caisseType:
       module === 'caisse-speciale'
         ? value.caisseType || 'STANDARD'

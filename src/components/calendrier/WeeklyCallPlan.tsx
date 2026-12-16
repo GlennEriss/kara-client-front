@@ -11,7 +11,7 @@ import { useMyAccess } from '@/hooks/useMyAccess'
 import type { CallPlanItem } from '@/services/call-logs/callPlan'
 import { addDays, addWeeks, differenceInCalendarWeeks, format, startOfWeek } from 'date-fns'
 import { fr } from 'date-fns/locale'
-import { CalendarClock, ChevronLeft, ChevronRight, Eye, ListChecks, Loader2, PhoneCall, Trash2, UserRound } from 'lucide-react'
+import { CalendarClock, ChevronLeft, ChevronRight, Eye, ListChecks, Loader2, NotebookPen, PhoneCall, Trash2, UserRound } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { LogCallModal, type CallTarget } from './LogCallModal'
@@ -20,6 +20,7 @@ import { CallPlanScheduleStatus } from './CallPlanScheduleStatus'
 import { RescheduleCallPlanModal, type RescheduleTarget } from './RescheduleCallPlanModal'
 import { callPlanToday } from '@/utils/call-plan-dates'
 import { CalendarTablePagination, useCalendarPagination } from './CalendarTablePagination'
+import { CallReportsPanel, MyCallReportBar } from './CallReports'
 
 const dateKey = (date: Date) => format(date, 'yyyy-MM-dd')
 
@@ -38,17 +39,26 @@ const callTargetOf = (item: CallPlanItem): CallTarget => ({
   whatsappNumber: item.whatsappNumber,
 })
 
-export function WeeklyCallPlan() {
+type CallPlanView = 'schedule' | 'batches' | 'overdue' | 'reports'
+
+const isPlanDate = (value?: string | null): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value)
+
+/**
+ * `initialView` / `initialDate` : ouverture directe (ex. notification d'un
+ * rapport de relance → onglet Rapports sur la bonne semaine).
+ */
+export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: CallPlanView; initialDate?: string | null } = {}) {
   const shownAmount = useShownAmount()
   const { user } = useAuth()
-  const { isSuperAdmin } = useMyAccess()
+  const { isSuperAdmin, isLoading: accessLoading } = useMyAccess()
   const currentWeekStart = useMemo(() => startOfWeek(new Date(`${callPlanToday()}T12:00:00`), { weekStartsOn: 1 }), [])
-  const [weekOffset, setWeekOffset] = useState(0)
+  const [weekOffset, setWeekOffset] = useState(() =>
+    isPlanDate(initialDate) ? differenceInCalendarWeeks(new Date(`${initialDate}T12:00:00`), currentWeekStart, { weekStartsOn: 1 }) : 0)
   const weekStart = useMemo(() => addWeeks(currentWeekStart, weekOffset), [currentWeekStart, weekOffset])
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)), [weekStart])
   const todayKey = callPlanToday()
-  const [selectedDate, setSelectedDate] = useState(todayKey)
-  const [viewMode, setViewMode] = useState<'schedule' | 'batches' | 'overdue'>('schedule')
+  const [selectedDate, setSelectedDate] = useState(() => (isPlanDate(initialDate) ? initialDate : todayKey))
+  const [viewMode, setViewMode] = useState<CallPlanView>(initialView ?? 'schedule')
   const [rescheduleTarget, setRescheduleTarget] = useState<RescheduleTarget | null>(null)
   const [activeCall, setActiveCall] = useState<CallPlanItem | null>(null)
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null)
@@ -72,6 +82,11 @@ export function WeeklyCallPlan() {
       setSelectedDate(weekOffset === 0 ? todayKey : dateKey(weekDays[0]))
     }
   }, [weekOffset, todayKey, weekDays, selectedDate])
+
+  // Rapports et suivi des lots : réservés au super administrateur.
+  useEffect(() => {
+    if (!accessLoading && !isSuperAdmin && (viewMode === 'reports' || viewMode === 'batches')) setViewMode('schedule')
+  }, [accessLoading, isSuperAdmin, viewMode])
 
   const goToDate = (date: string) => {
     if (!date) return
@@ -157,6 +172,13 @@ export function WeeklyCallPlan() {
               >
                 <ListChecks className="h-4 w-4" /> Suivi des lots
               </Button>}
+              {isSuperAdmin && <Button
+                size="sm"
+                variant={viewMode === 'reports' ? 'default' : 'ghost'}
+                onClick={() => setViewMode('reports')}
+              >
+                <NotebookPen className="h-4 w-4" /> Rapports
+              </Button>}
             </div>
           <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
             <Button size="icon-sm" variant="outline" onClick={() => setWeekOffset((value) => value - 1)} title="Semaine précédente">
@@ -201,6 +223,10 @@ export function WeeklyCallPlan() {
             )
           })}
           </div>}
+
+          {viewMode === 'schedule' && !isSuperAdmin && (
+            <MyCallReportBar date={selectedDate} todayKey={todayKey} hasPlans={selectedPlans.length > 0} />
+          )}
 
           <div className="min-w-0 rounded-xl border border-gray-100">
           <Table topScroll floatingScroll>
@@ -345,6 +371,15 @@ export function WeeklyCallPlan() {
             </Table>
             {!isLoading && <CalendarTablePagination pagination={batchesPagination} />}
           </div>
+        )}
+
+        {viewMode === 'reports' && isSuperAdmin && (
+          <CallReportsPanel
+            startDate={dateKey(weekDays[0])}
+            endDate={dateKey(weekDays[6])}
+            periodLabel={`${format(weekDays[0], 'dd/MM/yyyy')} au ${format(weekDays[6], 'dd/MM/yyyy')}`}
+            focusDate={isPlanDate(initialDate) ? initialDate : undefined}
+          />
         )}
 
         <LogCallModal

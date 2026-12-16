@@ -231,7 +231,7 @@ export default function CreditHistoryTimeline({ contractId }: CreditHistoryTimel
             ? 'Contrat aide transformé en crédit spéciale'
             : 'Contrat transformé en crédit fixe',
           description: isAideContract
-            ? (history.contract.blockedReason || 'Le crédit aide a atteint son terme (3 mois) avec un solde restant à transformer en crédit spéciale.')
+            ? (history.contract.blockedReason || 'Le crédit aide a atteint sa dernière échéance prévue avec un solde restant à transformer en crédit spéciale.')
             : 'Le crédit spéciale a été transformé en crédit fixe après 7 mois. Les intérêts ont été supprimés.',
           icon: TrendingDown,
           color: '#8b5cf6',

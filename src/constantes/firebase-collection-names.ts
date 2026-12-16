@@ -68,6 +68,8 @@ export const firebaseCollectionNames = {
     callLogs: "callLogs",
     // Planning hebdomadaire des appels de recouvrement
     callPlans: "callPlans",
+    // Rapport du jour des chargés de relance (un par compte et par jour)
+    callReports: "callReports",
 }
 
 // Export également en majuscules pour compatibilité
@@ -121,4 +123,5 @@ export const FIREBASE_COLLECTION_NAMES = {
     // Comptes rendus d'appels / relances
     CALL_LOGS: firebaseCollectionNames.callLogs,
     CALL_PLANS: firebaseCollectionNames.callPlans,
+    CALL_REPORTS: firebaseCollectionNames.callReports,
 }

@@ -7,7 +7,7 @@ export type AdminCaller = {
   claims: SessionClaims
   roles: string[]
   isSuperAdmin: boolean
-  /** Rôle restreint (agent de recouvrement, gestionnaire des véhicules), ou null. */
+  /** Rôle restreint (chargé de relance, gestionnaire des véhicules), ou null. */
   restrictedRole: string | null
 }
 

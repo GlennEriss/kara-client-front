@@ -73,7 +73,7 @@ export const PERMISSION_MODULES: PermissionModule[] = [
   },
   {
     // Sous-page de Membres, avec son propre droit pour l'ouvrir sans la liste des
-    // membres (agent de recouvrement). Le préfixe plus long l'emporte sur /memberships.
+    // membres (chargé de relance). Le préfixe plus long l'emporte sur /memberships.
     key: 'birthdays',
     label: 'Anniversaires des membres',
     pathPrefixes: ['/memberships/anniversaires'],
@@ -231,10 +231,10 @@ export const PERMISSION_MODULES: PermissionModule[] = [
 export const ALWAYS_ALLOWED_PREFIXES = ['/dashboard']
 
 /**
- * Modèle d'accès pré-coché quand on attribue le rôle « Agent de recouvrement » :
+ * Modèle d'accès pré-coché quand on attribue le rôle « Chargé de relance » :
  * consultation du calendrier (appels et rappels, sans encaissement), de
  * Bienfaiteur, des Événements et des anniversaires (avec les vœux). Les accès
- * restent ajustables agent par agent dans la fiche admin.
+ * restent ajustables compte par compte dans la fiche admin.
  */
 export const AGENT_RECOUVREMENT_PERMISSIONS = ['calendar.view', 'bienfaiteur.view', 'events.view', 'birthdays.view'] as const
 
