@@ -10,7 +10,8 @@ import { MembersRepositoryV2 } from '../repositories/MembersRepositoryV2'
 import { getMembershipRequestById } from '@/db/membership.db'
 import { getUserById } from '@/db/user.db'
 import { getNationalityName } from '@/constantes/nationality'
-import { format } from 'date-fns'
+import { CharityStarsService } from '@/domains/community/charity-stars/services/CharityStarsService'
+import { differenceInMonths, format } from 'date-fns'
 import { fr } from 'date-fns/locale'
 
 export type SortOrder = 'A-Z' | 'Z-A'
@@ -31,6 +32,18 @@ export interface ExportMembersOptions {
 
 export interface ExportRow {
   [key: string]: string | number
+}
+
+/** Œuvre de charité soutenue par un membre (la plus récente en premier). */
+export interface SupportedCharity {
+  title: string
+  participatedAt: Date
+}
+
+/** Membre et sa ligne d'export, dans l'ordre de l'export. */
+interface ExportEntry {
+  member: MemberWithSubscription
+  row: ExportRow
 }
 
 export class MembershipExportService {
@@ -102,12 +115,71 @@ export class MembershipExportService {
     return ''
   }
 
+  /** Sexe en clair : male/MASCULIN/M → Homme ; female/FEMININ/F → Femme. */
+  private formatGender(gender?: string | null): string {
+    const g = (gender || '').trim().toLowerCase()
+    if (!g) return ''
+    if (g === 'm' || g === 'h' || g.startsWith('mas') || g === 'male' || g.includes('homme')) return 'Homme'
+    if (g === 'f' || g.startsWith('fem') || g.startsWith('fém') || g === 'female' || g.includes('femme')) return 'Femme'
+    return gender as string
+  }
+
   /**
-   * Label de statut d'abonnement
+   * Date au format jj/mm/aaaa, vide si absente ou invalide. Une date seule
+   * (« 1990-01-31 ») est lue telle quelle, sans décalage de fuseau ; une date
+   * déjà au format jj/mm/aaaa est gardée.
    */
-  private getSubscriptionLabel(member: MemberWithSubscription): string {
-    if (!member.lastSubscription) return 'Aucun'
-    return member.isSubscriptionValid ? 'Valide' : 'Expiré'
+  private formatDay(value: unknown): string {
+    if (typeof value === 'string') {
+      const trimmed = value.trim()
+      if (/^\d{2}\/\d{2}\/\d{4}$/.test(trimmed)) return trimmed
+      const iso = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed)
+      if (iso) return `${iso[3]}/${iso[2]}/${iso[1]}`
+    }
+    const date = this.normalizeDate(value)
+    return date ? format(date, 'dd/MM/yyyy', { locale: fr }) : ''
+  }
+
+  /** Date et heure au format jj/mm/aaaa hh:mm, vide si absente ou invalide. */
+  private formatDateTime(value: unknown): string {
+    const date = this.normalizeDate(value)
+    return date ? format(date, 'dd/MM/yyyy HH:mm', { locale: fr }) : ''
+  }
+
+  /** Ancienneté entre le début d'adhésion et `asOf` : « 2 ans 3 mois ». */
+  private formatSeniority(start: unknown, asOf: Date): string {
+    const date = this.normalizeDate(start)
+    if (!date || date.getTime() > asOf.getTime()) return ''
+    const months = differenceInMonths(asOf, date)
+    if (months < 1) return 'Moins d’un mois'
+    const years = Math.floor(months / 12)
+    const rest = months % 12
+    const parts: string[] = []
+    if (years > 0) parts.push(`${years} an${years > 1 ? 's' : ''}`)
+    if (rest > 0) parts.push(`${rest} mois`)
+    return parts.join(' ')
+  }
+
+  /** « Titre (jj/mm/aaaa) » d'une œuvre soutenue, vide s'il n'y en a pas. */
+  private formatCharity(charity?: SupportedCharity): string {
+    if (!charity) return ''
+    return `${charity.title} (${format(charity.participatedAt, 'dd/MM/yyyy', { locale: fr })})`
+  }
+
+  /**
+   * Œuvres soutenues par membre. Une lecture qui échoue ne doit pas bloquer
+   * l'export : les colonnes Charité restent alors vides.
+   */
+  private async fetchSupportedCharities(
+    members: MemberWithSubscription[],
+  ): Promise<Map<string, SupportedCharity[]>> {
+    try {
+      return await CharityStarsService.getInstance().getSupportedEventsMany(
+        members.map((member) => member.id).filter(Boolean) as string[],
+      )
+    } catch {
+      return new Map()
+    }
   }
 
   /**
@@ -174,7 +246,13 @@ export class MembershipExportService {
   /**
    * Construit une ligne d'export à partir d'un membre et de son dossier
    */
-  buildRow(member: MemberWithSubscription, dossier: any, acceptedByName = ''): ExportRow {
+  buildRow(
+    member: MemberWithSubscription,
+    dossier: any,
+    acceptedByName = '',
+    charities: SupportedCharity[] = [],
+    asOf: Date = new Date(),
+  ): ExportRow {
     const identity = dossier?.identity || {}
     const address = dossier?.address || {}
     const company = dossier?.company || {}
@@ -215,16 +293,6 @@ export class MembershipExportService {
       return ''
     }
 
-    const toISO = (v: any): string => {
-      try {
-        if (!v) return ''
-        const d = v?.toDate ? v.toDate() : v instanceof Date ? v : new Date(v)
-        return isNaN(d.getTime()) ? '' : d.toISOString()
-      } catch {
-        return ''
-      }
-    }
-
     // « Adhéré le » : pour un membre IMPORTÉ, createdAt = date de l'import (≈ aujourd'hui).
     // On prend la DATE INSCRIPTION (début d'abonnement) = vraie date d'adhésion ;
     // s'il n'y a PAS d'abonnement (pas d'adhésion), on laisse VIDE.
@@ -233,34 +301,43 @@ export class MembershipExportService {
       ? (member?.lastSubscription?.dateStart ?? null)
       : member?.createdAt
 
+    const hasCar = identity.hasCar ?? member?.hasCar
+    const membershipType = member?.membershipType
+
     return {
+      // Colonnes de la liste de référence, dans son ordre.
+      'Nom': identity.lastName ?? member?.lastName ?? '',
+      'Prénom': identity.firstName ?? member?.firstName ?? '',
+      'Téléphones': contacts,
+      'Sexe': this.formatGender(identity.gender ?? member?.gender),
+      'Type de membre': membershipType ? MEMBERSHIP_TYPE_LABELS[membershipType] || membershipType : '',
+      'Début adhésion': this.formatDay(adheredAt),
+      'Durée': this.formatSeniority(adheredAt, asOf),
+      'Date de naissance': this.formatDay(identity.birthDate ?? member?.birthDate),
+      'Charité 1': this.formatCharity(charities[0]),
+      'Charité 2': this.formatCharity(charities[1]),
+      'Voiture': hasCar === undefined || hasCar === null || hasCar === '' ? '' : hasCar ? 'Oui' : 'Non',
+
       // Métadonnées (fr)
       Matricule: member?.matricule || member?.id || '',
       'Accepté par': acceptedByName || dossier?.processedBy || dossier?.reviewedBy || '',
-      'Adhéré le': toISO(adheredAt),
-      'Modifié le': toISO(member?.updatedAt),
-      'Demande soumise le': toISO(dossier?.createdAt),
-      'Demande modifiée le': toISO(dossier?.updatedAt),
+      'Modifié le': this.formatDateTime(member?.updatedAt),
+      'Demande soumise le': this.formatDateTime(dossier?.createdAt),
+      'Demande modifiée le': this.formatDateTime(dossier?.updatedAt),
 
-      // Identity (fr) — repli systématique sur le document membre (cas des imports
+      // Identité (fr) — repli systématique sur le document membre (cas des imports
       // sans dossier complet : les données sont sur la fiche membre).
       'Civilité': identity.civility || this.deriveCivility(identity.gender ?? member?.gender),
-      'Prénom': identity.firstName ?? member?.firstName ?? '',
-      'Nom': identity.lastName ?? member?.lastName ?? '',
-      'Date de naissance': identity.birthDate ?? member?.birthDate ?? '',
       'Lieu de naissance': identity.birthPlace ?? member?.birthPlace ?? '',
       "Numéro d'acte de naissance": identity.birthCertificateNumber ?? member?.birthCertificateNumber ?? '',
       'Lieu de prière': identity.prayerPlace ?? member?.prayerPlace ?? '',
-      'Téléphones': contacts,
       'Numéro WhatsApp': whatsapp,
       'Email': identity.email ?? member?.email ?? '',
-      'Sexe': identity.gender ?? member?.gender ?? '',
       'Nationalité': getNationalityName(identity.nationality ?? member?.nationality),
       'État civil': identity.maritalStatus ?? member?.maritalStatus ?? '',
       'Nom partenaire': pick(identity.spouseLastName, member?.partnerName),
       'Téléphone partenaire': pick(identity.spousePhone, member?.partnerPhone),
       'Code entremetteur': identity.intermediaryCode ?? member?.intermediaryCode ?? '',
-      'Possède un véhicule': String(identity.hasCar ?? member?.hasCar ?? ''),
 
       // Adresse (fr)
       'Province': address.province ?? member?.address?.province ?? '',
@@ -285,9 +362,9 @@ export class MembershipExportService {
       // Pièce d'identité (fr)
       "Type de pièce d'identité": documents.identityDocument ?? member?.identityDocument ?? '',
       "Numéro de la pièce d'identité": documents.identityDocumentNumber ?? member?.identityDocumentNumber ?? '',
-      "Date d'expiration de la pièce d'identité": documents.expirationDate ?? member?.identityDocumentExpiration ?? '',
+      "Date d'expiration de la pièce d'identité": this.formatDay(documents.expirationDate ?? member?.identityDocumentExpiration),
       'Lieu de livraison de la pièce': documents.issuingPlace ?? member?.identityDocumentIssuingPlace ?? '',
-      "Date de délivraison de la pièce": documents.issuingDate ?? '',
+      "Date de délivraison de la pièce": this.formatDay(documents.issuingDate),
 
       // Paiements
       'Nombre de paiements': paymentsCount,
@@ -299,8 +376,16 @@ export class MembershipExportService {
    * Récupère les membres et construit les lignes d'export
    */
   async buildExportRows(options: ExportMembersOptions): Promise<ExportRow[]> {
+    const entries = await this.buildExportEntries(options)
+    return entries.map((entry) => entry.row)
+  }
+
+  /** Membres à exporter et leurs lignes, dans le même ordre. */
+  private async buildExportEntries(options: ExportMembersOptions): Promise<ExportEntry[]> {
     const members = await this.fetchMembersForExport(options)
-    const rows: ExportRow[] = []
+    const entries: ExportEntry[] = []
+    const asOf = new Date()
+    const charitiesByMember = await this.fetchSupportedCharities(members)
 
     // « Accepté par » : résolution de l'ID admin → « Prénom Nom » (avec cache).
     const adminNameCache = new Map<string, string>()
@@ -331,22 +416,21 @@ export class MembershipExportService {
     }
 
     for (const member of members) {
+      const charities = charitiesByMember.get(member.id) ?? []
       try {
         const dossierId = (member as any).dossier
         const dossier = dossierId ? await getMembershipRequestById(dossierId) : null
         const acceptedByName = await resolveAdminName(
           dossier?.processedBy || dossier?.approvedBy,
         )
-        const row = this.buildRow(member, dossier, acceptedByName)
-        rows.push(row)
+        entries.push({ member, row: this.buildRow(member, dossier, acceptedByName, charities, asOf) })
       } catch {
         // En cas d'erreur, exporter quand même avec les données du membre
-        const row = this.buildRow(member, null)
-        rows.push(row)
+        entries.push({ member, row: this.buildRow(member, null, '', charities, asOf) })
       }
     }
 
-    return rows
+    return entries
   }
 
   /**
@@ -403,9 +487,25 @@ export class MembershipExportService {
    */
   async exportMembersToPdf(options: ExportMembersOptions): Promise<void> {
     const { createBrandedListPdf, loadBrandLogo } = await import('@/lib/pdf/brand-pdf')
-    const [members, logo] = await Promise.all([this.fetchMembersForExport(options), loadBrandLogo()])
+    const [entries, logo] = await Promise.all([this.buildExportEntries(options), loadBrandLogo()])
+    const members = entries.map((entry) => entry.member)
     const withVehicleCount = members.filter((member) => Boolean(member.hasCar)).length
     const validSubscriptionCount = members.filter((member) => Boolean(member.isSubscriptionValid)).length
+
+    // Mêmes colonnes et mêmes valeurs que la liste de référence du CSV/Excel.
+    const headers = [
+      'Nom',
+      'Prénom',
+      'Téléphones',
+      'Sexe',
+      'Type de membre',
+      'Début adhésion',
+      'Durée',
+      'Date de naissance',
+      'Charité 1',
+      'Charité 2',
+      'Voiture',
+    ]
 
     const doc = await createBrandedListPdf({
       title: 'Liste des Membres',
@@ -414,6 +514,7 @@ export class MembershipExportService {
         `Filtre: ${this.getVehicleFilterLabel(options.vehicleFilter)} • Tri: ${options.sortOrder}`,
       ],
       logo,
+      fontSize: 7,
       cards: [
         { label: 'Total membres', value: `${members.length}`, tone: 'info' },
         { label: 'Abonnements valides', value: `${validSubscriptionCount}`, tone: 'success' },
@@ -421,43 +522,36 @@ export class MembershipExportService {
         { label: 'Sans véhicule', value: `${members.length - withVehicleCount}`, tone: 'danger' },
       ],
       emptyMessage: 'Aucun membre à exporter avec les critères actuels.',
-      headers: ['Matricule', 'Nom complet', 'Type', 'Contact', 'Ville', 'Véhicule', 'Abonnement', 'Adhéré le'],
-      rows: members.map((member) => {
-        const firstPhone = Array.isArray(member.contacts) && member.contacts.length > 0 ? member.contacts[0] : ''
-        return [
-          member.matricule || member.id || '-',
-          `${member.firstName || ''} ${member.lastName || ''}`.trim() || 'Sans nom',
-          MEMBERSHIP_TYPE_LABELS[member.membershipType] || member.membershipType || '-',
-          firstPhone || member.email || '-',
-          member.address?.city || '-',
-          member.hasCar ? 'Oui' : 'Non',
-          this.getSubscriptionLabel(member),
-          this.formatDate(member.createdAt),
-        ]
-      }),
+      headers,
+      rows: entries.map(({ row }) =>
+        headers.map((header) => {
+          const value = String(row[header] ?? '').trim()
+          if (header === 'Téléphones') return value.split(' | ').join('\n') || '-'
+          return value || '-'
+        }),
+      ),
       columnStyles: {
-        0: { cellWidth: 38 },
-        1: { cellWidth: 54 },
-        2: { cellWidth: 28 },
-        3: { cellWidth: 46 },
-        4: { cellWidth: 28 },
+        0: { cellWidth: 30 },
+        1: { cellWidth: 30 },
+        2: { cellWidth: 30 },
+        3: { cellWidth: 14, halign: 'center' },
+        4: { cellWidth: 22 },
         5: { cellWidth: 20, halign: 'center' },
-        6: { cellWidth: 25, halign: 'center' },
-        7: { cellWidth: 30, halign: 'center' },
+        6: { cellWidth: 20, halign: 'center' },
+        7: { cellWidth: 20, halign: 'center' },
+        8: { cellWidth: 35 },
+        9: { cellWidth: 35 },
+        10: { cellWidth: 13, halign: 'center' },
       },
       cellTone: (rowIndex, columnIndex) => {
         const member = members[rowIndex]
         if (!member) return undefined
-        if (columnIndex === 2) {
+        if (columnIndex === 4) {
           if (member.membershipType === 'adherant') return 'info'
           if (member.membershipType === 'bienfaiteur') return 'warning'
           return 'success'
         }
-        if (columnIndex === 5) return member.hasCar ? 'success' : 'danger'
-        if (columnIndex === 6) {
-          const subscription = this.getSubscriptionLabel(member)
-          return subscription === 'Valide' ? 'success' : subscription === 'Expiré' ? 'warning' : 'muted'
-        }
+        if (columnIndex === 10) return member.hasCar ? 'success' : 'danger'
         return undefined
       },
     })

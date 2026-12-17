@@ -14,6 +14,13 @@ import { getMembershipRequestById } from '@/db/membership.db'
 // Mock des dépendances
 vi.mock('../../../repositories/MembersRepositoryV2')
 vi.mock('@/db/membership.db')
+// Les œuvres soutenues sont lues dans Firestore : on simule le service.
+const mockGetSupportedEventsMany = vi.fn(async (): Promise<Map<string, any[]>> => new Map())
+vi.mock('@/domains/community/charity-stars/services/CharityStarsService', () => ({
+  CharityStarsService: {
+    getInstance: () => ({ getSupportedEventsMany: mockGetSupportedEventsMany }),
+  },
+}))
 vi.mock('@/constantes/nationality', () => ({
   getNationalityName: (code: string) => code || '',
 }))
@@ -464,7 +471,7 @@ describe('MembershipExportService', () => {
       expect(row).toHaveProperty('Total des paiements', 350)
     })
 
-    it('devrait formater les dates en ISO', () => {
+    it('devrait formater les dates en jj/mm/aaaa', () => {
       const member = createMemberFixture({
         createdAt: new Date('2024-01-01T10:00:00Z'),
       })
@@ -474,8 +481,79 @@ describe('MembershipExportService', () => {
 
       const row = service.buildRow(member, dossier)
 
-      expect(row['Adhéré le']).toContain('2024-01-01')
-      expect(row['Demande soumise le']).toContain('2024-01-01')
+      expect(row['Début adhésion']).toBe('01/01/2024')
+      expect(row['Date de naissance']).toBe('01/01/1990')
+      expect(row['Demande soumise le']).toMatch(/^01\/01\/2024 \d{2}:\d{2}$/)
+    })
+
+    it('devrait placer les colonnes de la liste de référence en premier', () => {
+      const row = service.buildRow(createMemberFixture(), createDossierFixture())
+
+      expect(Object.keys(row).slice(0, 11)).toEqual([
+        'Nom',
+        'Prénom',
+        'Téléphones',
+        'Sexe',
+        'Type de membre',
+        'Début adhésion',
+        'Durée',
+        'Date de naissance',
+        'Charité 1',
+        'Charité 2',
+        'Voiture',
+      ])
+      expect(row).not.toHaveProperty('Adhéré le')
+      expect(row).not.toHaveProperty('Possède un véhicule')
+    })
+
+    it('devrait écrire le sexe, le type de membre et la voiture en clair', () => {
+      const row = service.buildRow(
+        createMemberFixture({ hasCar: true }),
+        createDossierFixture({ identity: { gender: 'female', hasCar: true } }),
+      )
+
+      expect(row['Sexe']).toBe('Femme')
+      expect(row['Type de membre']).toBe('Adhérant')
+      expect(row['Voiture']).toBe('Oui')
+
+      const imported = service.buildRow(createMemberFixture({ gender: 'MASCULIN', hasCar: false }), null)
+      expect(imported['Sexe']).toBe('Homme')
+      expect(imported['Voiture']).toBe('Non')
+    })
+
+    it('devrait calculer la durée d’adhésion à la date de l’export', () => {
+      const member = createMemberFixture({ createdAt: new Date(2022, 0, 15) })
+
+      expect(service.buildRow(member, null, '', [], new Date(2024, 3, 20))['Durée']).toBe('2 ans 3 mois')
+      expect(service.buildRow(member, null, '', [], new Date(2023, 0, 20))['Durée']).toBe('1 an')
+      expect(service.buildRow(member, null, '', [], new Date(2022, 4, 15))['Durée']).toBe('4 mois')
+      expect(service.buildRow(member, null, '', [], new Date(2022, 0, 30))['Durée']).toBe('Moins d’un mois')
+    })
+
+    it('devrait prendre le début d’abonnement comme adhésion d’un membre importé', () => {
+      const member = createMemberFixture({
+        migrationSource: 'excel',
+        createdAt: new Date(2026, 11, 1),
+        lastSubscription: { dateStart: new Date(2019, 5, 10), dateEnd: new Date(2020, 5, 10) },
+      })
+
+      const row = service.buildRow(member, null, '', [], new Date(2026, 11, 17))
+
+      expect(row['Début adhésion']).toBe('10/06/2019')
+      expect(row['Durée']).toBe('7 ans 6 mois')
+    })
+
+    it('devrait afficher les deux œuvres soutenues les plus récentes', () => {
+      const charities = [
+        { title: 'Noël 2025', participatedAt: new Date(2025, 11, 20) },
+        { title: 'Rentrée 2025', participatedAt: new Date(2025, 8, 1) },
+      ]
+
+      const row = service.buildRow(createMemberFixture(), null, '', charities)
+
+      expect(row['Charité 1']).toBe('Noël 2025 (20/12/2025)')
+      expect(row['Charité 2']).toBe('Rentrée 2025 (01/09/2025)')
+      expect(service.buildRow(createMemberFixture(), null)['Charité 1']).toBe('')
     })
 
     it('devrait gérer les dates invalides', () => {
@@ -575,6 +653,43 @@ describe('MembershipExportService', () => {
       expect(rows).toHaveLength(1)
       expect(rows[0]).toHaveProperty('Matricule', member.matricule)
       expect(getMembershipRequestById).not.toHaveBeenCalled()
+    })
+
+    it('devrait remplir les colonnes Charité depuis les œuvres soutenues', async () => {
+      const member = createMemberFixture({ id: 'user-1', createdAt: new Date('2024-06-01') })
+      mockRepository.getAll.mockResolvedValueOnce({
+        data: [member],
+        pagination: { hasNextPage: false, totalItems: 1 },
+      })
+      mockGetSupportedEventsMany.mockResolvedValueOnce(
+        new Map([
+          ['user-1', [
+            { eventId: 'e2', title: 'Noël', participatedAt: new Date(2025, 11, 20) },
+            { eventId: 'e1', title: 'Rentrée', participatedAt: new Date(2025, 8, 1) },
+            { eventId: 'e0', title: 'Pâques', participatedAt: new Date(2025, 3, 1) },
+          ]],
+        ]),
+      )
+
+      const rows = await service.buildExportRows(createExportOptions())
+
+      expect(mockGetSupportedEventsMany).toHaveBeenCalledWith(['user-1'])
+      expect(rows[0]['Charité 1']).toBe('Noël (20/12/2025)')
+      expect(rows[0]['Charité 2']).toBe('Rentrée (01/09/2025)')
+    })
+
+    it('devrait exporter même si la lecture des charités échoue', async () => {
+      const member = createMemberFixture({ id: 'user-1', createdAt: new Date('2024-06-01') })
+      mockRepository.getAll.mockResolvedValueOnce({
+        data: [member],
+        pagination: { hasNextPage: false, totalItems: 1 },
+      })
+      mockGetSupportedEventsMany.mockRejectedValueOnce(new Error('permission-denied'))
+
+      const rows = await service.buildExportRows(createExportOptions())
+
+      expect(rows).toHaveLength(1)
+      expect(rows[0]['Charité 1']).toBe('')
     })
   })
 
