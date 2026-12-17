@@ -9,7 +9,6 @@ import { CaisseImprevuePaymentFrequency } from '@/types/types'
 import {
     CheckCircle,
     Clock,
-    DollarSign,
     FileText,
     HandCoins,
     XCircle
@@ -61,13 +60,6 @@ export default function StatisticsCI({ paymentFrequency, selected = null, onSele
       value: stats.total,
       color: '#234D65',
       icon: FileText,
-    },
-    {
-      title: 'Montant Total',
-      description: CARD_TERMS.amount,
-      value: new Intl.NumberFormat('fr-FR').format(stats.totalAmount || 0),
-      color: '#CBB171',
-      icon: DollarSign,
     },
     {
       selection: 'active',
@@ -122,8 +114,8 @@ export default function StatisticsCI({ paymentFrequency, selected = null, onSele
   // Retours anticipés APRÈS tous les hooks
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
-        {[...Array(6)].map((_, i) => (
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
+        {[...Array(5)].map((_, i) => (
           <div key={i} className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm animate-pulse">
             <Skeleton className="h-7 w-7 rounded-lg shrink-0" />
             <div className="flex-1 space-y-1.5">
@@ -141,7 +133,7 @@ export default function StatisticsCI({ paymentFrequency, selected = null, onSele
   return (
     <div className="space-y-6">
       {/* Grille responsive */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
         {statsData.map(({ selection, ...stat }, index) => (
           <StatsCard
             key={index}

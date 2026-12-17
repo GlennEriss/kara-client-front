@@ -1126,19 +1126,6 @@ export default function PlacementList() {
         icon: FileText,
       },
       {
-        title: 'Capital',
-        description: PLACEMENT_CARDS.capital,
-        value: new Intl.NumberFormat('fr-FR', { 
-          style: 'decimal',
-          minimumFractionDigits: 0,
-          maximumFractionDigits: 0 
-        }).format(stats.totalAmount),
-        subtitle: 'Capital nominal sélectionné (FCFA)',
-        percentage: 100,
-        color: '#CBB171',
-        icon: DollarSign,
-      },
-      {
         tab: 'actifs',
         title: 'Actifs',
         description: PLACEMENT_CARDS.active,

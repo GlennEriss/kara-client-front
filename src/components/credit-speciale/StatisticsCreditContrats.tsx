@@ -9,7 +9,6 @@ import {
     AlertCircle,
     Ban,
     CheckCircle,
-    DollarSign,
     FileText,
     Lock
 } from 'lucide-react'
@@ -51,9 +50,12 @@ export default function StatisticsCreditContrats({ status, overdueOnly, creditTy
   // La partie fixe n'existe que pour le crédit spéciale.
   const showFixedPhase = !creditType || creditType === 'all' || creditType === 'SPECIALE'
   const gridClassName = showFixedPhase
-    ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2'
-    : 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2'
+    ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2'
+    : 'grid grid-cols-2 sm:grid-cols-4 gap-2'
 
+  // Les montants (reste à recouvrer, etc.) sont dans les totaux de la sélection,
+  // juste en dessous : les cartes ne gardent que des nombres de contrats et les
+  // pénalités, absentes des totaux.
   // Préparer les données de stats
   const statsData: (React.ComponentProps<typeof StatsCard> & { selection?: CreditContractStatsSelection })[] = stats ? [
     {
@@ -80,13 +82,6 @@ export default function StatisticsCreditContrats({ status, overdueOnly, creditTy
       value: stats.overdue,
       color: '#f59e0b',
       icon: AlertCircle
-    },
-    {
-      description: TERMS.remaining,
-      title: 'Montant restant',
-      value: Math.round(stats.totalRemaining).toLocaleString('fr-FR'),
-      color: '#ef4444',
-      icon: DollarSign
     },
     {
       description: TERMS.penalties,
@@ -116,7 +111,7 @@ export default function StatisticsCreditContrats({ status, overdueOnly, creditTy
   if (isLoading) {
     return (
       <div className={gridClassName}>
-        {[...Array(showFixedPhase ? 7 : 5)].map((_, i) => (
+        {[...Array(showFixedPhase ? 6 : 4)].map((_, i) => (
           <div key={i} className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm animate-pulse">
             <Skeleton className="h-7 w-7 rounded-lg shrink-0" />
             <div className="flex-1 space-y-1.5">
