@@ -312,18 +312,15 @@ type StatsSelection =
 
 const StatsCarousel = ({
   stats,
-  totalPaidSum,
   selected,
   onSelect,
 }: {
   stats: any
-  totalPaidSum: number
   selected: StatsSelection | null
   onSelect: (selection: StatsSelection) => void
 }) => {
   const statsData: (React.ComponentProps<typeof StatsCard> & { key: string; selection?: StatsSelection })[] = [
     { key: 'total', selection: 'total', title: 'Total', description: CARD_TERMS.total, value: stats.total, color: '#234D65', icon: FileText },
-    { key: 'amount', title: 'Montant Total', description: CARD_TERMS.amount, value: new Intl.NumberFormat('fr-FR').format(totalPaidSum || 0), color: '#CBB171', icon: DollarSign },
     { key: 'active', selection: 'active', title: 'Actifs', description: CARD_TERMS.active, value: stats.active, color: '#10b981', icon: CheckCircle },
     { key: 'closed', selection: 'closed', title: 'Clos', description: CARD_TERMS.closed, value: stats.closedTotal ?? 0, color: '#ef4444', icon: Clock },
     { key: 'individual', selection: 'individual', title: 'Individuel', description: CARD_TERMS.individual, value: stats.individual, color: '#3b82f6', icon: User },
@@ -1896,7 +1893,6 @@ const ListContracts = () => {
   }, [stats])
 
   // Montant total : somme des nominalPaid de tous les contrats (tous statuts), fournie par les stats
-  const totalPaidSum = stats?.totalPaidSum ?? 0
 
   // Gestion des erreurs
   if (error) {
@@ -1949,7 +1945,6 @@ const ListContracts = () => {
       {computedStats && (
         <StatsCarousel
           stats={computedStats}
-          totalPaidSum={totalPaidSum}
           selected={statsSelection}
           onSelect={handleSelectStats}
         />

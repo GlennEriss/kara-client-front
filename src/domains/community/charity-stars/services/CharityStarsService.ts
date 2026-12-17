@@ -36,6 +36,7 @@ const {addDoc,arrayUnion,collection,db,doc,documentId,getDoc,getDocs,orderBy,que
 
 const SUMMARY_COLLECTION = firebaseCollectionNames.memberCharitySummary
 const ADJUSTMENTS_SUBCOLLECTION = 'star-adjustments'
+const CHARITY_EVENTS_COLLECTION = 'charity-events'
 
 /** Firestore limite `in` à 30 valeurs par requête. */
 const IN_QUERY_CHUNK_SIZE = 30
@@ -112,6 +113,69 @@ class CharityStarsService {
       }
     }
 
+    return result
+  }
+
+  /**
+   * Œuvres de charité soutenues par plusieurs membres, de la plus récente à la
+   * plus ancienne, avec leur titre.
+   *
+   * Contrairement aux étoiles, aucune fenêtre de six ans : toutes les
+   * participations du résumé sont rendues. `participatedAt` est la date du
+   * premier don confirmé du membre à cette œuvre (participation directe, pas
+   * via un groupe), telle que tenue par `syncMemberCharitySummary`.
+   */
+  async getSupportedEventsMany(
+    memberIds: string[]
+  ): Promise<Map<string, Array<{ eventId: string; title: string; participatedAt: Date }>>> {
+    const result = new Map<string, Array<{ eventId: string; title: string; participatedAt: Date }>>()
+    const uniqueIds = Array.from(new Set(memberIds.filter(Boolean)))
+    if (uniqueIds.length === 0) return result
+
+    const summaries = await Promise.all(
+      chunk(uniqueIds, IN_QUERY_CHUNK_SIZE).map((ids) =>
+        getDocs(query(collection(db, SUMMARY_COLLECTION), where(documentId(), 'in', ids)))
+      )
+    )
+
+    const raw = new Map<string, Array<{ eventId: string; participatedAt: Date }>>()
+    const eventIds = new Set<string>()
+    for (const snapshot of summaries) {
+      for (const docSnap of snapshot.docs) {
+        const entries: Array<{ eventId: string; participatedAt: Date }> = []
+        for (const entry of (docSnap.data()?.starredEvents ?? []) as Array<{ eventId?: unknown; earnedAt?: unknown }>) {
+          const eventId = typeof entry?.eventId === 'string' ? entry.eventId : ''
+          const participatedAt = entry?.earnedAt ? toDate(entry.earnedAt) : null
+          if (!eventId || !participatedAt || participatedAt.getTime() === 0) continue
+          entries.push({ eventId, participatedAt })
+          eventIds.add(eventId)
+        }
+        if (entries.length > 0) raw.set(docSnap.id, entries)
+      }
+    }
+    if (raw.size === 0) return result
+
+    const titles = new Map<string, string>()
+    const events = await Promise.all(
+      chunk(Array.from(eventIds), IN_QUERY_CHUNK_SIZE).map((ids) =>
+        getDocs(query(collection(db, CHARITY_EVENTS_COLLECTION), where(documentId(), 'in', ids)))
+      )
+    )
+    for (const snapshot of events) {
+      for (const docSnap of snapshot.docs) {
+        const title = docSnap.data()?.title
+        if (typeof title === 'string' && title.trim()) titles.set(docSnap.id, title.trim())
+      }
+    }
+
+    for (const [memberId, entries] of raw) {
+      result.set(
+        memberId,
+        entries
+          .map((entry) => ({ ...entry, title: titles.get(entry.eventId) ?? 'Œuvre supprimée' }))
+          .sort((a, b) => b.participatedAt.getTime() - a.participatedAt.getTime())
+      )
+    }
     return result
   }
 

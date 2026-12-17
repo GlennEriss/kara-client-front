@@ -107,6 +107,8 @@ export interface ICreditSpecialeService {
     calculatePenalties(creditId: string, daysLate: number, monthlyPaymentAmount: number): Promise<number>;
     createPenalty(data: Omit<CreditPenalty, 'id' | 'createdAt' | 'updatedAt'>): Promise<CreditPenalty>;
     getPenaltiesByCreditId(creditId: string): Promise<CreditPenalty[]>;
+    /** Pénalités générées par contrat (enregistrées + après terme des crédits fixe / aide). */
+    getPenaltiesByContract(contracts: CreditContract[]): Promise<Map<string, number>>;
     getUnpaidPenaltiesByCreditId(creditId: string): Promise<CreditPenalty[]>;
     checkAndCreateMissingPenalties(creditId: string): Promise<void>;
     payPenalty(

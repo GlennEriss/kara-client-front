@@ -36,7 +36,7 @@ function prefixed(prefix: string, labels: Record<string, string>, terms: Terms):
 }
 
 const SELECTABLE_CARDS =
-  'Comme dans les demandes d’adhésion, un clic sur une carte de statistiques remet les filtres à zéro et affiche la liste qu’elle compte : la carte choisie est encadrée. Les cartes de montants ne sont pas cliquables.'
+  'Comme dans les demandes d’adhésion, un clic sur une carte de statistiques remet les filtres à zéro et affiche la liste qu’elle compte : la carte choisie est encadrée. Les montants (capital, reste à recouvrer, sommes versées, pénalités…) ne sont plus sur les cartes : ils sont dans les totaux de la sélection, juste sous les cartes.'
 
 const EXPLANATIONS_TOGGLE =
   'L’interrupteur « Afficher les explications », au-dessus des statistiques, montre ou masque ce que compte chaque carte, onglet et total. Le choix est mémorisé sur ce navigateur et vaut pour toutes les listes financières.'
@@ -76,7 +76,6 @@ export const CAISSE_SPECIALE_LIST_GUIDE: HelpBlock[] = [
   definitions([
     ...prefixed('Carte', {
       total: 'Total',
-      amount: 'Montant Total',
       active: 'Actifs',
       closed: 'Clos',
       individual: 'Individuel',
@@ -125,7 +124,6 @@ export const CAISSE_IMPREVUE_LIST_GUIDE: HelpBlock[] = [
   definitions([
     ...prefixed('Carte', {
       total: 'Total',
-      amount: 'Montant Total',
       active: 'En cours',
       finished: 'Terminés',
       canceled: 'Résiliés',
@@ -164,7 +162,7 @@ export function creditListGuide(withFixedPhase: boolean): HelpBlock[] {
       title: 'Lire et filtrer les listes',
       items: [
         `Dans Contrats, les onglets Tous, Actif, Mois en cours${withFixedPhase ? ', Partie fixe, Hors partie fixe' : ''}, Clos, En perte et Retard choisissent la liste.`,
-        `Les cartes Total, Actifs, En retard${withFixedPhase ? ', Partie fixe et Non clos hors partie fixe' : ''} sont cliquables et ouvrent l’onglet qu’elles comptent. Montant restant et Pénalités sont des montants, non cliquables.`,
+        `Les cartes Total, Actifs, En retard${withFixedPhase ? ', Partie fixe et Non clos hors partie fixe' : ''} sont cliquables et ouvrent l’onglet qu’elles comptent. Le reste à recouvrer et les pénalités se lisent dans les totaux de la sélection, sous les cartes.`,
         'Dans Demandes, les cartes Total, En attente, Approuvées et Rejetées ouvrent l’onglet correspondant. Sur la page de tous les crédits, les cartes Spéciale, Fixe et Aide filtrent par type.',
         SELECTABLE_CARDS,
         EXPLANATIONS_TOGGLE,
@@ -175,8 +173,6 @@ export function creditListGuide(withFixedPhase: boolean): HelpBlock[] {
         total: 'Total',
         active: 'Actifs',
         overdue: 'En retard',
-        remaining: 'Montant restant',
-        penalties: 'Pénalités',
         ...(withFixedPhase ? { fixedPhase: 'Partie fixe', nonFixedPhase: 'Non clos hors partie fixe' } : {}),
       }, CREDIT_CONTRACT_CARDS),
       ...prefixed('Onglet', {
@@ -217,7 +213,6 @@ export const PLACEMENT_LIST_GUIDE: HelpBlock[] = [
   definitions([
     ...prefixed('Carte', {
       total: 'Total',
-      capital: 'Capital',
       active: 'Actifs',
       commissionsDue: 'Commissions dues',
       commissionsPaid: 'Commissions payées',
@@ -236,6 +231,6 @@ export const PLACEMENT_LIST_GUIDE: HelpBlock[] = [
       clos: 'Clos',
       early: 'Sortie anticipée',
     }, PLACEMENT_TABS),
-    ...prefixed('Demandes', { ...DEMAND_TAB_LABELS, amount: 'Montant total' }, PLACEMENT_DEMAND_TERMS),
+    ...prefixed('Demandes', DEMAND_TAB_LABELS, PLACEMENT_DEMAND_TERMS),
   ]),
 ]

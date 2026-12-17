@@ -86,6 +86,19 @@ describe('creditContractTotals', () => {
   it('ne casse pas sur une liste vide', () => {
     expect(value(creditContractTotals([], NOW), 'Taux de recouvrement')).toBe(0)
   })
+
+  it('ajoute la ligne Pénalités, juste après le reste à recouvrer, quand elles sont connues', () => {
+    const list = [contract({ id: 'a' }), contract({ id: 'b', status: 'CLOSED' })]
+    const penalties = new Map([['a', 12000], ['b', 3000]])
+
+    const totals = creditContractTotals(list, NOW, undefined, (c) => penalties.get(c.id))
+    expect(value(totals, 'Pénalités')).toBe(15000)
+    expect(labels(totals).indexOf('Pénalités')).toBe(labels(totals).indexOf('Reste à recouvrer') + 1)
+
+    // Sans pénalités, ou tant qu'un contrat n'est pas calculé : pas de ligne.
+    expect(labels(creditContractTotals(list, NOW))).not.toContain('Pénalités')
+    expect(labels(creditContractTotals(list, NOW, undefined, (c) => (c.id === 'a' ? 1 : undefined)))).not.toContain('Pénalités')
+  })
 })
 
 describe('caisseSpecialeContractTotals', () => {

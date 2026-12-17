@@ -5,7 +5,6 @@ import { usePlacementDemandsStats } from '@/hooks/placement/usePlacementDemands'
 import {
     CheckCircle,
     Clock,
-    DollarSign,
     FileText,
     XCircle
 } from 'lucide-react'
@@ -32,13 +31,12 @@ export default function StatisticsPlacementDemandes({ selected, onSelect }: Stat
     { tab: 'approved', description: TERMS.approved, title: 'Acceptées', value: stats.approved, color: '#10b981', icon: CheckCircle },
     { tab: 'rejected', description: TERMS.rejected, title: 'Refusées', value: stats.rejected, color: '#ef4444', icon: XCircle },
     { tab: 'converted', description: TERMS.converted, title: 'Converties', value: stats.converted, color: '#8b5cf6', icon: CheckCircle },
-    { description: TERMS.amount, title: 'Montant total', value: stats.totalAmount.toLocaleString('fr-FR'), color: '#CBB171', icon: DollarSign },
   ] : []
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6 gap-2">
-        {[...Array(6)].map((_, i) => (
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
+        {[...Array(5)].map((_, i) => (
           <div key={i} className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm animate-pulse">
             <Skeleton className="h-7 w-7 rounded-lg shrink-0" />
             <div className="flex-1 space-y-1.5">
@@ -56,7 +54,7 @@ export default function StatisticsPlacementDemandes({ selected, onSelect }: Stat
   }
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-6 gap-2">
+    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2">
       {statsData.map(({ tab, ...stat }, index) => (
         <StatsCard
           key={index}

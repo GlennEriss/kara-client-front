@@ -548,7 +548,14 @@ export async function projectFinanceContract(
       canCreditContractBeInFixedPhase(contract) &&
       getCreditContractFixedPhase(contract, normalized)
     fixedPhase = !!fixed
-    penalties = penaltyRows.reduce((s, p) => s + number(p.amount), 0)
+    // Pénalités générées (payées ou non), comme sur le web : celles enregistrées
+    // plus, pour un crédit fixe ou aide, les pénalités après terme.
+    penalties = penaltyRows.reduce(
+      (s, p) => s + number(p.amount),
+      ['FIXE', 'AIDE'].includes(row.creditType)
+        ? computePostTermPenaltyBalance(contract, normalized, wallNow).gross
+        : 0,
+    )
     const starts = getCreditContractStartDates(contract)
     const weekly = isWeeklyCredit(contract)
     const initialWeeklyTotals = weekly

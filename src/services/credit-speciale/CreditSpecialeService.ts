@@ -744,11 +744,10 @@ export class CreditSpecialeService implements ICreditSpecialeService {
     }
 
     /**
-     * Statistiques des contrats, pénalités comprises.
+     * Statistiques des contrats (nombres de contrats et partie fixe).
      *
-     * Le dépôt des contrats ne connaît pas la collection `creditPenalties` : il
-     * renvoyait `totalPenalties: 0`, et la carte « Pénalités » affichait zéro
-     * depuis toujours. Le service compose les deux sources.
+     * Les pénalités n'y sont plus calculées : elles sont affichées dans les
+     * totaux de la sélection (`getPenaltiesByContract`), pas dans les cartes.
      */
     async getContractsStats(filters?: CreditContractFilters): Promise<CreditContractStats> {
         const stats = await this.creditContractRepository.getContractsStats(filters);
@@ -762,38 +761,42 @@ export class CreditSpecialeService implements ICreditSpecialeService {
         }
         if (contracts.length === 0) return { ...stats, nonFixedPhase: 0 };
 
-        // Une panne de l'un de ces calculs ne doit pas priver la page de toutes
-        // ses statistiques : chacun garde la valeur du dépôt en cas d'erreur.
-        const [totalPenalties, fixedPhase] = await Promise.all([
-            this.sumPenaltiesOfContracts(contracts).catch((error) => {
-                console.error('[CreditSpecialeService] calcul des pénalités impossible:', error);
-                return stats.totalPenalties;
-            }),
-            this.countFixedPhaseContracts(contracts).catch((error) => {
-                console.error('[CreditSpecialeService] calcul de la partie fixe impossible:', error);
-                return null;
-            }),
-        ]);
+        // Une panne de ce calcul ne doit pas priver la page de toutes ses
+        // statistiques : on garde la valeur du dépôt en cas d'erreur.
+        const fixedPhase = await this.countFixedPhaseContracts(contracts).catch((error) => {
+            console.error('[CreditSpecialeService] calcul de la partie fixe impossible:', error);
+            return null;
+        });
 
         return {
-            ...stats, totalPenalties, fixedPhase: fixedPhase ?? stats.fixedPhase,
+            ...stats, fixedPhase: fixedPhase ?? stats.fixedPhase,
             nonFixedPhase: fixedPhase === null ? null : Math.max(0,
                 contracts.filter(c => c.creditType === 'SPECIALE' && !isCreditContractEnded(c.status)).length - fixedPhase),
         };
     }
 
-    private async sumPenaltiesOfContracts(contracts: CreditContract[]): Promise<number> {
-        // Les pénalités portent `creditId` : on somme celles des contrats
-        // retenus par les filtres, pas la collection entière.
-        const creditIds = new Set(contracts.map((contract) => contract.id));
+    /**
+     * Pénalités générées par contrat : pénalités enregistrées, plus, pour un
+     * crédit fixe ou aide, les pénalités après terme (10 % par mois). Payées ou
+     * non : c'est le montant généré, comme l'ancienne carte « Pénalités ».
+     */
+    async getPenaltiesByContract(contracts: CreditContract[]): Promise<Map<string, number>> {
+        const result = new Map<string, number>(contracts.map((contract) => [contract.id, 0]));
+        if (contracts.length === 0) return result;
+
+        // Les pénalités portent `creditId` : on ne garde que celles des contrats donnés.
         const penalties = await this.creditPenaltyRepository.getAllPenalties();
-        const postTerm = await Promise.all(contracts.filter(contract => ['FIXE', 'AIDE'].includes(contract.creditType)).map(async contract =>
-            computePostTermPenaltyBalance(contract, await this.getPaymentsByCreditId(contract.id)).gross
-        ));
-        return penalties.reduce(
-            (sum, penalty) => (creditIds.has(penalty.creditId) ? sum + (Number(penalty.amount) || 0) : sum),
-            postTerm.reduce((sum, amount) => sum + amount, 0),
-        );
+        for (const penalty of penalties) {
+            if (result.has(penalty.creditId)) {
+                result.set(penalty.creditId, (result.get(penalty.creditId) ?? 0) + (Number(penalty.amount) || 0));
+            }
+        }
+
+        await Promise.all(contracts.filter(contract => ['FIXE', 'AIDE'].includes(contract.creditType)).map(async contract => {
+            const postTerm = computePostTermPenaltyBalance(contract, await this.getPaymentsByCreditId(contract.id)).gross;
+            result.set(contract.id, (result.get(contract.id) ?? 0) + postTerm);
+        }));
+        return result;
     }
 
     /** Contrats spéciale non clôturés dont les intérêts ne courent plus (même règle que l'onglet « Partie fixe »). */

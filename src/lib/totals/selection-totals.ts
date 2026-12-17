@@ -61,11 +61,35 @@ const isWithinNextDays = (value: unknown, days: number, now: Date): boolean => {
 /* Crédit spécial / fixe / aide                                         */
 /* ------------------------------------------------------------------ */
 
+/** Ligne « Pénalités » des crédits, si les pénalités de tous les contrats sont connues. */
+function penaltiesTotal(
+  contracts: CreditContract[],
+  penaltiesOf?: (contract: CreditContract) => number | undefined,
+): SelectionTotal[] {
+  if (!penaltiesOf) return []
+  const amounts = contracts.map(penaltiesOf)
+  if (amounts.some((amount) => amount === undefined)) return []
+  return [
+    {
+      label: 'Pénalités',
+      value: amounts.reduce<number>((total, amount) => total + num(amount), 0),
+      tone: 'danger',
+      hint: 'Pénalités générées sur ces contrats, payées ou non : retards et pénalités après terme des crédits fixe et aide.',
+    },
+  ]
+}
+
 export function creditContractTotals(
   contracts: CreditContract[],
   now = new Date(),
   /** Règle de retard à appliquer ; par défaut celle de la liste web. */
   isOverdue: (contract: CreditContract) => boolean = (contract) => isCreditContractOverdue(contract, now),
+  /**
+   * Pénalités générées d'un contrat (enregistrées + après terme). Elles ne sont
+   * pas portées par le contrat : sans cette fonction, ou tant qu'elle renvoie
+   * `undefined` pour un contrat (calcul en cours), la ligne n'est pas affichée.
+   */
+  penaltiesOf?: (contract: CreditContract) => number | undefined,
 ): SelectionTotal[] {
   const running = contracts.filter((contract) => !isCreditContractEnded(contract.status))
   const overdue = contracts.filter(isOverdue)
@@ -93,6 +117,7 @@ export function creditContractTotals(
       tone: 'warning',
       hint: 'Reste dû des contrats non clôturés.',
     },
+    ...penaltiesTotal(contracts, penaltiesOf),
     {
       label: 'Taux de recouvrement',
       value: percent(paid, totalDue),
