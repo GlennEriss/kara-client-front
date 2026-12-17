@@ -1017,6 +1017,30 @@ export function useExtendContract() {
     })
 }
 
+/** Crédit aide « Transformé » : crée la demande de crédit spécial qui reprend le reste dû. */
+export function useCreateTakeoverDemand() {
+    const qc = useQueryClient()
+    const { user } = useAuth()
+    const service = ServiceFactory.getCreditSpecialeService()
+    const { log } = useAuditLogger()
+
+    return useMutation({
+        mutationFn: ({ contractId, cause }: { contractId: string; cause?: string }) => {
+            if (!user?.uid) throw new Error('Utilisateur non authentifié')
+            return service.createTakeoverDemand(contractId, user.uid, { cause })
+        },
+        onSuccess: async (demand, variables) => {
+            log({ action: 'create', ...CREDIT_MODULE, targetType: 'demande de crédit', targetId: demand.id, description: `Bascule en crédit spécial du crédit aide ${variables.contractId}` })
+            await Promise.all([
+                qc.invalidateQueries({ queryKey: ['creditDemands'] }),
+                qc.invalidateQueries({ queryKey: ['creditDemandsStats'] }),
+                qc.invalidateQueries({ queryKey: ['creditContracts'] }),
+                qc.invalidateQueries({ queryKey: ['creditContract', variables.contractId] }),
+            ])
+        },
+    })
+}
+
 export function useSwitchToFixedPhase() {
     const qc = useQueryClient()
     const { user } = useAuth()

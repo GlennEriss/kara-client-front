@@ -36,12 +36,13 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import EmergencyContact from '@/components/contract/standard/EmergencyContact'
 import { ContractDetailHeader } from '@/components/contract/ContractDetailHeader'
+import CreditTakeoverModal from './CreditTakeoverModal'
 import routes from '@/constantes/routes'
 import { getAdminById } from '@/db/admin.db'
 import { ServiceFactory } from '@/factories/ServiceFactory'
 import { useAdmin } from '@/hooks/useAdmins'
 import { useAuth } from '@/hooks/useAuth'
-import { useChildContract, useCreditContractMutations, useCreditDemand, useCreditInstallmentsByCreditId, useCreditPaymentsByCreditId, useCreditPaymentMutations, useCreditPenaltiesByCreditId, useDeleteGuarantorPayment, useGuarantorPaymentsByCreditId, useGuarantorRemunerationsByCreditId, useParentContract, useSwitchToFixedPhase } from '@/hooks/useCreditSpeciale'
+import { useChildContract, useCreateTakeoverDemand, useCreditContractMutations, useCreditDemand, useCreditInstallmentsByCreditId, useCreditPaymentsByCreditId, useCreditPaymentMutations, useCreditPenaltiesByCreditId, useDeleteGuarantorPayment, useGuarantorPaymentsByCreditId, useGuarantorRemunerationsByCreditId, useParentContract, useSwitchToFixedPhase } from '@/hooks/useCreditSpeciale'
 import { useMember } from '@/hooks/useMembers'
 import { cn } from '@/lib/utils'
 import DocumentViewerModal from '@/components/documents/DocumentViewerModal'
@@ -102,7 +103,8 @@ import {
     TrendingUp,
     Upload,
     User,
-    XCircle
+    XCircle,
+    ArrowRightLeft,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import React, { useEffect, useRef, useState } from 'react'
@@ -364,6 +366,8 @@ export default function CreditContractDetail({
   const [replaceContractFile, setReplaceContractFile] = useState<File | undefined>()
   const [isCompressing] = useState(false)
   const [showExtensionModal, setShowExtensionModal] = useState(false)
+  const [showTakeoverModal, setShowTakeoverModal] = useState(false)
+  const createTakeoverDemand = useCreateTakeoverDemand()
   const [showFinalRepaymentModal, setShowFinalRepaymentModal] = useState(false)
   const [showSignedQuittanceUploadModal, setShowSignedQuittanceUploadModal] = useState(false)
   const [showCloseContractModal, setShowCloseContractModal] = useState(false)
@@ -608,6 +612,19 @@ export default function CreditContractDetail({
   const { data: fixedTransitionAdmin } = useAdmin(fixedTransitionMeta.by || '')
   // Le motif du crédit est saisi sur la demande d'origine.
   const { data: originDemand } = useCreditDemand(contract.demandId || '')
+  // Bascule d'un crédit aide « Transformé » en crédit spécial (demande de reprise).
+  const { data: takeoverDemand } = useCreditDemand(
+    contract.takeoverContractId ? '' : contract.takeoverDemandId || ''
+  )
+  const takeoverDemandPending = !!takeoverDemand && !['REJECTED', 'CANCELED'].includes(takeoverDemand.status)
+  const canTakeover =
+    contract.creditType === 'AIDE' &&
+    contract.status === 'TRANSFORMED' &&
+    !contract.takeoverContractId &&
+    !takeoverDemandPending &&
+    (isSuperAdmin || can('creditSpeciale.create'))
+  const contractPathFor = (type: CreditContract['creditType'], id: string) =>
+    `${type === 'AIDE' ? routes.admin.creditAideContrats : type === 'FIXE' ? routes.admin.creditFixeContrats : routes.admin.creditSpecialeContrats}/${id}`
   const guarantorRemunerationsErrorMessage =
     guarantorRemunerationsError instanceof Error
       ? guarantorRemunerationsError.message
@@ -2028,7 +2045,7 @@ export default function CreditContractDetail({
           onBack={() => backOr(router, listPath)}
         >
           <EmergencyContact emergencyContact={contract.emergencyContact} />
-          {(canExtendContract || canSwitchToFixed) && (
+          {(canExtendContract || canSwitchToFixed || canTakeover) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="outline" className="gap-2">
@@ -2049,13 +2066,19 @@ export default function CreditContractDetail({
                     Basculer en fixe
                   </DropdownMenuItem>
                 )}
+                {canTakeover && (
+                  <DropdownMenuItem onClick={() => setShowTakeoverModal(true)}>
+                    <ArrowRightLeft className="h-4 w-4" />
+                    Basculer en crédit spécial
+                  </DropdownMenuItem>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
         </ContractDetailHeader>
 
         {/* Un seul bandeau pour les événements du contrat (rajout, bascule en fixe, contrats liés) */}
-        {(hasRajoutNotice || hasManualFixedNotice || parentContract || childContract) && (
+        {(hasRajoutNotice || hasManualFixedNotice || parentContract || childContract || takeoverDemandPending) && (
           <Card className="border-0 shadow-md">
             <CardContent className="p-4 space-y-2 text-sm text-slate-700">
               {hasRajoutNotice && (
@@ -2082,6 +2105,23 @@ export default function CreditContractDetail({
                   </span>
                 </p>
               )}
+              {takeoverDemandPending && takeoverDemand && (
+                <p className="flex flex-wrap items-center gap-2">
+                  <ArrowRightLeft className="h-4 w-4 shrink-0 text-[#234D65]" />
+                  <span>
+                    <b>Bascule en crédit spécial demandée</b> le {format(new Date(takeoverDemand.createdAt), 'dd/MM/yyyy', { locale: fr })}
+                    {' '}· demande {takeoverDemand.status === 'APPROVED' ? 'approuvée, contrat à créer' : 'en attente d’approbation'}.
+                  </span>
+                  <Button
+                    variant="link"
+                    size="sm"
+                    className="h-auto p-0 text-[#234D65]"
+                    onClick={() => router.push(`${routes.admin.creditSpecialeDemandes}/${takeoverDemand.id}`)}
+                  >
+                    Voir la demande
+                  </Button>
+                </p>
+              )}
               {(parentContract || childContract) && (
                 <div className="flex flex-wrap items-center gap-2">
                   <Link2 className="h-4 w-4 shrink-0 text-[#234D65]" />
@@ -2091,9 +2131,11 @@ export default function CreditContractDetail({
                       variant="link"
                       size="sm"
                       className="h-auto p-0 text-[#234D65]"
-                      onClick={() => router.push(`${contractDetailsBasePath.replace(/\/$/, '')}/${parentContract.id}`)}
+                      onClick={() => router.push(contractPathFor(parentContract.creditType, parentContract.id))}
                     >
-                      Contrat parent ({parentContract.status})
+                      {parentContract.creditType === 'AIDE' && contract.creditType === 'SPECIALE'
+                        ? `Reprise du crédit aide ${parentContract.id}`
+                        : `Contrat parent (${getStatusConfig(parentContract.status).label})`}
                     </Button>
                   )}
                   {childContract && (
@@ -2101,9 +2143,11 @@ export default function CreditContractDetail({
                       variant="link"
                       size="sm"
                       className="h-auto p-0 text-[#234D65]"
-                      onClick={() => router.push(`${contractDetailsBasePath.replace(/\/$/, '')}/${childContract.id}`)}
+                      onClick={() => router.push(contractPathFor(childContract.creditType, childContract.id))}
                     >
-                      Nouveau contrat ({childContract.status === 'DISCHARGED' ? 'terminé' : childContract.status})
+                      {contract.creditType === 'AIDE' && childContract.creditType === 'SPECIALE'
+                        ? `Repris en crédit spécial${contract.takeoverAt ? ` le ${format(new Date(contract.takeoverAt), 'dd/MM/yyyy', { locale: fr })}` : ''} (${getStatusConfig(childContract.status).label})`
+                        : `Nouveau contrat (${getStatusConfig(childContract.status).label})`}
                     </Button>
                   )}
                 </div>
@@ -2910,7 +2954,7 @@ export default function CreditContractDetail({
                           <dd className="font-semibold tabular-nums">{Math.max(0, transformedShortfall.generated - transformedShortfall.total).toLocaleString('fr-FR')} FCFA</dd>
                         </div>
                         <div className="rounded-lg bg-slate-50 p-3">
-                          <dt className="text-slate-500">Capital non remboursé (hors manque à gagner)</dt>
+                          <dt className="text-slate-500">{contract.takeoverContractId ? 'Capital repris en crédit spécial' : 'Capital non remboursé (hors manque à gagner)'}</dt>
                           <dd className="font-semibold tabular-nums">{transformedShortfall.remaining.toLocaleString('fr-FR')} FCFA</dd>
                         </div>
                       </dl>
@@ -4075,6 +4119,21 @@ export default function CreditContractDetail({
         onClose={() => setShowExtensionModal(false)}
         contract={contract}
       />
+      {contract.creditType === 'AIDE' && (
+        <CreditTakeoverModal
+          isOpen={showTakeoverModal}
+          onClose={() => setShowTakeoverModal(false)}
+          contract={contract}
+          remaining={Math.round(Number(contract.amountRemaining) || 0) || transformedShortfall?.remaining || 0}
+          unpaidPenalties={postTermPenaltyBalance.net}
+          isPending={createTakeoverDemand.isPending}
+          onConfirm={async (cause) => {
+            const demand = await createTakeoverDemand.mutateAsync({ contractId: contract.id, cause })
+            toast.success('Demande de crédit spécial créée. Elle doit maintenant être approuvée.')
+            router.push(`${routes.admin.creditSpecialeDemandes}/${demand.id}`)
+          }}
+        />
+      )}
       <SwitchToFixedPhaseModal
         isOpen={showSwitchToFixedModal}
         onClose={() => setShowSwitchToFixedModal(false)}

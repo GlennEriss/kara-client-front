@@ -1753,10 +1753,20 @@ export interface CreditDemand {
   contractId?: string // Relation 1:1 avec le contrat (une demande = un seul contrat)
   /** Achat à crédit en boutique partenaire (crédit spécial remboursé en 2 ou 3 mensualités). */
   shopPurchase?: CreditShopPurchase
+  /** Reprise en crédit spécial du reste dû d'un crédit aide transformé : pas de décaissement. */
+  takeover?: CreditTakeover
   createdAt: Date
   updatedAt: Date
   createdBy: string
   updatedBy?: string
+}
+
+/** Bascule d'un crédit aide « Transformé » vers un crédit spécial. */
+export interface CreditTakeover {
+  sourceContractId: string
+  sourceCreditType: 'AIDE'
+  /** Capital restant repris : montant imposé du crédit spécial. */
+  amount: number
 }
 
 /**
@@ -1916,7 +1926,7 @@ export interface CreditMissedEarningsPayment extends CreditRecovery {
 export interface CreditContract {
   id: string
   demandId: string
-  parentContractId?: string // Référence au contrat parent (si augmentation de crédit)
+  parentContractId?: string // Référence au contrat parent (ancienne augmentation, ou crédit aide repris)
   clientId: string
   groupProject?: GroupCreditProjectLink | null
   /** Cycles de crédit conservés dans le même contrat (augmentation = nouveau cycle). */
@@ -2000,6 +2010,12 @@ export interface CreditContract {
   fundsReleasedAt?: Date
   dischargedAt?: Date
   transformedAt?: Date
+  /** Crédit aide transformé : demande de reprise en crédit spécial. */
+  takeoverDemandId?: string
+  /** Crédit aide transformé : crédit spécial qui reprend le reste dû. */
+  takeoverContractId?: string
+  /** Date de la bascule effective : les pénalités après terme s'arrêtent là. */
+  takeoverAt?: Date
   fixedTransitionMode?: 'AUTOMATIC' | 'MANUAL'
   fixedTransitionAt?: Date
   fixedTransitionBy?: string

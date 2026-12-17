@@ -375,7 +375,14 @@ export function demandActions(module: FinanceModule): FinanceAction[] {
               ],
               true,
             ),
-            dateField('disbursementDate', 'Date de décaissement'),
+            {
+              ...dateField('disbursementDate', 'Date de décaissement'),
+              ...(module === 'credit-speciale'
+                ? {
+                    help: 'Reprise d’un crédit aide : aucun décaissement, la date du jour est retenue et le moyen est ignoré.',
+                  }
+                : {}),
+            },
             textField('disbursementLocation', 'Lieu de décaissement', false),
           ]
         : [],

@@ -34,7 +34,7 @@ import {
 } from "@/utils/credit-speciale-history";
 import { getCreditPaymentDeletionBlocker } from "@/utils/credit-payment-deletion";
 import { buildWriteOffAmounts, canWriteOffContract, computeWriteOffLoss, isCreditContractEnded } from "@/utils/credit-write-off";
-import { computeMissedEarningsBalance, computePostTermPenaltyBalance, simpleCreditPlannedInstallments } from "@/utils/credit-losses";
+import { computeMissedEarningsBalance, computePostTermPenaltyBalance, simpleCreditPlannedInstallments, simpleCreditRemainingAmount } from "@/utils/credit-losses";
 import { getMonthPenaltyReferenceDate } from "@/utils/credit-penalty-due-date";
 import { WEEKLY_CREDIT_MAX_WEEKS, applyShopPartnerTerms, clampShopCreditInstallments, getWeeklyCreditStartDate, isFlatCredit, isWeeklyCredit, splitFlatInstallments } from "@/utils/credit-weekly";
 import { getCreditPeriodDueDate, getCreditPeriodIndex } from '@/utils/credit-periods';
@@ -273,6 +273,77 @@ export class CreditSpecialeService implements ICreditSpecialeService {
         return demand;
     }
 
+    /**
+     * Bascule d'un crédit aide « Transformé » : crée la demande de crédit spécial
+     * qui reprend le reste dû (capital), préremplie depuis le contrat. Elle suit le
+     * circuit habituel (approbation, contrat, contrat signé), sans décaissement.
+     * Pas de contrôle d'éligibilité : les pénalités de la caisse aide reprise ne
+     * bloquent pas la reprise ; elles restent à payer sur la caisse aide.
+     */
+    async createTakeoverDemand(
+        aideContractId: string,
+        adminId: string,
+        input: { cause?: string; desiredDate?: string } = {},
+    ): Promise<CreditDemand> {
+        const contract = await this.creditContractRepository.getContractById(aideContractId);
+        if (!contract) throw new Error('Contrat introuvable');
+        if (contract.creditType !== 'AIDE' || contract.status !== 'TRANSFORMED') {
+            throw new Error('Seul un crédit aide au statut « Transformé » peut être basculé en crédit spécial.');
+        }
+        if (contract.takeoverContractId) {
+            throw new Error('Ce crédit aide a déjà été repris en crédit spécial.');
+        }
+        if (contract.takeoverDemandId) {
+            const existing = await this.creditDemandRepository.getDemandById(contract.takeoverDemandId);
+            if (existing && !['REJECTED', 'CANCELED'].includes(existing.status)) {
+                throw new Error('Une demande de reprise en crédit spécial est déjà en cours pour ce crédit aide.');
+            }
+        }
+
+        const stored = Math.round(Number(contract.amountRemaining) || 0);
+        const amount = stored > 0
+            ? stored
+            : simpleCreditRemainingAmount(contract, await this.creditPaymentRepository.getPaymentsByCreditId(contract.id));
+        if (amount < 1000) {
+            throw new Error('Le reste dû est inférieur à 1 000 FCFA : enregistrez plutôt un versement final.');
+        }
+
+        const cause = input.cause?.trim()
+            || `Reprise en crédit spécial du crédit aide ${contract.id} : reste dû non remboursé à la dernière échéance prévue.`;
+        if (cause.length < 10 || cause.length > 500) {
+            throw new Error('Le motif doit contenir entre 10 et 500 caractères.');
+        }
+        const today = new Date();
+        const desiredDate = input.desiredDate
+            || `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+        const demand = await this.createDemand({
+            clientId: contract.clientId,
+            clientFirstName: contract.clientFirstName,
+            clientLastName: contract.clientLastName,
+            clientContacts: contract.clientContacts ?? [],
+            creditType: 'SPECIALE',
+            amount,
+            desiredDate,
+            cause,
+            status: 'PENDING',
+            guarantorId: contract.guarantorId,
+            guarantorFirstName: contract.guarantorFirstName,
+            guarantorLastName: contract.guarantorLastName,
+            guarantorRelation: contract.guarantorRelation,
+            guarantorIsMember: !!contract.guarantorIsMember,
+            takeover: { sourceContractId: contract.id, sourceCreditType: 'AIDE', amount },
+            createdBy: adminId,
+            updatedBy: adminId,
+        });
+
+        await this.creditContractRepository.updateContract(contract.id, {
+            takeoverDemandId: demand.id,
+            updatedBy: adminId,
+        });
+        return demand;
+    }
+
     async getDemandById(id: string): Promise<CreditDemand | null> {
         return await this.creditDemandRepository.getDemandById(id);
     }
@@ -451,6 +522,22 @@ export class CreditSpecialeService implements ICreditSpecialeService {
             throw new Error('Un contrat a déjà été créé pour cette demande');
         }
 
+        // Reprise d'un crédit aide transformé : même montant que le reste dû, pas de décaissement.
+        const takeover = demand.takeover;
+        const takeoverAt = new Date();
+        if (takeover) {
+            const source = await this.creditContractRepository.getContractById(takeover.sourceContractId);
+            if (!source || source.creditType !== 'AIDE' || source.status !== 'TRANSFORMED') {
+                throw new Error('Le crédit aide repris n’est plus au statut « Transformé » : la reprise est impossible.');
+            }
+            if (source.takeoverContractId) {
+                throw new Error('Ce crédit aide a déjà été repris en crédit spécial.');
+            }
+            if (Math.round(simulationData.amount) !== Math.round(takeover.amount)) {
+                throw new Error(`Le montant du crédit spécial doit être égal au reste dû repris (${Math.round(takeover.amount).toLocaleString('fr-FR')} FCFA).`);
+            }
+        }
+
         // Vérifier si le garant est parrain
         let guarantorIsParrain = false;
         if (demand.guarantorId && demand.guarantorIsMember) {
@@ -584,14 +671,25 @@ export class CreditSpecialeService implements ICreditSpecialeService {
                 ? (simulationData.guarantorRemunerationPercentage ?? (demand.guarantorIsMember ? getDefaultGuarantorRate(demand) : 0))
                 : 0,
             emergencyContact: simulationData.emergencyContact,
-            disbursementPaymentMode: simulationData.disbursementPaymentMode,
-            disbursementWithFees: simulationData.disbursementWithFees,
-            disbursementLocation: simulationData.disbursementLocation,
-            disbursementDate: simulationData.disbursementDate,
-            initialStartAt: isWeekly
-                ? getWeeklyCreditStartDate(simulationData.firstPaymentDate, normalizedDuration)
-                : simulationData.disbursementDate,
-            disbursementPaymentMethodOther: simulationData.disbursementPaymentMethodOther,
+            ...(takeover
+                ? {
+                    // Aucun argent remis : le contrat démarre à la date de la bascule.
+                    parentContractId: takeover.sourceContractId,
+                    disbursementDate: takeoverAt,
+                    initialStartAt: isWeekly
+                        ? getWeeklyCreditStartDate(simulationData.firstPaymentDate, normalizedDuration)
+                        : takeoverAt,
+                }
+                : {
+                    disbursementPaymentMode: simulationData.disbursementPaymentMode,
+                    disbursementWithFees: simulationData.disbursementWithFees,
+                    disbursementLocation: simulationData.disbursementLocation,
+                    disbursementDate: simulationData.disbursementDate,
+                    initialStartAt: isWeekly
+                        ? getWeeklyCreditStartDate(simulationData.firstPaymentDate, normalizedDuration)
+                        : simulationData.disbursementDate,
+                    disbursementPaymentMethodOther: simulationData.disbursementPaymentMethodOther,
+                }),
             createdBy: adminId,
             updatedBy: adminId,
         };
@@ -605,6 +703,16 @@ export class CreditSpecialeService implements ICreditSpecialeService {
             contractId: createdContract.id,
             updatedBy: adminId,
         });
+
+        // Bascule effective : le crédit aide pointe vers son crédit spécial et ses
+        // pénalités après terme s'arrêtent à cette date.
+        if (takeover) {
+            await this.creditContractRepository.updateContract(takeover.sourceContractId, {
+                takeoverContractId: createdContract.id,
+                takeoverAt,
+                updatedBy: adminId,
+            });
+        }
 
         // Notification
         try {
@@ -759,6 +867,20 @@ export class CreditSpecialeService implements ICreditSpecialeService {
         // 1) Cascade complète : échéances, paiements, pénalités, rémunérations/paiements
         //    garant, documents + fichiers Storage, puis le contrat lui-même.
         await this.cascadeDeleteCreditContract(id);
+
+        // Contrat de reprise supprimé : le crédit aide redevient « à basculer » et
+        // ses pénalités après terme reprennent.
+        if (contract.parentContractId) {
+            const source = await this.creditContractRepository.getContractById(contract.parentContractId);
+            if (source?.takeoverContractId === id) {
+                await this.creditContractRepository.updateContract(source.id, {
+                    takeoverContractId: null as unknown as undefined,
+                    takeoverAt: null as unknown as undefined,
+                    takeoverDemandId: null as unknown as undefined,
+                    updatedBy: _adminId,
+                });
+            }
+        }
 
         // 2) Demande liée : supprimée (plus de simple déliaison).
         if (demandId) {

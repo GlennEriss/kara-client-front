@@ -452,6 +452,23 @@ export default function CreditDemandDetail({
               </div>
 
               {demand.shopPurchase && <ShopPurchaseDemandSummary purchase={demand.shopPurchase} />}
+              {demand.takeover && (
+                <div className="rounded-xl border border-purple-200 bg-purple-50 p-4 text-sm text-purple-900">
+                  <p className="font-semibold">Reprise d’un crédit aide transformé</p>
+                  <p className="mt-1">
+                    Ce crédit spécial reprend le reste dû ({Math.round(demand.takeover.amount).toLocaleString('fr-FR')} FCFA)
+                    du crédit aide{' '}
+                    <button
+                      type="button"
+                      className="font-mono underline underline-offset-2"
+                      onClick={() => router.push(`${routes.admin.creditAideContrats}/${demand.takeover!.sourceContractId}`)}
+                    >
+                      {demand.takeover.sourceContractId}
+                    </button>
+                    . Le montant est fixe et aucun argent n’est remis au membre. Les pénalités après terme restent dues sur la caisse aide.
+                  </p>
+                </div>
+              )}
               <CreditProjectBadge link={demand.groupProject} />
 
               {demand.adminComments && (

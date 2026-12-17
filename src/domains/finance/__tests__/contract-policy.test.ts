@@ -91,3 +91,18 @@ it.each(['caisse-speciale','caisse-imprevue'] as const)('%s : propose le rembour
  expect(contractActionAvailable(module,{...row,finalRefundEligibility:{eligible:true,reachedTerm:true}},'refund.final')).toBe(true)
  expect(contractActionAvailable(module,{...row,finalRefundEligibility:{eligible:false}},'refund.final')).toBe(false)
 })
+
+describe('bascule d’un crédit aide en crédit spécial (app mobile)', () => {
+  it('n’est proposée que pour un crédit aide transformé et pas encore repris', async () => {
+    const { contractActions } = await import('../operations/contracts')
+    const takeover = contractActions('caisse-aide').find((item) => item.id === 'contract.takeover')
+    expect(takeover?.permission).toBe('creditSpeciale.create')
+    expect(contractActions('credit-fixe').some((item) => item.id === 'contract.takeover')).toBe(false)
+    expect(contractActions('credit-speciale').some((item) => item.id === 'contract.takeover')).toBe(false)
+
+    const row = { status: 'TRANSFORMED', signedContractUrl: 'c.pdf' }
+    expect(contractActionAvailable('caisse-aide', row, 'contract.takeover')).toBe(true)
+    expect(contractActionAvailable('caisse-aide', { ...row, takeoverContractId: 'MK_CS_1' }, 'contract.takeover')).toBe(false)
+    expect(contractActionAvailable('caisse-aide', { ...row, status: 'PARTIAL' }, 'contract.takeover')).toBe(false)
+  })
+})

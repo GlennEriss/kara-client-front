@@ -33,7 +33,8 @@ export function buildPostTermPenaltyHistory(contract: CreditContract, payments: 
   // La transformation automatique d'un crédit aide (dernière échéance saisie avec un reste)
   // n'arrête pas les pénalités : le membre doit toujours l'argent tant que le
   // contrat n'est pas soldé, clôturé ou passé en perte.
-  const endedAt = contract.writeOff?.writtenOffAt ?? contract.closedAt ?? contract.dischargedAt
+  // Elles s'arrêtent à la bascule effective en crédit spécial (contrat de reprise créé).
+  const endedAt = contract.writeOff?.writtenOffAt ?? contract.closedAt ?? contract.dischargedAt ?? contract.takeoverAt
   const finalCutoff = endedAt && new Date(endedAt) < asOf ? new Date(endedAt) : asOf
   return cycles.flatMap((cycle, index) => {
     const next = cycles[index + 1]?.startedAt
@@ -67,6 +68,11 @@ function simpleCreditCycleRemaining(contract: CreditContract, payments: CreditPa
   if (!cycle) return null
   const paid = payments.filter(payment => getCreditPaymentCycleNumber(contract, payment) === cycle.cycleNumber && payment.amount > 0 && new Date(payment.paymentDate) <= asOf).reduce((sum, payment) => sum + payment.amount, 0)
   return { cycle, remaining: Math.max(0, customRound(cycle.totalAmount - paid)) }
+}
+
+/** Reste à rembourser (capital) d'un crédit fixe / aide, à la date donnée. */
+export function simpleCreditRemainingAmount(contract: CreditContract, payments: CreditPayment[], asOf = new Date()) {
+  return simpleCreditCycleRemaining(contract, payments, asOf)?.remaining ?? 0
 }
 
 /** Somme non remboursée au-delà du terme, distincte des pénalités. */

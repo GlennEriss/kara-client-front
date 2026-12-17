@@ -6,6 +6,7 @@ import {
   asDate,
   dateField,
   defineAction,
+  field,
   fileField,
   idField,
   moneyField,
@@ -257,6 +258,30 @@ export function contractActions(module: FinanceModule): FinanceAction[] {
           ),
       ),
       action(
+        'contract.takeover',
+        'Basculer en crédit spécial',
+        'create',
+        [
+          field(
+            'cause',
+            'Motif de la demande',
+            'multiline',
+            z.string().trim().min(10).max(500).optional(),
+            {
+              help: 'Laissez vide pour le motif par défaut. Le crédit spécial reprend le capital restant, sans décaissement ; les pénalités après terme restent dues sur la caisse aide.',
+            },
+          ),
+        ],
+        async (ctx, d) =>
+          ctx.services.creditSpeciale.createTakeoverDemand(
+            ctx.id,
+            ctx.caller.claims.uid,
+            { cause: d.cause },
+          ),
+        // Même droit que sur le web : créer une demande de crédit spécial.
+        { permission: 'creditSpeciale.create' },
+      ),
+      action(
         'contract.discharge',
         'Valider la décharge',
         'validate',
@@ -432,11 +457,12 @@ export function contractActions(module: FinanceModule): FinanceAction[] {
       ),
     ].filter(
       (item) =>
-        module === 'credit-speciale' ||
-        (!['contract.rest', 'contract.extend', 'contract.fixed'].includes(
-          item.id,
-        ) &&
-          !item.id.startsWith('shop.')),
+        (item.id !== 'contract.takeover' || module === 'caisse-aide') &&
+        (module === 'credit-speciale' ||
+          (!['contract.rest', 'contract.extend', 'contract.fixed'].includes(
+            item.id,
+          ) &&
+            !item.id.startsWith('shop.'))),
     )
   return [
     ...workspace,
