@@ -23,6 +23,8 @@ export type UpdateCreditDemandInput = Partial<Pick<
 export interface ICreditSpecialeService {
     // Demandes
     createDemand(data: Omit<CreditDemand, 'id' | 'createdAt' | 'updatedAt'>): Promise<CreditDemand>;
+    /** Crédit aide transformé : crée la demande de crédit spécial qui reprend le reste dû. */
+    createTakeoverDemand(aideContractId: string, adminId: string, input?: { cause?: string; desiredDate?: string }): Promise<CreditDemand>;
     getDemandById(id: string): Promise<CreditDemand | null>;
     getDemandsWithFilters(filters?: CreditDemandFilters): Promise<CreditDemand[]>;
     getDemandsStats(filters?: CreditDemandFilters): Promise<CreditDemandStats>;

@@ -42,6 +42,14 @@ export function contractActionAvailable(
   actionId: string,
 ) {
   if (actionId === 'refund.final' && row.finalRefundEligibility && !row.finalRefundEligibility.eligible) return false
+  // Bascule en crédit spécial : crédit aide transformé, pas encore repris. Une
+  // demande déjà en cours est refusée par le service avec un message clair.
+  if (actionId === 'contract.takeover')
+    return (
+      module === 'caisse-aide' &&
+      row.status === 'TRANSFORMED' &&
+      !row.takeoverContractId
+    )
   const hasDocument =
     module === 'caisse-speciale'
       ? !!row.contractPdf

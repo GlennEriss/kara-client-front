@@ -150,9 +150,10 @@ export const creditAideHelp: HelpTopic = {
               term: 'Transformation',
               text: 'Si, à la dernière échéance prévue (la 1re, la 2e ou la 3e selon la durée du contrat), il reste une somme à payer, le contrat passe au statut « Transformé » : le solde restant est à reprendre en crédit spécial.',
             },
+            { term: 'Bascule en crédit spécial', text: 'Sur un contrat « Transformé », Actions › « Basculer en crédit spécial » crée une demande de crédit spécial préremplie : même membre, même garant, montant égal au capital restant (non modifiable). Elle suit le circuit habituel (approbation, création du contrat, contrat signé), sans décaissement ni contrôle des pénalités de la caisse aide. À la création du contrat, les deux fiches sont reliées et les pénalités après terme s’arrêtent ; celles déjà générées restent à payer sur la caisse aide. Le bouton existe aussi dans l’app mobile.' },
             { term: 'Manque à gagner (contrat transformé)', text: 'Dès la transformation, la fiche et la liste affichent un tag « Manque à gagner » : les pénalités après terme non payées, c’est-à-dire les intérêts perdus, sans le capital restant. Il vaut 0 FCFA jusqu’à la première pénalité, puis augmente chaque mois tant que le contrat reste dans la caisse aide.' },
             { term: 'Montant non remboursé', text: 'Somme du prêt qui n’a pas été remboursée après le terme, hors pénalités.' },
-            { term: 'Pénalités après terme', text: '10 % du montant non remboursé à chaque échéance mensuelle après le terme, sans capitalisation. Elles continuent après la transformation automatique et s’arrêtent au remboursement complet, à la clôture ou au passage en perte ; les anciennes pénalités restent consultables et payables.' },
+            { term: 'Pénalités après terme', text: '10 % du montant non remboursé à chaque échéance mensuelle après le terme, sans capitalisation. Elles continuent après la transformation automatique et s’arrêtent à la bascule en crédit spécial (création du contrat de reprise), au remboursement complet, à la clôture ou au passage en perte ; les anciennes pénalités restent consultables et payables.' },
           ],
         },
         {
@@ -174,7 +175,7 @@ export const creditAideHelp: HelpTopic = {
             LIST_EXPLANATIONS_FAQ,
             {
               question: 'Un contrat transformé est-il repris automatiquement en crédit spécial ?',
-              answer: 'Non. Le statut « Transformé » signale le solde à reprendre ; le nouveau crédit spécial se crée par une demande, comme les autres.',
+              answer: 'Non. Le statut « Transformé » signale le solde à reprendre. Utilisez Actions › « Basculer en crédit spécial » sur la fiche : la demande est préremplie, puis approuvée et transformée en contrat comme les autres.',
             },
           ],
         },

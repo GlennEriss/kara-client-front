@@ -140,14 +140,16 @@ export default function ContractCreationModal({
   // Calcul des étapes selon le contexte
   const isMobileMoneyMode = paymentMode ? MOBILE_MONEY_MODES.includes(paymentMode) : false
 
+  // Reprise d'un crédit aide transformé : aucun argent remis, pas d'étape de décaissement.
+  const isTakeover = !!demand.takeover
   const steps = useMemo(() => {
     const baseSteps: Step[] = ['summary']
     if (guarantorIsMember) {
       baseSteps.push('guarantor')
     }
-    baseSteps.push('emergency', 'payment', 'confirm')
+    baseSteps.push('emergency', ...(isTakeover ? [] : ['payment' as Step]), 'confirm')
     return baseSteps
-  }, [guarantorIsMember])
+  }, [guarantorIsMember, isTakeover])
 
   const currentStepIndex = steps.indexOf(currentStep)
   const _isLastStep = currentStepIndex === steps.length - 1
@@ -478,13 +480,17 @@ export default function ContractCreationModal({
           ...(isCustom ? { customSchedule: simulation.monthlyPayments } : {}),
           emergencyContact: emergencyContact as EmergencyContact,
           guarantorRemunerationPercentage: guarantorIsMember ? guarantorRemunerationPercentage : 0,
-          disbursementPaymentMode: paymentMode || undefined,
-          disbursementWithFees: isMobileMoneyMode ? paymentWithFees : undefined,
-          disbursementLocation: paymentLocation.trim() || undefined,
-          disbursementDate: disbursementDate ? new Date(disbursementDate) : undefined,
-          disbursementPaymentMethodOther: paymentMode === 'other'
-            ? paymentMethodOther.trim() || undefined
-            : undefined,
+          ...(isTakeover
+            ? {}
+            : {
+                disbursementPaymentMode: paymentMode || undefined,
+                disbursementWithFees: isMobileMoneyMode ? paymentWithFees : undefined,
+                disbursementLocation: paymentLocation.trim() || undefined,
+                disbursementDate: disbursementDate ? new Date(disbursementDate) : undefined,
+                disbursementPaymentMethodOther: paymentMode === 'other'
+                  ? paymentMethodOther.trim() || undefined
+                  : undefined,
+              }),
         }
 
       await createFromDemand.mutateAsync({
@@ -1014,6 +1020,11 @@ export default function ContractCreationModal({
                   <CardTitle className="text-sm">Remise des fonds</CardTitle>
                 </CardHeader>
                 <CardContent className="py-2 text-sm space-y-1">
+                  {isTakeover ? (
+                    <p className="text-gray-600">
+                      Aucun décaissement : ce crédit spécial reprend le reste dû du crédit aide {demand.takeover?.sourceContractId}.
+                    </p>
+                  ) : (<>
                   <p className="font-medium">
                     {paymentMode === 'other'
                       ? (paymentMethodOther.trim() || PAYMENT_MODE_LABELS.other)
@@ -1029,6 +1040,7 @@ export default function ContractCreationModal({
                   <p className="text-gray-500">
                     Date : {disbursementDate ? toDisplayDateString(disbursementDate) : '-'}
                   </p>
+                  </>)}
                 </CardContent>
               </Card>
             </div>
