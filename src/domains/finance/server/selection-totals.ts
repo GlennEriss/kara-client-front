@@ -38,7 +38,13 @@ export function financeContractTotals(rows: Row[], module: FinanceModule, now = 
     // Le retard affiché sur les cartes mobiles tient compte des échéances impayées :
     // on reprend ce calcul plutôt que la seule date de prochaine échéance.
     const overdueIds = new Set(rows.filter((row) => row.financeView?.overdue).map((row) => row.id))
-    return creditContractTotals(contracts, now, (contract) => overdueIds.has(contract.id))
+    const penaltiesById = new Map(rows.map((row) => [row.id, Number(row.financeView?.penalties) || 0]))
+    return creditContractTotals(
+      contracts,
+      now,
+      (contract) => overdueIds.has(contract.id),
+      (contract) => penaltiesById.get(contract.id) ?? 0,
+    )
   }
   if (module === 'caisse-speciale') return caisseSpecialeContractTotals(rows as never)
   return caisseImprevueContractTotals(

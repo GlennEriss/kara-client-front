@@ -29,6 +29,7 @@ vi.mock('next/navigation', () => ({
 vi.mock('@/hooks/useCreditSpeciale', () => ({
   useCreditContracts: () => ({ data: contracts }),
   useCreditContractMutations: () => ({ uploadSignedContract: {}, replaceSignedContract: {} }),
+  useCreditContractsPenalties: () => ({ data: undefined }),
 }))
 vi.mock('@/hooks/credit-speciale/useCreditContractsRealtimeSync', () => ({
   useCreditContractsRealtimeSync: () => {},

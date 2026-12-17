@@ -34,7 +34,7 @@ import routes from '@/constantes/routes'
 import { useCreditContractsRealtimeSync } from '@/hooks/credit-speciale/useCreditContractsRealtimeSync'
 import { useCreditContractsLosses, type CreditContractLoss } from '@/hooks/credit-speciale/useCreditContractsLosses'
 import { useCreditContractsFixedPhase } from '@/hooks/credit-speciale/useCreditContractsFixedPhase'
-import { useCreditContractMutations, useCreditContracts } from '@/hooks/useCreditSpeciale'
+import { useCreditContractMutations, useCreditContracts, useCreditContractsPenalties } from '@/hooks/useCreditSpeciale'
 import { cn } from '@/lib/utils'
 import type { CreditContractFilters } from '@/repositories/credit-speciale/ICreditContractRepository'
 import { CreditContract, CreditContractStatus, CreditType } from '@/types/types'
@@ -1424,7 +1424,17 @@ const ListContrats = ({
   const totalPages = Math.ceil(filteredContrats.length / itemsPerPage)
   const startIndex = (currentPage - 1) * itemsPerPage
   const endIndex = startIndex + itemsPerPage
-  const selectionTotals = React.useMemo(() => creditContractTotals(filteredContrats), [filteredContrats])
+  // Les pénalités ne sont que dans les totaux, pas dans les cartes du haut.
+  const selectionPenalties = useCreditContractsPenalties(filteredContrats)
+  const selectionTotals = React.useMemo(() => {
+    const penalties = selectionPenalties.data
+    return creditContractTotals(
+      filteredContrats,
+      undefined,
+      undefined,
+      penalties ? (contract) => penalties.get(contract.id) : undefined,
+    )
+  }, [filteredContrats, selectionPenalties.data])
   const visibleContrats = filteredContrats.slice(startIndex, endIndex)
   const cardSummaries = useCreditCardSummaries(visibleContrats)
   const currentContrats = visibleContrats

@@ -174,6 +174,22 @@ export function useCreditContractsStats(filters?: CreditContractFilters) {
     })
 }
 
+/**
+ * Pénalités générées par contrat, pour la ligne « Pénalités » des totaux de la
+ * sélection. Suit la liste filtrée (onglet, filtres, recherche).
+ */
+export function useCreditContractsPenalties(contracts: CreditContract[]) {
+    const service = ServiceFactory.getCreditSpecialeService()
+    const ids = contracts.map((contract) => contract.id).sort()
+
+    return useQuery({
+        queryKey: ['creditContractsPenalties', ids],
+        queryFn: () => service.getPenaltiesByContract(contracts),
+        enabled: ids.length > 0,
+        staleTime: 2 * 60 * 1000,
+    })
+}
+
 export function useCreditContractMutations() {
     const qc = useQueryClient()
     const { user } = useAuth()

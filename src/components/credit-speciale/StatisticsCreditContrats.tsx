@@ -7,7 +7,6 @@ import type { CreditContractFilters } from '@/repositories/credit-speciale/ICred
 import { CreditContractStatus, CreditType } from '@/types/types'
 import {
     AlertCircle,
-    Ban,
     CheckCircle,
     FileText,
     Lock
@@ -50,12 +49,11 @@ export default function StatisticsCreditContrats({ status, overdueOnly, creditTy
   // La partie fixe n'existe que pour le crédit spéciale.
   const showFixedPhase = !creditType || creditType === 'all' || creditType === 'SPECIALE'
   const gridClassName = showFixedPhase
-    ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2'
-    : 'grid grid-cols-2 sm:grid-cols-4 gap-2'
+    ? 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2'
+    : 'grid grid-cols-2 sm:grid-cols-3 gap-2'
 
-  // Les montants (reste à recouvrer, etc.) sont dans les totaux de la sélection,
-  // juste en dessous : les cartes ne gardent que des nombres de contrats et les
-  // pénalités, absentes des totaux.
+  // Les montants (reste à recouvrer, pénalités, etc.) sont dans les totaux de la
+  // sélection, juste en dessous : les cartes ne gardent que des nombres de contrats.
   // Préparer les données de stats
   const statsData: (React.ComponentProps<typeof StatsCard> & { selection?: CreditContractStatsSelection })[] = stats ? [
     {
@@ -83,13 +81,6 @@ export default function StatisticsCreditContrats({ status, overdueOnly, creditTy
       color: '#f59e0b',
       icon: AlertCircle
     },
-    {
-      description: TERMS.penalties,
-      title: 'Pénalités',
-      value: stats.totalPenalties.toLocaleString('fr-FR'),
-      color: '#dc2626',
-      icon: Ban
-    },
     ...(showFixedPhase ? [{
       selection: 'fixedPhase' as const,
       description: TERMS.fixedPhase,
@@ -111,7 +102,7 @@ export default function StatisticsCreditContrats({ status, overdueOnly, creditTy
   if (isLoading) {
     return (
       <div className={gridClassName}>
-        {[...Array(showFixedPhase ? 6 : 4)].map((_, i) => (
+        {[...Array(showFixedPhase ? 5 : 3)].map((_, i) => (
           <div key={i} className="flex items-center gap-2 rounded-xl border border-gray-100 bg-white px-2.5 py-2 shadow-sm animate-pulse">
             <Skeleton className="h-7 w-7 rounded-lg shrink-0" />
             <div className="flex-1 space-y-1.5">
@@ -126,8 +117,7 @@ export default function StatisticsCreditContrats({ status, overdueOnly, creditTy
 
   if (!stats) return null
 
-  // Répartition des contrats en cours : à jour ou en retard. Les montants
-  // (restant, pénalités) sont exclus : ils ne sont pas des parts d'un même tout.
+  // Répartition des contrats en cours : à jour ou en retard.
   const inProgress = stats.inProgress ?? stats.active + stats.partial
   const breakdown = [
     { label: 'À jour', value: Math.max(0, inProgress - stats.overdue), color: '#10b981' },
