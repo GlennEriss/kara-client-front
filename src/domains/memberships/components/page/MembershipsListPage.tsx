@@ -17,6 +17,14 @@ import { useMembershipsListV2 } from '@/domains/memberships/hooks/useMemberships
 import { useMembershipStats } from '@/domains/memberships/hooks/useMembershipStats'
 import { useStarredMembers } from '@/domains/community/charity-stars'
 import {
+  SubscriptionRemindersBanner,
+  SubscriptionRemindersDialog,
+  groupRemindersByMember,
+  useSendSubscriptionReminder,
+  useSubscriptionReminders,
+  type SubscriptionReminderKind,
+} from '@/domains/memberships/subscription-reminders'
+import {
   MembershipsListStats,
   MembershipsListHeader,
   MembershipsListSkeleton,
@@ -158,6 +166,11 @@ export function MembershipsListPage() {
   // Stats globales (sur l'ensemble des membres, pas seulement la page courante)
   const { stats, members: allMembers } = useMembershipStats({ fetchGlobal: true })
   const { data: starredMembers } = useStarredMembers()
+  // Relances WhatsApp des abonnements : suivi partagé par tous les administrateurs.
+  const { data: subscriptionReminders } = useSubscriptionReminders()
+  const remindersByMember = useMemo(() => groupRemindersByMember(subscriptionReminders), [subscriptionReminders])
+  const { remind: remindSubscription } = useSendSubscriptionReminder()
+  const [remindersDialogKind, setRemindersDialogKind] = useState<SubscriptionReminderKind | null>(null)
 
   // Référence pour comparer les filtres précédents
   const prevFiltersRef = useRef<string>(JSON.stringify(filters))
@@ -417,6 +430,13 @@ export function MembershipsListPage() {
         resultCount={isLoading ? undefined : membersData?.pagination.totalItems}
       />
 
+      <SubscriptionRemindersBanner
+        members={allMembers}
+        reminders={subscriptionReminders}
+        kind={situation === 'abonnement-expire' ? 'expired' : 'expiring'}
+        onOpen={setRemindersDialogKind}
+      />
+
       {/* Liste des membres */}
       {isLoading ? (
         <MembershipsListSkeleton viewMode={viewMode} itemsPerPage={itemsPerPage} />
@@ -431,6 +451,8 @@ export function MembershipsListPage() {
             onUploadAdhesion={handleUploadAdhesion}
             onGenererIdentifiant={handleGenererIdentifiant}
             isLoading={isLoading}
+            remindersByMember={remindersByMember}
+            onRemindSubscription={remindSubscription}
           />
 
           {/* Pagination moderne */}
@@ -479,6 +501,14 @@ export function MembershipsListPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {remindersDialogKind && (
+        <SubscriptionRemindersDialog
+          open
+          onOpenChange={(open) => { if (!open) setRemindersDialogKind(null) }}
+          members={allMembers}
+          initialKind={remindersDialogKind}
+        />
+      )}
       <ExportMembershipModal isOpen={isExportOpen} onClose={() => setIsExportOpen(false)} filters={filters} situation={situation} />
       {genererIdentifiantMember && (
         <GenererIdentifiantModal

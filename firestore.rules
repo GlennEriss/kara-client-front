@@ -497,6 +497,31 @@ service cloud.firestore {
     }
 
     // ==========================================
+    // RELANCES WHATSAPP DES ABONNEMENTS
+    // ==========================================
+    // Trace de chaque relance ouverte par un administrateur : qui, quand, pour
+    // quelle échéance. Lisible par tous les admins (suivi partagé), jamais modifiée.
+    match /subscriptionReminders/{reminderId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() &&
+        request.resource.data.keys().hasOnly([
+          'memberId', 'memberName', 'phone', 'subscriptionEnd', 'kind', 'channel', 'sentBy', 'sentByName', 'sentAt'
+        ]) &&
+        request.resource.data.memberId is string &&
+        request.resource.data.memberId.size() > 0 &&
+        request.resource.data.memberName is string &&
+        request.resource.data.phone is string &&
+        request.resource.data.subscriptionEnd is string &&
+        request.resource.data.subscriptionEnd.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        request.resource.data.kind in ['expiring', 'expired'] &&
+        request.resource.data.channel == 'whatsapp' &&
+        request.resource.data.sentBy == request.auth.uid &&
+        request.resource.data.sentByName is string &&
+        request.resource.data.sentAt == request.time;
+      allow update, delete: if false;
+    }
+
+    // ==========================================
     // BOUTIQUES (annuaire des commerces des membres)
     // ==========================================
     match /shops/{shopId} {

@@ -16,6 +16,7 @@ import { getNationalityName } from '@/constantes/nationality'
 import routes from '@/constantes/routes'
 import { MemberWithSubscription } from '@/db/member.db'
 import { CharityStars } from '@/domains/community/charity-stars'
+import { SubscriptionReminderButton, type SubscriptionReminder } from '@/domains/memberships/subscription-reminders'
 import { useCaisseSettingsValidation } from '@/hooks/useCaisseSettingsValidation'
 import { MEMBERSHIP_TYPE_LABELS } from '@/types/types'
 import { format } from 'date-fns'
@@ -52,6 +53,10 @@ interface MemberCardProps {
   onGenererIdentifiant?: (memberId: string, matricule: string) => void
   /** Solde d'étoiles de charité, fourni par la liste pour éviter une requête par carte. */
   charityStars?: number
+  /** Relances d'abonnement connues pour ce membre (suivi). */
+  subscriptionReminders?: readonly SubscriptionReminder[]
+  /** Relance WhatsApp de l'abonnement ; le bouton n'apparaît que si l'abonnement expire bientôt ou a expiré. */
+  onRemindSubscription?: (member: MemberWithSubscription) => void
 }
 
 // Fonction utilitaire pour vérifier si c'est l'anniversaire d'un membre
@@ -70,7 +75,7 @@ const isBirthdayToday = (birthDate: string): boolean => {
   }
 }
 
-const MemberCard = ({ member, onViewSubscriptions, onViewDetails, onPreviewAdhesion, onUploadAdhesion, onGenererIdentifiant, charityStars }: MemberCardProps) => {
+const MemberCard = ({ member, onViewSubscriptions, onViewDetails, onPreviewAdhesion, onUploadAdhesion, onGenererIdentifiant, charityStars, subscriptionReminders, onRemindSubscription }: MemberCardProps) => {
   const router = useRouter()
   const [imageError, setImageError] = useState(false)
 
@@ -255,6 +260,9 @@ const MemberCard = ({ member, onViewSubscriptions, onViewDetails, onPreviewAdhes
 
         {/* Actions */}
         <div className="mt-auto space-y-2 border-t border-gray-100 pt-3">
+          {onRemindSubscription && (
+            <SubscriptionReminderButton member={member} reminders={subscriptionReminders} onRemind={onRemindSubscription} />
+          )}
           <Button
             onClick={() => onViewDetails(member.id!)}
             data-testid={`view-details-mobile-${member.id}`}
