@@ -2,14 +2,8 @@
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
+import { Dialog } from '@/components/ui/dialog'
+import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { updateSubscription } from '@/db/subscription.db'
@@ -110,18 +104,13 @@ export function EditSubscriptionPeriodModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Calendar className="h-5 w-5 text-[#234D65]" />
-            Corriger la période
-          </DialogTitle>
-          <DialogDescription>
-            Période actuelle : du {formatShort(new Date(subscription.dateStart))} au{' '}
-            {formatShort(new Date(subscription.dateEnd))}.
-          </DialogDescription>
-        </DialogHeader>
-
+      <ModalContent size="md">
+        <ModalHeader
+          icon={Calendar}
+          title="Corriger la période"
+          description={`Période actuelle : du ${formatShort(new Date(subscription.dateStart))} au ${formatShort(new Date(subscription.dateEnd))}.`}
+        />
+        <ModalBody>
         <div className="space-y-4">
           <div>
             <Label htmlFor="subscription-start-date" className="mb-2 block text-sm font-semibold">
@@ -154,15 +143,16 @@ export function EditSubscriptionPeriodModal({
             </Alert>
           )}
         </div>
+        </ModalBody>
 
-        <DialogFooter>
+        <ModalFooter>
           <Button variant="outline" onClick={onClose} disabled={isSubmitting}>
             Annuler
           </Button>
           <Button
             onClick={handleSubmit}
             disabled={!hasChanged || isSubmitting}
-            className="bg-gradient-to-r from-[#234D65] to-[#2c5a73] text-white"
+            className="bg-[#234D65] text-white hover:bg-[#1b3b4d]"
           >
             {isSubmitting ? (
               <>
@@ -173,8 +163,8 @@ export function EditSubscriptionPeriodModal({
               'Corriger'
             )}
           </Button>
-        </DialogFooter>
-      </DialogContent>
+        </ModalFooter>
+      </ModalContent>
     </Dialog>
   )
 }

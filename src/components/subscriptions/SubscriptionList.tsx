@@ -5,7 +5,10 @@ const MemberDetailsModal = dynamic(() => import('@/components/memberships/Member
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog } from '@/components/ui/dialog'
+import { EmptyState } from '@/components/ui/empty-state'
+import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal'
+import { StatStrip } from '@/components/ui/stat-strip'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -15,8 +18,10 @@ import { createFile } from '@/db/upload-image.db'
 import { useAuth } from '@/hooks/useAuth'
 import { useMemberSubscriptions, useMemberWithSubscription } from '@/hooks/useMembers'
 import { useQueryClient } from '@tanstack/react-query'
-import type { MembershipRequest, Subscription } from '@/types/types'
-import { ArrowLeft, Calendar, Clock, CreditCard, FileText, Loader2, UploadCloud, User } from 'lucide-react'
+import { MEMBERSHIP_TYPE_LABELS, type MembershipRequest, type Subscription } from '@/types/types'
+import { ArrowLeft, Calendar, CalendarCheck, Clock, FileText, Loader2, UploadCloud } from 'lucide-react'
+import routes from '@/constantes/routes'
+import { backOr } from '@/lib/backNavigation'
 import { useParams, useRouter } from 'next/navigation'
 import React from 'react'
 import { toast } from 'sonner'
@@ -33,9 +38,12 @@ function formatShortDate(date: Date) {
 function isSubscriptionValid(sub: Subscription) { return sub.dateEnd > new Date() }
 function daysRemaining(endDate: Date) {
     const diff = Math.ceil((endDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-    if (diff < 0) return `Expiré depuis ${Math.abs(diff)} j`
+    if (diff < 0) return `Expiré depuis ${Math.abs(diff)} jour${Math.abs(diff) > 1 ? 's' : ''}`
     if (diff === 0) return `Expire aujourd'hui`
-    return `Expire dans ${diff} j`
+    return `Expire dans ${diff} jour${diff > 1 ? 's' : ''}`
+}
+function formatAmount(value: number) {
+    return new Intl.NumberFormat('fr-FR').format(value)
 }
 
 export default function SubscriptionList() {
@@ -92,107 +100,149 @@ export default function SubscriptionList() {
             variant="outline"
             onClick={openAdhesionForm}
             disabled={isLoadingDetails}
-            className="border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300"
+            className="h-10 border-gray-200 text-gray-700 hover:border-[#234D65] hover:text-[#234D65]"
         >
             {isLoadingDetails ? (
-                <span className="inline-flex items-center"><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Ouverture...</span>
+                <span className="inline-flex items-center"><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Ouverture...</span>
             ) : (
-                <span className="inline-flex items-center"><FileText className="w-4 h-4 mr-2" /> Fiche d&apos;adhésion</span>
+                <span className="inline-flex items-center"><FileText className="mr-2 h-4 w-4" /> Fiche d&apos;adhésion</span>
             )}
+        </Button>
+    )
+
+    const renewButton = (
+        <Button onClick={() => setRenewOpen(true)} className="h-10 bg-[#234D65] text-white hover:bg-[#1b3b4d]">
+            <UploadCloud className="mr-2 h-4 w-4" />
+            {subscriptions && subscriptions.length > 0 ? "Renouveler l'abonnement" : 'Attribuer un abonnement'}
         </Button>
     )
 
     if (isLoading) {
         return (
-            <div className="container mx-auto p-4 lg:p-8">
-                <Card className="shadow-2xl border-0">
-                    <CardContent className="p-8">
-                        <Skeleton className="h-8 w-64 mb-4" />
-                        <Skeleton className="h-6 w-40 mb-6" />
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                            {[...Array(4)].map((_, i) => (
-                                <Card key={i} className="p-6"><Skeleton className="h-6 w-48 mb-2" /><Skeleton className="h-4 w-32" /></Card>
-                            ))}
-                        </div>
-                    </CardContent>
-                </Card>
+            <div className="container mx-auto space-y-6 p-4 lg:p-8">
+                <Skeleton className="h-28 w-full rounded-2xl" />
+                <Skeleton className="h-16 w-full rounded-xl" />
+                {[...Array(2)].map((_, i) => (
+                    <Skeleton key={i} className="h-48 w-full rounded-2xl" />
+                ))}
             </div>
         )
     }
 
+    const activeCount = subscriptions?.filter(isSubscriptionValid).length ?? 0
+    const expiredCount = (subscriptions?.length ?? 0) - activeCount
+    const current = subscriptions?.find(isSubscriptionValid)
+    const typeLabel = member?.membershipType ? MEMBERSHIP_TYPE_LABELS[member.membershipType] : undefined
+
     return (
         <>
-        <div className="container mx-auto p-4 lg:p-8 space-y-6">
-            <div className="flex items-center justify-between bg-gradient-to-r from-white to-gray-50/50 p-4 lg:p-6 rounded-2xl shadow-lg border-0">
-                <div className="flex items-center gap-3">
-                    <Button variant="ghost" onClick={() => router.back()} className="h-10 w-10 rounded-xl bg-white hover:bg-gray-100 shadow-md border-0">
-                        <ArrowLeft className="w-4 h-4" />
+        <div className="container mx-auto space-y-6 p-4 lg:p-8" data-testid="member-subscriptions-page">
+            {/* En-tête : même gabarit que la fiche du membre */}
+            <div className="flex flex-col gap-4 rounded-2xl border-0 bg-gradient-to-r from-white to-gray-50/50 p-4 shadow-lg lg:flex-row lg:items-center lg:justify-between lg:p-8">
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:gap-6">
+                    <Button
+                        variant="ghost"
+                        onClick={() => backOr(router, routes.admin.membershipDetails(memberId))}
+                        className="h-10 self-start rounded-xl border bg-white px-3 shadow-md transition-all duration-300 hover:bg-gray-100 hover:shadow-lg lg:h-12 lg:px-4"
+                    >
+                        <ArrowLeft className="mr-2 h-4 w-4" />
+                        <span className="text-sm lg:text-base">Retour</span>
                     </Button>
-                    <div>
-                        <h1 className="text-xl lg:text-2xl font-black bg-gradient-to-r from-[#234D65] to-[#2c5a73] bg-clip-text text-transparent">Abonnements du membre</h1>
+                    <div className="space-y-1 lg:space-y-2">
+                        <h1 className="bg-gradient-to-r from-[#234D65] to-[#2c5a73] bg-clip-text text-xl font-black leading-tight tracking-tight text-transparent lg:text-3xl">
+                            Abonnements du membre
+                        </h1>
                         {member && (
-                            <p className="text-sm text-gray-600">{member.firstName} {member.lastName} • Matricule: {member.matricule}</p>
+                            <div className="flex flex-wrap items-center gap-2 text-sm text-gray-600">
+                                <span className="font-medium text-gray-900">{member.firstName} {member.lastName}</span>
+                                <Badge variant="outline" className="text-xs">Matricule: {member.matricule}</Badge>
+                                {typeLabel && <Badge variant="outline" className="bg-gray-50 text-xs">{typeLabel}</Badge>}
+                            </div>
                         )}
                     </div>
                 </div>
-                <div className="hidden sm:block">
-                    <div className="h-10 w-10 rounded-full bg-slate-100 flex items-center justify-center">
-                        <User className="h-5 w-5 text-slate-600" />
-                    </div>
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    {adhesionFormButton}
+                    {renewButton}
                 </div>
             </div>
 
             {subscriptions && subscriptions.length > 0 ? (
-                <div className="space-y-6">
-                    {/* Stats simples */}
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                        <Card className="p-6 text-center border-0 bg-gradient-to-br from-slate-50 to-slate-100"><div className="text-3xl font-bold text-slate-700 mb-2">{subscriptions.length}</div><p className="text-sm text-slate-600 font-medium">Total abonnements</p></Card>
-                        <Card className="p-6 text-center border-0 bg-gradient-to-br from-emerald-50 to-emerald-100"><div className="text-3xl font-bold text-emerald-700 mb-2">{subscriptions.filter(isSubscriptionValid).length}</div><p className="text-sm text-emerald-700 font-medium">Actifs</p></Card>
-                        <Card className="p-6 text-center border-0 bg-gradient-to-br from-rose-50 to-rose-100"><div className="text-3xl font-bold text-rose-700 mb-2">{subscriptions.filter(s => !isSubscriptionValid(s)).length}</div><p className="text-sm text-rose-700 font-medium">Expirés</p></Card>
-                    </div>
+                <div className="space-y-4">
+                    <StatStrip
+                        className="lg:grid-cols-4"
+                        stats={[
+                            { title: 'Abonnements', value: subscriptions.length },
+                            { title: 'En cours', value: activeCount, accent: activeCount > 0 },
+                            { title: 'Expirés', value: expiredCount },
+                            {
+                                title: current ? 'Fin de l’abonnement en cours' : 'Situation',
+                                value: current ? formatShortDate(current.dateEnd) : 'Aucun abonnement en cours',
+                                danger: !current,
+                            },
+                        ]}
+                    />
 
-                    {/* Actions: fiche d'adhésion + renouvellement - empilés en mobile, côte à côte en desktop */}
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2">
-                        {adhesionFormButton}
-                        <Button onClick={() => setRenewOpen(true)} className="bg-[#234D65] hover:bg-[#234D65] text-white">
-                            <UploadCloud className="w-4 h-4 mr-2" /> Renouveler l'abonnement
-                        </Button>
-                    </div>
-
-                    {/* Liste */}
                     <div className="space-y-4">
                         {subscriptions.map((subscription, index) => {
                             const active = isSubscriptionValid(subscription)
-  return (
-                                <Card key={subscription.id} className={`rounded-2xl bg-white shadow-sm transition-all duration-200 hover:shadow-md ${active ? 'border border-emerald-200' : 'border border-gray-100'}`}>
-                                    <CardContent className="p-4 md:p-5">
-                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-                                            <div className="flex items-center gap-3">
-                                                <div className={`h-3 w-3 rounded-full ${active ? 'bg-emerald-500' : 'bg-gray-300'}`} />
-                                                <div>
-                                                    <h4 className="text-lg font-semibold text-gray-900">Abonnement {subscription.type}</h4>
-                                                    {index === 0 && (<Badge variant="secondary" className="text-xs mt-1">Le plus récent</Badge>)}
-                                                </div>
+                            const subscriptionType = MEMBERSHIP_TYPE_LABELS[subscription.type as keyof typeof MEMBERSHIP_TYPE_LABELS] || subscription.type
+                            return (
+                                <Card
+                                    key={subscription.id}
+                                    data-testid={`subscription-card-${subscription.id}`}
+                                    className="rounded-2xl border border-gray-100 bg-white shadow-sm transition-shadow hover:shadow-md"
+                                >
+                                    <CardContent className="flex flex-col gap-4 p-4 md:p-5">
+                                        <div className="flex items-start gap-3">
+                                            <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#234D65]">
+                                                <CalendarCheck className="h-4 w-4 text-white" />
                                             </div>
-                                            <span className={`flex items-center gap-1.5 text-xs font-semibold ${active ? 'text-emerald-700' : 'text-rose-700'}`}>
-                                                <span className={`h-2 w-2 rounded-full shrink-0 ${active ? 'bg-emerald-500' : 'bg-rose-400'}`} />
-                                                {active ? 'Actif' : 'Expiré'}
-                                            </span>
+                                            <div className="min-w-0 flex-1">
+                                                <p className="truncate text-sm font-semibold text-gray-900">Abonnement {subscriptionType}</p>
+                                                <p className="text-xs text-gray-500">
+                                                    Du {formatShortDate(subscription.dateStart)} au {formatShortDate(subscription.dateEnd)}
+                                                </p>
+                                            </div>
+                                            <Badge
+                                                variant="outline"
+                                                className={active ? 'border-emerald-200 bg-emerald-50 text-[11px] text-emerald-700' : 'border-red-200 bg-red-50 text-[11px] text-red-700'}
+                                            >
+                                                {active ? 'En cours' : 'Expiré'}
+                                            </Badge>
                                         </div>
 
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 mb-6">
-                                            <div className="flex items-start gap-3"><div className="h-8 w-8 rounded-lg bg-blue-100 flex items-center justify-center flex-shrink-0"><Calendar className="h-4 w-4 text-blue-600" /></div><div className="min-w-0"><p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Date de début</p><p className="font-semibold text-gray-900 truncate">{formatShortDate(subscription.dateStart)}</p></div></div>
-                                            <div className="flex items-start gap-3"><div className="h-8 w-8 rounded-lg bg-amber-100 flex items-center justify-center flex-shrink-0"><Calendar className="h-4 w-4 text-amber-600" /></div><div className="min-w-0"><p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Date de fin</p><p className="font-semibold text-gray-900 truncate">{formatShortDate(subscription.dateEnd)}</p></div></div>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {index === 0 && <Badge variant="outline" className="bg-gray-50 text-[11px] font-normal text-gray-600">Le plus récent</Badge>}
+                                            <Badge variant="outline" className="bg-gray-50 text-[11px] font-normal text-gray-600">
+                                                <Clock className="mr-1 h-3 w-3" /> {daysRemaining(subscription.dateEnd)}
+                                            </Badge>
+                                        </div>
+
+                                        <div className="grid grid-cols-2 gap-3 rounded-xl bg-gray-50 p-3 sm:grid-cols-3">
+                                            <div>
+                                                <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Début</p>
+                                                <p className="text-sm font-medium text-gray-700">{formatDate(subscription.dateStart)}</p>
+                                            </div>
+                                            <div>
+                                                <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Fin</p>
+                                                <p className="text-sm font-medium text-gray-700">{formatDate(subscription.dateEnd)}</p>
+                                            </div>
                                             {subscription.montant != null && (
-                                              <div className="flex items-start gap-3"><div className="h-8 w-8 rounded-lg bg-emerald-100 flex items-center justify-center flex-shrink-0"><CreditCard className="h-4 w-4 text-emerald-600" /></div><div className="min-w-0"><p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Montant</p><p className="font-semibold text-gray-900 truncate">{subscription.montant} {subscription.currency || 'XOF'}</p></div></div>
+                                                <div>
+                                                    <p className="mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Montant</p>
+                                                    <p className="text-sm font-bold tabular-nums text-[#234D65]">
+                                                        {formatAmount(subscription.montant)} <span className="text-[10px] font-normal text-gray-400">{subscription.currency || 'XOF'}</span>
+                                                    </p>
+                                                </div>
                                             )}
-                                            <div className="flex items-start gap-3"><div className="h-8 w-8 rounded-lg bg-purple-100 flex items-center justify-center flex-shrink-0"><Clock className="h-4 w-4 text-purple-600" /></div><div className="min-w-0"><p className="text-xs font-medium text-gray-500 uppercase tracking-wide mb-1">Statut</p><p className={`font-semibold text-sm truncate ${active ? 'text-emerald-600' : 'text-rose-600'}`}>{daysRemaining(subscription.dateEnd)}</p></div></div>
                                         </div>
 
-                                        <div className="flex flex-col sm:flex-row gap-3">
+                                        <div className="flex flex-wrap gap-2 border-t border-gray-100 pt-3">
                                             <Button
                                               variant="outline"
-                                              className="h-9 text-xs border-gray-200 text-gray-600 hover:border-[#234D65] hover:text-[#234D65]"
+                                              size="sm"
+                                              className="h-9 flex-1 border-gray-200 text-xs text-gray-600 hover:border-[#234D65] hover:text-[#234D65] sm:flex-none"
                                               onClick={() => {
                                                 if (subscription.adhesionPdfURL) {
                                                   setPreviewUrl(subscription.adhesionPdfURL)
@@ -202,14 +252,15 @@ export default function SubscriptionList() {
                                                 }
                                               }}
                                             >
-                                                <FileText className="h-4 w-4 mr-2" /> Voir fiche d'adhésion
+                                                <FileText className="mr-1.5 h-3.5 w-3.5" /> Voir fiche d&apos;adhésion
                                             </Button>
                                             <Button
                                               variant="outline"
-                                              className="h-9 text-xs border-gray-200 text-gray-600 hover:border-[#234D65] hover:text-[#234D65]"
+                                              size="sm"
+                                              className="h-9 flex-1 border-gray-200 text-xs text-gray-600 hover:border-[#234D65] hover:text-[#234D65] sm:flex-none"
                                               onClick={() => setEditingSubscription(subscription)}
                                             >
-                                                <Calendar className="h-4 w-4 mr-2" /> Corriger la période
+                                                <Calendar className="mr-1.5 h-3.5 w-3.5" /> Corriger la période
                                             </Button>
                                         </div>
                                     </CardContent>
@@ -219,17 +270,24 @@ export default function SubscriptionList() {
                     </div>
                 </div>
             ) : (
-                <Card className="border-0 bg-gradient-to-br from-gray-50 to-gray-100 "><CardContent className="text-center py-16 px-6"><div className="mx-auto w-20 h-20 bg-white rounded-full flex items-center justify-center shadow-sm mb-6"><Calendar className="h-10 w-10 text-gray-400" /></div><div className="space-y-4"><div><h3 className="text-xl font-semibold text-gray-900 mb-2">Aucun abonnement trouvé</h3><p className="text-gray-600 max-w-md mx-auto">Ce membre n'a pas encore d'abonnement enregistré.</p></div><div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2">{adhesionFormButton}<Button onClick={() => setRenewOpen(true)} className="bg-[#234D65] hover:bg-[#234D65] text-white"><UploadCloud className="w-4 h-4 mr-2" /> Attribuer un abonnement</Button></div></div></CardContent></Card>
+                <EmptyState
+                    icon={Calendar}
+                    title="Aucun abonnement trouvé"
+                    description="Ce membre n'a pas encore d'abonnement enregistré."
+                    action={<div className="flex flex-col gap-2 sm:flex-row sm:justify-center">{adhesionFormButton}{renewButton}</div>}
+                />
             )}
 
             {/* Modal Renouvellement */}
             <Dialog open={renewOpen} onOpenChange={setRenewOpen}>
-                <DialogContent className="sm:max-w-lg shadow-2xl border-0">
-                    <DialogHeader>
-                        <DialogTitle className="text-xl font-bold text-gray-900">Renouveler l'abonnement</DialogTitle>
-                        <DialogDescription className="text-gray-600">Téléversez la fiche d'adhésion (PDF) et renseignez le paiement</DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-4 py-2">
+                <ModalContent size="md">
+                    <ModalHeader
+                        icon={UploadCloud}
+                        title={subscriptions && subscriptions.length > 0 ? "Renouveler l'abonnement" : 'Attribuer un abonnement'}
+                        description="Téléversez la fiche d'adhésion (PDF) et renseignez le paiement."
+                    />
+                    <ModalBody>
+                    <div className="space-y-4">
                         <div className="space-y-2">
                             <label className="text-sm font-medium text-gray-700">Fiche d'adhésion (PDF)</label>
                             <Input type="file" accept="application/pdf" onChange={(e) => setPdfFile(e.target.files?.[0] || null)} />
@@ -274,7 +332,8 @@ export default function SubscriptionList() {
                             <Input type="number" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} placeholder="Ex: 10000" />
                         </div>
                     </div>
-                    <DialogFooter>
+                    </ModalBody>
+                    <ModalFooter>
                         <Button variant="outline" onClick={() => setRenewOpen(false)} disabled={isSubmitting}>Annuler</Button>
                         <Button
                             disabled={!pdfFile || !paymentDate || !paymentTime || !paymentMode || !paymentAmount || !member?.id || isSubmitting}
@@ -330,21 +389,19 @@ export default function SubscriptionList() {
                                     setIsSubmitting(false)
                                 }
                             }}
-                            className="bg-[#234D65] hover:bg-[#234D65] text-white"
+                            className="bg-[#234D65] text-white hover:bg-[#1b3b4d]"
                         >
-                            {isSubmitting ? (<span className="inline-flex items-center"><span className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent mr-2"></span>Renouvellement...</span>) : 'Renouveler'}
+                            {isSubmitting ? (<span className="inline-flex items-center"><Loader2 className="mr-2 h-4 w-4 animate-spin" />Enregistrement...</span>) : 'Enregistrer'}
                         </Button>
-                    </DialogFooter>
-                </DialogContent>
+                    </ModalFooter>
+                </ModalContent>
             </Dialog>
 
             {/* Prévisualisation fiche d'adhésion */}
             <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-                <DialogContent className="sm:max-w-3xl shadow-2xl border-0">
-                    <DialogHeader>
-                        <DialogTitle className="text-xl font-bold text-gray-900">Fiche d'adhésion</DialogTitle>
-                        <DialogDescription className="text-gray-600">Prévisualisation du PDF</DialogDescription>
-                    </DialogHeader>
+                <ModalContent size="xl">
+                    <ModalHeader icon={FileText} title="Fiche d'adhésion" description="Prévisualisation du PDF" />
+                    <ModalBody>
                     <div className="hidden md:block">
                         {previewUrl && (
                           <iframe
@@ -356,7 +413,7 @@ export default function SubscriptionList() {
                     <div className="md:hidden space-y-3">
                         <p className="text-sm text-gray-600">La prévisualisation sur mobile peut être limitée.</p>
                         <div className="flex gap-2">
-                            <Button onClick={() => { if (previewUrl) window.open(previewUrl, '_blank', 'noopener,noreferrer') }} className="bg-[#234D65] hover:bg-[#234D65] text-white">Ouvrir</Button>
+                            <Button onClick={() => { if (previewUrl) window.open(previewUrl, '_blank', 'noopener,noreferrer') }} className="bg-[#234D65] text-white hover:bg-[#1b3b4d]">Ouvrir</Button>
                             {previewUrl && (
                               <Button
                                 variant="outline"
@@ -371,10 +428,11 @@ export default function SubscriptionList() {
                             )}
                         </div>
                     </div>
-                    <DialogFooter>
+                    </ModalBody>
+                    <ModalFooter>
                         <Button variant="outline" onClick={() => setPreviewOpen(false)}>Fermer</Button>
-                    </DialogFooter>
-                </DialogContent>
+                    </ModalFooter>
+                </ModalContent>
             </Dialog>
         </div>
         {/* Modal fiche d'adhésion */}
