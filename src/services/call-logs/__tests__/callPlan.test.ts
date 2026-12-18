@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { createCallPlanBatch, listOverdueCallPlans, listCallPlans, rescheduleCallPlan } from '../callPlan'
+import { createCallPlanBatch, listOverdueCallPlans, listCallPlans, listPlannedCallBatches, rescheduleCallPlan } from '../callPlan'
 
 const store = vi.hoisted(() => ({ data: new Map<string, Record<string, any>>(), next: 0, writes: vi.fn() }))
 vi.mock('@/firebase/firestore', () => ({ db: {} }))
@@ -17,7 +17,14 @@ vi.mock('firebase/firestore', () => {
     }),
     writeBatch: () => {
       const writes: Array<() => void> = []
-      return { set: (ref: { id: string }, data: Record<string, any>) => writes.push(() => store.data.set(ref.id, data)), commit: async () => writes.forEach((write) => write()) }
+      return {
+        set: (ref: { id: string }, data: Record<string, any>) => writes.push(() => store.data.set(ref.id, data)),
+        update: (ref: { id: string }, updates: Record<string, any>) => writes.push(() => {
+          store.writes(ref.id, updates)
+          store.data.set(ref.id, { ...store.data.get(ref.id), ...updates })
+        }),
+        commit: async () => writes.forEach((write) => write()),
+      }
     },
     runTransaction: async (_db: unknown, action: (tx: unknown) => Promise<unknown>) => {
       const writes: Array<() => void> = []
@@ -105,5 +112,58 @@ describe('création après des reports', () => {
     expect(store.data.size).toBe(2)
     expect(await createCallPlanBatch({ scheduledDate: '2026-12-10', targets: [target], createdById: 'super-1', createdByName: 'Admin' })).toBe(0)
     expect(store.data.get('ancien-id')?.rescheduleHistory).toHaveLength(1)
+  })
+})
+
+describe('versements en retard et à venir dans le même lot', () => {
+  const upcoming = { ...target, totalOverdue: 0, overdueCount: 0, maxDaysOverdue: 0, reason: 'upcoming' as const, upcomingAmount: 50_000, upcomingCount: 1, nextDueDate: '2026-11-20' }
+  const creator = { createdById: 'super-1', createdByName: 'Admin' }
+
+  it('ajoute à un lot existant, à sa date et avec son agent', async () => {
+    store.data.set('a', plan('2026-11-12', { personKey: 'uid:autre' }))
+    const added = await createCallPlanBatch({ ...creator, batchId: 'lot-1', scheduledDate: '2026-11-30', targets: [upcoming] })
+    expect(added).toBe(1)
+    const created = [...store.data.entries()].find(([id]) => id !== 'a')![1]
+    expect(created).toMatchObject({ batchId: 'lot-1', scheduledDate: '2026-11-12', assignee, reason: 'upcoming', upcomingAmount: 50_000 })
+  })
+
+  it('fusionne une échéance à venir dans l’appel de retard de la même personne', async () => {
+    store.data.set('a', plan('2026-11-12'))
+    expect(await createCallPlanBatch({ ...creator, batchId: 'lot-1', scheduledDate: '2026-11-12', targets: [upcoming] })).toBe(1)
+    expect(store.data.size).toBe(1)
+    expect(store.data.get('a')).toMatchObject({ totalOverdue: 100_000, overdueCount: 2, upcomingAmount: 50_000, upcomingCount: 1, nextDueDate: '2026-11-20' })
+    expect(store.data.get('a')?.reason).toBeUndefined()
+    // Ajouter à nouveau la même chose ne change rien.
+    expect(await createCallPlanBatch({ ...creator, batchId: 'lot-1', scheduledDate: '2026-11-12', targets: [upcoming] })).toBe(0)
+  })
+
+  it('fusionne un retard dans un rappel avant échéance, et les doublons d’une même sélection', async () => {
+    store.data.set('a', plan('2026-11-12', { ...upcoming, batchId: 'lot-1' }))
+    expect(await createCallPlanBatch({ ...creator, batchId: 'lot-1', scheduledDate: '2026-11-12', targets: [target] })).toBe(1)
+    expect(store.data.get('a')).toMatchObject({ reason: 'overdue', totalOverdue: 100_000, overdueCount: 2, maxDaysOverdue: 10, upcomingAmount: 50_000 })
+
+    expect(await createCallPlanBatch({ ...creator, scheduledDate: '2026-11-15', targets: [{ ...upcoming }, { ...target, reason: 'overdue' as const }] })).toBe(1)
+    const merged = [...store.data.values()].find((item) => item.scheduledDate === '2026-11-15')
+    expect(merged).toMatchObject({ reason: 'overdue', totalOverdue: 100_000, upcomingAmount: 50_000 })
+  })
+
+  it('ne rouvre pas un appel déjà effectué et refuse un lot sans appel à faire', async () => {
+    store.data.set('a', plan('2026-11-12', { status: 'completed' }))
+    await expect(createCallPlanBatch({ ...creator, batchId: 'lot-1', scheduledDate: '2026-11-12', targets: [upcoming] })).rejects.toThrow('plus d’appel')
+    store.data.set('b', plan('2026-11-12', { personKey: 'uid:autre' }))
+    expect(await createCallPlanBatch({ ...creator, batchId: 'lot-1', scheduledDate: '2026-11-12', targets: [upcoming] })).toBe(0)
+    expect(store.data.get('a')?.upcomingAmount).toBeUndefined()
+  })
+
+  it('liste les lots encore à effectuer, du plus proche au plus lointain', async () => {
+    store.data.set('a', plan('2026-11-20'))
+    store.data.set('b', plan('2026-11-20', { personKey: 'uid:2', product: 'Caisse spéciale' }))
+    store.data.set('c', plan('2026-11-10', { batchId: 'lot-2', assignee: undefined }))
+    store.data.set('d', plan('2026-11-01', { batchId: 'lot-passe' }))
+    store.data.set('e', plan('2026-11-20', { batchId: 'lot-fini', status: 'completed' }))
+    expect(await listPlannedCallBatches('2026-11-08')).toEqual([
+      { batchId: 'lot-2', scheduledDate: '2026-11-10', assignee: undefined, plannedCount: 1, products: ['Crédit Spéciale'] },
+      { batchId: 'lot-1', scheduledDate: '2026-11-20', assignee, plannedCount: 2, products: ['Crédit Spéciale', 'Caisse spéciale'] },
+    ])
   })
 })

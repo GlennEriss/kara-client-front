@@ -20,6 +20,7 @@ const ADMIN_ROUTE_PREFIXES = [
     '/dashboard',
     '/bilans-financiers',
     '/aide',
+    '/rapports-activite',
     '/memberships',
     '/membership-requests',
     '/groups',

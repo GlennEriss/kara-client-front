@@ -22,6 +22,8 @@ export function mobileCapabilities(access: ResolvedAdminAccess) {
     dashboard: !access.isAgent,
     calendar: canWithAccess(access, 'calendar.view'),
     amounts: access.restrictedRole !== 'AgentRecouvrement',
+    /** Planifier des lots d'appels depuis le calendrier (Super Admin, comme sur le site). */
+    callPlanning: access.isSuperAdmin && canWithAccess(access, 'calendar.view'),
     sections: Object.fromEntries(mobileSections.map(section => [section.key, (!section.superAdminOnly || access.isSuperAdmin) && (!section.permission || canWithAccess(access, section.permission)) && !adminAccessRedirect(section.path, access)])),
     finance: Object.fromEntries([['caisse-speciale','caisseSpeciale'],['caisse-imprevue','caisseImprevue'],['credit-speciale','creditSpeciale'],['credit-fixe','creditFixe'],['caisse-aide','creditAide']].map(([key,prefix])=>[key, access.restrictedRole !== 'AgentRecouvrement' && canWithAccess(access, `${prefix}.view`)])),
   }

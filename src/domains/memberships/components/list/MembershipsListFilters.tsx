@@ -2,14 +2,16 @@
 
 import MemberFilters from '@/components/memberships/MemberFilters'
 import type { UserFilters } from '@/types/types'
-import type { MembersTab } from '@/domains/memberships/services/MembershipsListService'
+import type { MembersSituation, MembersTypeTab } from '@/domains/memberships/services/MembershipsListService'
 
 interface MembershipsListFiltersProps {
   filters: UserFilters
   onFiltersChange: (filters: UserFilters) => void
   onReset: () => void
-  activeTab?: MembersTab
-  onTabChange?: (tab: MembersTab) => void
+  activeTab?: MembersTypeTab
+  onTabChange?: (tab: MembersTypeTab) => void
+  situation?: MembersSituation
+  onSituationChange?: (situation: MembersSituation) => void
 }
 
 /**
@@ -27,6 +29,8 @@ export function MembershipsListFilters({
   onReset,
   activeTab,
   onTabChange,
+  situation,
+  onSituationChange,
 }: MembershipsListFiltersProps) {
   return (
     <MemberFilters
@@ -35,6 +39,8 @@ export function MembershipsListFilters({
       onReset={onReset}
       activeTab={activeTab}
       onTabChange={onTabChange}
+      situation={situation}
+      onSituationChange={onSituationChange}
     />
   )
 }

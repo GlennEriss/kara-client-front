@@ -448,6 +448,79 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Rapports d'activité : chaque admin résume sa journée, sa semaine ou son
+    // mois. Lecture : super admin pour tous, sinon ses propres rapports.
+    // Correction seulement le jour d'écriture (editableUntil = minuit, Gabon).
+    match /activityReports/{reportId} {
+      function validActivitySection(sections, key, required) {
+        return (required && sections[key] is string && sections[key].size() > 0 && sections[key].size() <= 3000) ||
+          (!required && (!(key in sections) || (sections[key] is string && sections[key].size() <= 3000)));
+      }
+      function validActivitySections(sections) {
+        return sections is map &&
+          sections.keys().hasOnly(['done', 'results', 'difficulties', 'recommendations', 'nextSteps']) &&
+          validActivitySection(sections, 'done', true) &&
+          validActivitySection(sections, 'results', false) &&
+          validActivitySection(sections, 'difficulties', false) &&
+          validActivitySection(sections, 'recommendations', false) &&
+          validActivitySection(sections, 'nextSteps', false);
+      }
+      allow read: if isSuperAdmin() || (isAdmin() && resource.data.authorId == request.auth.uid);
+      allow create: if isAdmin() &&
+        request.resource.data.keys().hasOnly([
+          'authorId', 'authorEmail', 'authorName', 'periodType', 'periodStart', 'periodEnd',
+          'sections', 'writtenOn', 'createdAt', 'updatedAt', 'editableUntil'
+        ]) &&
+        request.resource.data.authorId == request.auth.uid &&
+        request.resource.data.periodType in ['day', 'week', 'month'] &&
+        request.resource.data.periodStart is string &&
+        request.resource.data.periodStart.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        request.resource.data.periodEnd is string &&
+        request.resource.data.periodEnd.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        request.resource.data.writtenOn is string &&
+        request.resource.data.writtenOn.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        reportId == request.auth.uid + '_' + request.resource.data.periodType + '_' + request.resource.data.periodStart &&
+        request.resource.data.authorName is string &&
+        validActivitySections(request.resource.data.sections) &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.updatedAt == request.time &&
+        request.resource.data.editableUntil is timestamp &&
+        request.resource.data.editableUntil > request.time &&
+        request.resource.data.editableUntil < request.time + duration.value(25, 'h');
+      allow update: if isAdmin() &&
+        resource.data.authorId == request.auth.uid &&
+        request.time < resource.data.editableUntil &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sections', 'updatedAt']) &&
+        validActivitySections(request.resource.data.sections) &&
+        request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    // ==========================================
+    // RELANCES WHATSAPP DES ABONNEMENTS
+    // ==========================================
+    // Trace de chaque relance ouverte par un administrateur : qui, quand, pour
+    // quelle échéance. Lisible par tous les admins (suivi partagé), jamais modifiée.
+    match /subscriptionReminders/{reminderId} {
+      allow read: if isAdmin();
+      allow create: if isAdmin() &&
+        request.resource.data.keys().hasOnly([
+          'memberId', 'memberName', 'phone', 'subscriptionEnd', 'kind', 'channel', 'sentBy', 'sentByName', 'sentAt'
+        ]) &&
+        request.resource.data.memberId is string &&
+        request.resource.data.memberId.size() > 0 &&
+        request.resource.data.memberName is string &&
+        request.resource.data.phone is string &&
+        request.resource.data.subscriptionEnd is string &&
+        request.resource.data.subscriptionEnd.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        request.resource.data.kind in ['expiring', 'expired'] &&
+        request.resource.data.channel == 'whatsapp' &&
+        request.resource.data.sentBy == request.auth.uid &&
+        request.resource.data.sentByName is string &&
+        request.resource.data.sentAt == request.time;
+      allow update, delete: if false;
+    }
+
     // ==========================================
     // BOUTIQUES (annuaire des commerces des membres)
     // ==========================================

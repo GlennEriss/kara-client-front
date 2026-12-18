@@ -42,6 +42,15 @@ export interface PaginatedMembers {
 export interface MemberWithSubscription extends User {
   lastSubscription?: Subscription | null
   isSubscriptionValid?: boolean
+  /** Début du plus ancien abonnement (première adhésion), si une date est connue. */
+  firstSubscriptionStart?: Date | null
+}
+
+/** Garde la plus ancienne des dates connues (les abonnements sans date de début sont ignorés). */
+function earliestDate(current: Date | null | undefined, candidate: Date | null | undefined): Date | null {
+  if (!candidate) return current ?? null
+  if (!current) return candidate
+  return candidate.getTime() < current.getTime() ? candidate : current
 }
 const createMemberDatabaseDefaults = {db,arrayRemove,arrayUnion,collection,doc,getCountFromServer,getDoc,getDocs,limit,orderBy,query,serverTimestamp,startAfter,updateDoc,where};
 export function createMemberDatabase(overrides: Partial<typeof createMemberDatabaseDefaults> = {}) {
@@ -178,6 +187,7 @@ async function enrichWithSubscriptionsBatch(members: User[]): Promise<MemberWith
   const ids = members.map((m) => m.id).filter(Boolean) as string[]
 
   const subsByUser = new Map<string, Subscription[]>()
+  const firstStartByUser = new Map<string, Date | null>()
 
   // Firestore "in" est limité à 10 valeurs → découper en paquets de 10
   const chunks: string[][] = []
@@ -202,6 +212,7 @@ async function enrichWithSubscriptionsBatch(members: User[]): Promise<MemberWith
             updatedAt: convertFirestoreDate(subData.updatedAt) || new Date(),
           } as Subscription
           const uid = String(subData.userId)
+          firstStartByUser.set(uid, earliestDate(firstStartByUser.get(uid), dateStart))
           const list = subsByUser.get(uid) || []
           list.push(sub)
           subsByUser.set(uid, list)
@@ -218,7 +229,8 @@ async function enrichWithSubscriptionsBatch(members: User[]): Promise<MemberWith
     )
     const lastSubscription = subs[0] || null
     const isSubscriptionValid = lastSubscription ? lastSubscription.dateEnd > now : false
-    return { ...member, lastSubscription, isSubscriptionValid } as MemberWithSubscription
+    const firstSubscriptionStart = firstStartByUser.get(member.id as string) ?? null
+    return { ...member, lastSubscription, isSubscriptionValid, firstSubscriptionStart } as MemberWithSubscription
   })
 }
 
@@ -537,6 +549,7 @@ async function getMemberWithSubscription(userId: string): Promise<MemberWithSubs
     // Récupérer les subscriptions directement via requête sur la collection
     let lastSubscription: Subscription | null = null
     let isSubscriptionValid = false
+    let firstSubscriptionStart: Date | null = null
 
     try {
       // Requête pour récupérer toutes les subscriptions de cet utilisateur
@@ -556,6 +569,7 @@ async function getMemberWithSubscription(userId: string): Promise<MemberWithSubs
           // ✅ Fallback : supporter startDate/endDate (ancien format) et dateStart/dateEnd (nouveau format)
           const dateStart = convertFirestoreDate(subData.dateStart) || convertFirestoreDate(subData.startDate)
           const dateEnd = convertFirestoreDate(subData.dateEnd) || convertFirestoreDate(subData.endDate)
+          firstSubscriptionStart = earliestDate(firstSubscriptionStart, dateStart)
           
           subscriptions.push({
             id: doc.id,
@@ -619,7 +633,8 @@ async function getMemberWithSubscription(userId: string): Promise<MemberWithSubs
     return {
       ...member,
       lastSubscription,
-      isSubscriptionValid
+      isSubscriptionValid,
+      firstSubscriptionStart,
     }
   } catch (error) {
     console.error('Erreur lors de la récupération du membre avec subscription:', error)

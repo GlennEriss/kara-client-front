@@ -9,6 +9,7 @@ import {
   deleteCallPlan,
   listCallPlans,
   listOverdueCallPlans,
+  listPlannedCallBatches,
   rescheduleCallPlan,
   type RescheduleCallPlanRequest,
   type CallPlanAssignee,
@@ -21,6 +22,17 @@ const QUERY_KEY = 'call-plans'
 export function useOverdueCallPlans() {
   const today = callPlanToday()
   return useQuery({ queryKey: [QUERY_KEY, 'overdue', today], queryFn: () => listOverdueCallPlans(today), staleTime: 20_000 })
+}
+
+/** Lots encore à effectuer, que l'on peut compléter avec d'autres appels. */
+export function usePlannedCallBatches(enabled = true) {
+  const today = callPlanToday()
+  return useQuery({
+    queryKey: [QUERY_KEY, 'planned-batches', today],
+    queryFn: () => listPlannedCallBatches(today),
+    staleTime: 20_000,
+    enabled,
+  })
 }
 
 export function useRescheduleCallPlan() {
@@ -63,16 +75,20 @@ export function useScheduleCallBatch() {
       targets,
       assignee,
       sourceCallLogId,
+      batchId,
     }: {
       scheduledDate: string
       targets: CallPlanTarget[]
       assignee?: CallPlanAssignee
       sourceCallLogId?: string
+      /** Lot existant à compléter. */
+      batchId?: string
     }) => createCallPlanBatch({
       scheduledDate,
       targets,
       assignee,
       sourceCallLogId,
+      batchId,
       createdById: user?.uid ?? 'inconnu',
       createdByEmail: user?.email ?? undefined,
       createdByName: user?.displayName?.trim() || user?.email || 'Super administrateur',
@@ -84,10 +100,12 @@ export function useScheduleCallBatch() {
         module: 'recouvrement',
         moduleLabel: 'Recouvrement',
         targetType: 'lot-appels',
-        description: `Planification de ${count} appel${count > 1 ? 's' : ''} pour le ${variables.scheduledDate}`,
+        targetId: variables.batchId,
+        description: `${variables.batchId ? 'Ajout au lot de' : 'Planification de'} ${count} appel${count > 1 ? 's' : ''} pour le ${variables.scheduledDate}`,
         metadata: {
           scheduledDate: variables.scheduledDate,
           count,
+          batchId: variables.batchId,
           assignee: variables.assignee?.name ?? 'Non attribué',
         },
       })

@@ -70,6 +70,9 @@ export const firebaseCollectionNames = {
     callPlans: "callPlans",
     // Rapport du jour des chargés de relance (un par compte et par jour)
     callReports: "callReports",
+    activityReports: "activityReports",
+    // Relances WhatsApp des abonnements (qui, quand, pour quelle échéance)
+    subscriptionReminders: "subscriptionReminders",
 }
 
 // Export également en majuscules pour compatibilité

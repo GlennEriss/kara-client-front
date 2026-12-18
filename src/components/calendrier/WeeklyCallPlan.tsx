@@ -11,16 +11,15 @@ import { useMyAccess } from '@/hooks/useMyAccess'
 import type { CallPlanItem } from '@/services/call-logs/callPlan'
 import { addDays, addWeeks, differenceInCalendarWeeks, format, startOfWeek } from 'date-fns'
 import { fr } from 'date-fns/locale'
-import { CalendarClock, ChevronLeft, ChevronRight, Eye, ListChecks, Loader2, NotebookPen, PhoneCall, Trash2, UserRound } from 'lucide-react'
+import { CalendarClock, ChevronLeft, ChevronRight, Eye, ListChecks, Loader2, PhoneCall, Trash2, UserRound } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { LogCallModal, type CallTarget } from './LogCallModal'
 import { useShownAmount } from './useShownAmount'
 import { CallPlanScheduleStatus } from './CallPlanScheduleStatus'
 import { RescheduleCallPlanModal, type RescheduleTarget } from './RescheduleCallPlanModal'
-import { callPlanToday } from '@/utils/call-plan-dates'
+import { callPlanToday, upcomingCallSituation } from '@/utils/call-plan-dates'
 import { CalendarTablePagination, useCalendarPagination } from './CalendarTablePagination'
-import { CallReportsPanel, MyCallReportBar } from './CallReports'
 
 const dateKey = (date: Date) => format(date, 'yyyy-MM-dd')
 
@@ -35,17 +34,21 @@ const callTargetOf = (item: CallPlanItem): CallTarget => ({
   totalOverdue: item.totalOverdue,
   overdueCount: item.overdueCount,
   maxDaysOverdue: item.maxDaysOverdue,
+  reason: item.reason,
+  upcomingAmount: item.upcomingAmount,
+  upcomingCount: item.upcomingCount,
+  nextDueDate: item.nextDueDate,
   phone: item.phone,
   whatsappNumber: item.whatsappNumber,
 })
 
-type CallPlanView = 'schedule' | 'batches' | 'overdue' | 'reports'
+type CallPlanView = 'schedule' | 'batches' | 'overdue'
 
 const isPlanDate = (value?: string | null): value is string => !!value && /^\d{4}-\d{2}-\d{2}$/.test(value)
 
 /**
- * `initialView` / `initialDate` : ouverture directe (ex. notification d'un
- * rapport de relance → onglet Rapports sur la bonne semaine).
+ * `initialView` / `initialDate` : ouverture directe sur une vue et un jour.
+ * Les rapports de travail sont dans la section Rapports d'activité.
  */
 export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: CallPlanView; initialDate?: string | null } = {}) {
   const shownAmount = useShownAmount()
@@ -83,9 +86,9 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
     }
   }, [weekOffset, todayKey, weekDays, selectedDate])
 
-  // Rapports et suivi des lots : réservés au super administrateur.
+  // Suivi des lots : réservé au super administrateur.
   useEffect(() => {
-    if (!accessLoading && !isSuperAdmin && (viewMode === 'reports' || viewMode === 'batches')) setViewMode('schedule')
+    if (!accessLoading && !isSuperAdmin && viewMode === 'batches') setViewMode('schedule')
   }, [accessLoading, isSuperAdmin, viewMode])
 
   const goToDate = (date: string) => {
@@ -172,13 +175,6 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
               >
                 <ListChecks className="h-4 w-4" /> Suivi des lots
               </Button>}
-              {isSuperAdmin && <Button
-                size="sm"
-                variant={viewMode === 'reports' ? 'default' : 'ghost'}
-                onClick={() => setViewMode('reports')}
-              >
-                <NotebookPen className="h-4 w-4" /> Rapports
-              </Button>}
             </div>
           <div className="flex flex-wrap items-center justify-between gap-2 sm:justify-end">
             <Button size="icon-sm" variant="outline" onClick={() => setWeekOffset((value) => value - 1)} title="Semaine précédente">
@@ -224,10 +220,6 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
           })}
           </div>}
 
-          {viewMode === 'schedule' && !isSuperAdmin && (
-            <MyCallReportBar date={selectedDate} todayKey={todayKey} hasPlans={selectedPlans.length > 0} />
-          )}
-
           <div className="min-w-0 rounded-xl border border-gray-100">
           <Table topScroll floatingScroll>
             <TableHeader className="bg-gray-50">
@@ -269,8 +261,25 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
                     </span>
                   </TableCell>
                   <TableCell>
-                    <div className="text-sm font-medium text-gray-900">{shownAmount(plan.totalOverdue)} FCFA</div>
-                    <div className="text-xs text-gray-500">{plan.overdueCount} retard{plan.overdueCount > 1 ? 's' : ''} • {plan.maxDaysOverdue} j max</div>
+                    {plan.reason === 'upcoming' ? (
+                      <>
+                        <div className="text-sm font-medium text-gray-900">{shownAmount(plan.upcomingAmount ?? 0)} FCFA</div>
+                        <div className="text-xs text-amber-700">
+                          {upcomingCallSituation(plan.upcomingCount ?? 1, plan.nextDueDate)}
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="text-sm font-medium text-gray-900">{shownAmount(plan.totalOverdue)} FCFA</div>
+                        <div className="text-xs text-gray-500">{plan.overdueCount} retard{plan.overdueCount > 1 ? 's' : ''} • {plan.maxDaysOverdue} j max</div>
+                        {plan.upcomingAmount != null && (
+                          // Appel fusionné : la même personne a aussi des échéances à venir.
+                          <div className="text-xs text-amber-700">
+                            + {shownAmount(plan.upcomingAmount)} FCFA à venir • {upcomingCallSituation(plan.upcomingCount ?? 1, plan.nextDueDate)}
+                          </div>
+                        )}
+                      </>
+                    )}
                   </TableCell>
                   <TableCell>
                     <CallPlanScheduleStatus plan={plan} />
@@ -371,15 +380,6 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
             </Table>
             {!isLoading && <CalendarTablePagination pagination={batchesPagination} />}
           </div>
-        )}
-
-        {viewMode === 'reports' && isSuperAdmin && (
-          <CallReportsPanel
-            startDate={dateKey(weekDays[0])}
-            endDate={dateKey(weekDays[6])}
-            periodLabel={`${format(weekDays[0], 'dd/MM/yyyy')} au ${format(weekDays[6], 'dd/MM/yyyy')}`}
-            focusDate={isPlanDate(initialDate) ? initialDate : undefined}
-          />
         )}
 
         <LogCallModal

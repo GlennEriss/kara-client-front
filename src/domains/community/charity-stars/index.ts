@@ -12,5 +12,6 @@ export {
   useCharityStarsMany,
   useDeductCharityStar,
   useMemberCharityStars,
+  useStarredMembers,
 } from './hooks/useCharityStars'
 export { CharityStarsService } from './services/CharityStarsService'

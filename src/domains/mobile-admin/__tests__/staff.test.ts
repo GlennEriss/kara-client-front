@@ -371,3 +371,33 @@ describe('lot 6 administration, agents et relances', () => {
     )
   })
 })
+
+describe('appel planifié avant échéance', () => {
+  it('affiche le motif et la situation à venir, sans retard nul', async () => {
+    const { staffRow, staffExportRow } = await import('../server/staff-presentation')
+    const row = staffRow('calls', {
+      id: 'p1',
+      name: 'Jeanne',
+      scheduledDate: '2026-12-20',
+      reason: 'upcoming',
+      totalOverdue: 0,
+      overdueCount: 0,
+      maxDaysOverdue: 0,
+      upcomingAmount: 45000,
+      upcomingCount: 2,
+      nextDueDate: '2026-12-24',
+    })
+    expect(row).toMatchObject({
+      reason: 'Rappel avant échéance',
+      situation: '2 échéances à venir • 1re le 24/12/2026',
+      totalOverdue: undefined,
+    })
+    expect(staffExportRow('calls', row)).toMatchObject({ Motif: 'Rappel avant échéance', 'Montant à venir (FCFA)': 45000 })
+
+    const overdue = staffRow('calls', { id: 'p2', name: 'Paul', scheduledDate: '2026-12-20', reason: 'overdue', totalOverdue: 1000 })
+    expect(overdue).toMatchObject({ reason: 'Retard', totalOverdue: 1000 })
+
+    const merged = staffRow('calls', { id: 'p3', name: 'Awa', scheduledDate: '2026-12-20', reason: 'overdue', totalOverdue: 1000, upcomingAmount: 5000, upcomingCount: 1, nextDueDate: '2026-12-24' })
+    expect(merged).toMatchObject({ reason: 'Retard + rappel avant échéance', totalOverdue: 1000, upcomingAmount: 5000, situation: '1 échéance à venir • le 24/12/2026' })
+  })
+})

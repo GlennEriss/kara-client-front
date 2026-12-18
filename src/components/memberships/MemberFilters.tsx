@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/select'
 import { useCompanies } from '@/domains/infrastructure/references/hooks/useCompanies'
 import { useProfessions } from '@/domains/infrastructure/references/hooks/useProfessions'
-import type { MembersTab } from '@/domains/memberships/services/MembershipsListService'
+import type { MembersSituation, MembersTypeTab } from '@/domains/memberships/services/MembershipsListService'
 import { useAddresses } from '@/hooks/useAddresses'
 import { useDebounce } from '@/hooks/useDebounce'
 import { MEMBERSHIP_TYPE_LABELS, MembershipType, UserFilters } from '@/types/types'
@@ -37,11 +37,15 @@ interface MemberFiltersProps {
   filters: UserFilters
   onFiltersChange: (filters: UserFilters) => void
   onReset: () => void
-  activeTab?: MembersTab
-  onTabChange?: (tab: MembersTab) => void
+  /** Onglet de type de membre : il verrouille le filtre « Type de membre ». */
+  activeTab?: MembersTypeTab
+  onTabChange?: (tab: MembersTypeTab) => void
+  /** Situation choisie dans les pastilles de la liste. */
+  situation?: MembersSituation
+  onSituationChange?: (situation: MembersSituation) => void
 }
 
-const MemberFilters = ({ filters, onFiltersChange, onReset, activeTab, onTabChange }: MemberFiltersProps) => {
+const MemberFilters = ({ filters, onFiltersChange, onReset, activeTab, onTabChange, situation = 'all', onSituationChange }: MemberFiltersProps) => {
   const [searchTerm, setSearchTerm] = useState(filters.searchQuery || '')
   const [isExpanded, setIsExpanded] = useState(false)
 
@@ -49,9 +53,6 @@ const MemberFilters = ({ filters, onFiltersChange, onReset, activeTab, onTabChan
   const isTabLocked = activeTab && activeTab !== 'all'
   const lockedMembershipType = isTabLocked && (activeTab === 'adherents' || activeTab === 'bienfaiteurs' || activeTab === 'sympathisants')
     ? activeTab === 'adherents' ? 'adherant' : activeTab === 'bienfaiteurs' ? 'bienfaiteur' : 'sympathisant'
-    : null
-  const lockedSubscriptionStatus = isTabLocked && (activeTab === 'abonnement-valide' || activeTab === 'abonnement-invalide')
-    ? activeTab === 'abonnement-valide' ? 'valid' : 'invalid'
     : null
 
   // Fonction pour revenir au tab "all" si un filtre verrouillé est modifié
@@ -90,22 +91,11 @@ const MemberFilters = ({ filters, onFiltersChange, onReset, activeTab, onTabChan
     })
   }
 
-  const handleSubscriptionStatusChange = (value: string) => {
-    // Si le filtre est verrouillé par le tab, revenir au tab "all"
-    if (lockedSubscriptionStatus && value !== lockedSubscriptionStatus && value !== 'all') {
-      handleLockedFilterChange()
-      return
-    }
-
-    if (value === 'all') {
-      const { isActive, ...otherFilters } = filters
-      onFiltersChange(otherFilters)
-    } else {
-      onFiltersChange({
-        ...filters,
-        isActive: value === 'valid'
-      })
-    }
+  // Même choix que les pastilles « Autres listes » : un seul choix à la fois,
+  // donc le type revient sur « Tous ».
+  const handleSituationChange = (value: string) => {
+    if (value !== 'all' && activeTab && activeTab !== 'all') onTabChange?.('all')
+    onSituationChange?.(value as MembersSituation)
   }
 
   const handleCarOwnershipChange = (value: string) => {
@@ -182,7 +172,6 @@ const MemberFilters = ({ filters, onFiltersChange, onReset, activeTab, onTabChan
   const getActiveFiltersCount = () => {
     let count = 0
     if (filters.membershipType?.length) count++
-    if (filters.isActive !== undefined) count++
     if (filters.hasCar !== undefined) count++
     if (filters.searchQuery) count++
     if (filters.province) count++
@@ -206,7 +195,7 @@ const MemberFilters = ({ filters, onFiltersChange, onReset, activeTab, onTabChan
                 {getActiveFiltersCount()}
               </Badge>
             )}
-            {isTabLocked && (
+            {lockedMembershipType && (
               <Badge variant="outline" className="ml-2 text-xs bg-blue-50 text-blue-700 border-blue-200">
                 Verrouillé par l'onglet
               </Badge>
@@ -301,48 +290,27 @@ const MemberFilters = ({ filters, onFiltersChange, onReset, activeTab, onTabChan
               </div>
             </div>
 
-            {/* Statut d'abonnement */}
+            {/* Autres listes : même choix que les pastilles de la liste */}
             <div className="space-y-2">
               <label className="text-sm font-medium text-gray-700 flex items-center">
                 <Calendar className="h-4 w-4 mr-1" />
-                Statut d'Abonnement
-                {lockedSubscriptionStatus && (
-                  <Badge variant="outline" className="ml-2 text-xs bg-blue-50 text-blue-700 border-blue-200">
-                    Verrouillé
-                  </Badge>
-                )}
+                Autres listes
               </label>
-              <Select
-                value={
-                  filters.isActive === undefined ? 'all' : 
-                  filters.isActive ? 'valid' : 'invalid'
-                }
-                onValueChange={handleSubscriptionStatusChange}
-                disabled={!!lockedSubscriptionStatus}
-              >
-                <SelectTrigger className={lockedSubscriptionStatus ? 'bg-gray-50 cursor-not-allowed' : ''}>
+              <Select value={situation} onValueChange={handleSituationChange} disabled={!onSituationChange}>
+                <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all" disabled={!!lockedSubscriptionStatus}>
-                    Tous les statuts
-                    {lockedSubscriptionStatus && <span className="ml-1 text-xs text-gray-400">(verrouillé)</span>}
-                  </SelectItem>
-                  <SelectItem value="valid" disabled={lockedSubscriptionStatus === 'invalid'}>
-                    Abonnement valide
-                    {lockedSubscriptionStatus === 'invalid' && <span className="ml-1 text-xs text-gray-400">(verrouillé)</span>}
-                  </SelectItem>
-                  <SelectItem value="invalid" disabled={lockedSubscriptionStatus === 'valid'}>
-                    Abonnement expiré
-                    {lockedSubscriptionStatus === 'valid' && <span className="ml-1 text-xs text-gray-400">(verrouillé)</span>}
-                  </SelectItem>
+                  <SelectItem value="all">Tous (aucun filtre)</SelectItem>
+                  <SelectItem value="abonnement-valide">Abonnement valide</SelectItem>
+                  <SelectItem value="expire-bientot">Expire bientôt (30 jours)</SelectItem>
+                  <SelectItem value="abonnement-expire">Abonnement expiré</SelectItem>
+                  <SelectItem value="sans-abonnement">Sans abonnement</SelectItem>
+                  <SelectItem value="avec-etoiles">Avec étoiles</SelectItem>
+                  <SelectItem value="desactives">Désactivés</SelectItem>
                 </SelectContent>
               </Select>
-              {lockedSubscriptionStatus && (
-                <p className="text-xs text-gray-500 mt-1">
-                  Modifier ce filtre reviendra à l'onglet "Tous"
-                </p>
-              )}
+              <p className="text-xs text-gray-500 mt-1">Même choix que les pastilles « Autres listes » ; remet le type sur « Tous ».</p>
             </div>
 
             {/* Possession de véhicule */}
@@ -549,19 +517,6 @@ const MemberFilters = ({ filters, onFiltersChange, onReset, activeTab, onTabChan
               </Badge>
             ))}
             
-            {filters.isActive !== undefined && (
-              <Badge variant="secondary" className="flex items-center">
-                {filters.isActive ? 'Abonnement valide' : 'Abonnement expiré'}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => handleSubscriptionStatusChange('all')}
-                  className="ml-1 h-4 w-4 p-0"
-                >
-                  <X className="h-3 w-3" />
-                </Button>
-              </Badge>
-            )}
             
             {filters.hasCar !== undefined && (
               <Badge variant="secondary" className="flex items-center">

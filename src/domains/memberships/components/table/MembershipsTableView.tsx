@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { MemberWithSubscription } from '@/db/member.db'
 import { CharityStars, type MemberCharityStars } from '@/domains/community/charity-stars'
+import { SubscriptionReminderButton, type SubscriptionReminder } from '@/domains/memberships/subscription-reminders'
 import { MEMBERSHIP_TYPE_LABELS } from '@/types/types'
 import { format } from 'date-fns'
 import { fr } from 'date-fns/locale'
@@ -38,6 +39,10 @@ interface MembershipsTableViewProps {
   onViewDetails: (memberId: string) => void
   onPreviewAdhesion: (url: string | null) => void
   onGenererIdentifiant?: (memberId: string, matricule: string) => void
+  /** Relances d'abonnement par membre (suivi). */
+  remindersByMember?: Map<string, SubscriptionReminder[]>
+  /** Relance WhatsApp de l'abonnement (abonnement qui expire bientôt ou expiré). */
+  onRemindSubscription?: (member: MemberWithSubscription) => void
   className?: string
 }
 
@@ -153,6 +158,8 @@ export function MembershipsTableView({
   onViewDetails,
   onPreviewAdhesion,
   onGenererIdentifiant,
+  remindersByMember,
+  onRemindSubscription,
   className,
 }: MembershipsTableViewProps) {
   if (isLoading) {
@@ -294,6 +301,15 @@ export function MembershipsTableView({
                 {/* Actions */}
                 <TableCell>
                   <div className="flex items-center gap-2">
+                    {onRemindSubscription && (
+                      <SubscriptionReminderButton
+                        member={member}
+                        reminders={remindersByMember?.get(member.id)}
+                        onRemind={onRemindSubscription}
+                        iconOnly
+                        className="h-8 w-8"
+                      />
+                    )}
                     <Button
                       variant="outline"
                       size="sm"

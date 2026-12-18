@@ -20,6 +20,7 @@ import {
 import { communityRows, communityMatches } from './community-presentation'
 import { agreementBalance } from '@/domains/groups/agreements/agreement-model'
 import { memberRecentForm } from './membership-presentation'
+import { matchesSubscriptionTab, type SubscriptionTab } from '@/domains/memberships/services/MembershipsListService'
 import { mobileHelpRows, filterHelpRows } from './help-presentation'
 import { BirthdaysService } from '@/domains/memberships/services/BirthdaysService'
 import { canWithAccess } from '@/domains/auth/access-policy'
@@ -128,13 +129,6 @@ export async function readRows(
         r.assignee.adminId === caller.claims.uid ||
         r.assignee.email === caller.claims.email,
     )
-  // Rapports du jour : chacun ne voit que les siens, le super admin voit tout.
-  if (
-    module.key === 'calls' &&
-    dataset.key === 'reports' &&
-    !caller.access.isSuperAdmin
-  )
-    data = data.filter((r) => r.authorId === caller.claims.uid)
   if (module.key === 'vehicles' && dataset.key === 'insurance')
     data = data.filter((r) => r.declarationStatus !== 'draft')
   if (isStaff(module.key)) return data.map((row) => staffRow(module.key, row))
@@ -190,6 +184,14 @@ export async function readRows(
       ) || title(a).localeCompare(title(b), 'fr'),
   )
 }
+/** Valeurs du filtre `subscriptionStatus` → onglets d'abonnement du site. */
+const SUBSCRIPTION_STATUS_TABS = {
+  valid: 'abonnement-valide',
+  expiring: 'expire-bientot',
+  expired: 'abonnement-expire',
+  none: 'sans-abonnement',
+} as const satisfies Record<string, SubscriptionTab>
+
 export function filterRows(
   rows: Record<string, any>[],
   input: Record<string, any>,
@@ -301,6 +303,14 @@ export function filterRows(
       String(row.isSubscriptionValid) !== input.isSubscriptionValid
     )
       return false
+    if (
+      input.subscriptionStatus &&
+      !matchesSubscriptionTab(
+        row as never,
+        SUBSCRIPTION_STATUS_TABS[input.subscriptionStatus as keyof typeof SUBSCRIPTION_STATUS_TABS],
+      )
+    )
+      return false
     if (input.birthdayPeriod) {
       const days = Number(row.daysUntil)
       if (input.birthdayPeriod === 'nearby' && days > 30 && days < 358)
@@ -324,7 +334,9 @@ export function filterRows(
     for (const key of ['isPaid', 'isActive', 'hasCar'])
       if (
         input[key] &&
-        String(row[key] ?? row.identity?.[key] ?? false) !== input[key]
+        // Un membre sans champ `isActive` est actif (même règle que le site) :
+        // seul `isActive: false` le range dans « Désactivés ».
+        String(row[key] ?? row.identity?.[key] ?? (key === 'isActive' && moduleKey === 'members')) !== input[key]
       )
         return false
     if (

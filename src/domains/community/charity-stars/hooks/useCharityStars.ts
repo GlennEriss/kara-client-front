@@ -40,6 +40,16 @@ export function useCharityStarsMany(memberIds: string[]) {
   })
 }
 
+/** Membres qui ont au moins une étoile, avec leur solde (onglet de la liste des membres). */
+export function useStarredMembers(enabled = true) {
+  return useQuery<Map<string, number>>({
+    queryKey: ['charity-stars', 'starred-members'],
+    queryFn: () => service.getStarredMembers(),
+    enabled,
+    staleTime: STALE_TIME,
+  })
+}
+
 /** Historique des retraits d'étoiles d'un membre. */
 export function useCharityStarAdjustments(memberId?: string | null) {
   return useQuery<CharityStarAdjustment[]>({

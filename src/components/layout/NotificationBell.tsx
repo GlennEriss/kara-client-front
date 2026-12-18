@@ -128,10 +128,10 @@ function NotificationItem({
     } else if (notification.module === 'vehicule') {
       // Déclaration envoyée par un membre : file « À valider » des véhicules.
       onNavigate(notification.metadata?.prospectId ? '/vehicules/prospection' : notification.type === 'vehicle_declared' ? '/vehicules?vue=a-valider' : '/vehicules')
-    } else if (notification.module === 'recouvrement') {
-      // Rapport du jour d'un chargé de relance : onglet Rapports du planning.
-      const date = typeof notification.metadata?.date === 'string' ? notification.metadata.date : ''
-      onNavigate(`/calendrier?vue=rapports${date ? `&date=${date}` : ''}#call-plan`)
+    } else if (notification.module === 'recouvrement' || notification.module === 'rapports_activite') {
+      // Rapport d'activité (ou ancien rapport du jour) : section Rapports d'activité.
+      const reportId = typeof notification.metadata?.reportId === 'string' ? notification.metadata.reportId : ''
+      onNavigate(reportId ? `/rapports-activite?rapport=${encodeURIComponent(reportId)}` : '/rapports-activite')
     } else if (notification.module === 'boutique') {
       // Boutique soumise par un membre : l'annuaire l'affiche dans sa file
       // « À valider ».
@@ -197,10 +197,10 @@ export default function NotificationBell() {
     useUnreadNotifications(50)
   // Rôles restreints : seulement les notifications de leurs modules (ex. déclarations
   // de véhicules pour le gestionnaire des véhicules).
-  // Les rapports de relance ne concernent que le super administrateur.
+  // Les rapports d'activité ne concernent que le super administrateur.
   const { isAgent, isSuperAdmin, can } = useMyAccess()
   const notifications = allNotifications.filter((notification) => {
-    if (notification.module === 'recouvrement') return isSuperAdmin
+    if (notification.module === 'recouvrement' || notification.module === 'rapports_activite') return isSuperAdmin
     if (!isAgent) return true
     const key =
       notification.type === 'birthday_reminder' ? 'birthdays' : NOTIFICATION_MODULE_PERMISSION[notification.module]

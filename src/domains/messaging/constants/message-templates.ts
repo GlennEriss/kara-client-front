@@ -9,7 +9,7 @@
  * Les variables s'écrivent `{{nomDeLaVariable}}` et sont remplacées à l'envoi.
  */
 
-export type MessageTemplateCategory = 'relance' | 'evenement' | 'adhesion' | 'assurance' | 'groupe' | 'simulation'
+export type MessageTemplateCategory = 'relance' | 'abonnement' | 'evenement' | 'adhesion' | 'assurance' | 'groupe' | 'simulation'
 
 export interface MessageTemplateVariable {
   /** Nom utilisé dans le corps, sans les accolades. */
@@ -29,6 +29,7 @@ export interface MessageTemplateDefinition {
 
 export const MESSAGE_TEMPLATE_CATEGORY_LABELS: Record<MessageTemplateCategory, string> = {
   relance: 'Relances de versement',
+  abonnement: 'Abonnements des membres',
   evenement: 'Vie de l’association',
   adhesion: 'Demandes d’adhésion',
   assurance: 'Assurance véhicule',
@@ -252,6 +253,30 @@ Nous reviendrons vers vous pour organiser la remise. Merci de votre confiance �
     defaultBody: `Bonjour {{nom}}, nous vous informons que votre assurance véhicule{{plaque}}{{compagnie}} a expiré le {{dateFin}}. Merci de la renouveler dans les meilleurs délais. — Association LE KARA`,
   },
 
+  // ── Abonnements des membres ─────────────────────────────────────────────
+  {
+    key: 'subscriptionExpiring',
+    label: 'Abonnement — expire bientôt',
+    description: 'Relance envoyée à un membre dont l’abonnement arrive à expiration.',
+    category: 'abonnement',
+    variables: [
+      V('nom', 'Nom du membre'),
+      V('echeance', 'Formulation de l’échéance : « aujourd’hui », « demain », « dans N jours (le jj/mm/aaaa) »'),
+      V('dateFin', 'Date de fin de l’abonnement (jj/mm/aaaa)'),
+    ],
+    defaultBody: `Bonjour {{nom}}, votre abonnement à l'association LE KARA arrive à expiration {{echeance}}. Pensez à le renouveler pour rester membre actif et garder vos avantages. — Association LE KARA`,
+  },
+  {
+    key: 'subscriptionExpired',
+    label: 'Abonnement — déjà expiré',
+    description: 'Relance envoyée à un membre dont l’abonnement a expiré.',
+    category: 'abonnement',
+    variables: [
+      V('nom', 'Nom du membre'),
+      V('dateFin', 'Date d’expiration de l’abonnement (jj/mm/aaaa)'),
+    ],
+    defaultBody: `Bonjour {{nom}}, votre abonnement à l'association LE KARA a expiré le {{dateFin}}. Pensez à le renouveler pour redevenir membre actif. — Association LE KARA`,
+  },
   // ── Demandes d'adhésion ─────────────────────────────────────────────────
   {
     key: 'membershipRejected',

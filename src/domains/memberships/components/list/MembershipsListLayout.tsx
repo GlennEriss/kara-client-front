@@ -5,6 +5,7 @@ import MemberCard from '@/components/memberships/MemberCard'
 import { useCharityStarsMany } from '@/domains/community/charity-stars'
 import { useMemo } from 'react'
 import { MembershipsTableView } from '../table/MembershipsTableView'
+import type { SubscriptionReminder } from '../../subscription-reminders'
 
 type ViewMode = 'grid' | 'list'
 
@@ -17,6 +18,10 @@ interface MembershipsListLayoutProps {
   onUploadAdhesion?: (member: MemberWithSubscription) => void
   onGenererIdentifiant?: (memberId: string, matricule: string) => void
   isLoading?: boolean
+  /** Relances d'abonnement par membre (suivi). */
+  remindersByMember?: Map<string, SubscriptionReminder[]>
+  /** Relance WhatsApp de l'abonnement d'un membre. */
+  onRemindSubscription?: (member: MemberWithSubscription) => void
 }
 
 export function MembershipsListLayout({
@@ -28,6 +33,8 @@ export function MembershipsListLayout({
   onUploadAdhesion,
   onGenererIdentifiant,
   isLoading = false,
+  remindersByMember,
+  onRemindSubscription,
 }: MembershipsListLayoutProps) {
   // Une seule requête par lot de 30 pour toute la page, plutôt qu'une lecture
   // par ligne affichée.
@@ -45,6 +52,8 @@ export function MembershipsListLayout({
         onViewDetails={onViewDetails}
         onPreviewAdhesion={onPreviewAdhesion}
         onGenererIdentifiant={onGenererIdentifiant}
+        remindersByMember={remindersByMember}
+        onRemindSubscription={onRemindSubscription}
       />
     )
   }
@@ -70,6 +79,8 @@ export function MembershipsListLayout({
             onPreviewAdhesion={onPreviewAdhesion}
             onUploadAdhesion={onUploadAdhesion}
             onGenererIdentifiant={onGenererIdentifiant}
+            subscriptionReminders={remindersByMember?.get(member.id)}
+            onRemindSubscription={onRemindSubscription}
           />
         </div>
       ))}

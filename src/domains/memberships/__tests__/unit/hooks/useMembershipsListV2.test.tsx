@@ -23,10 +23,12 @@ vi.mock('../../../repositories/MembersRepositoryV2', () => ({
 }))
 
 // Mock MembershipsListService
-vi.mock('../../../services/MembershipsListService', () => {
+vi.mock('../../../services/MembershipsListService', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../services/MembershipsListService')>()
   const mockBuildFiltersForTab = vi.fn((filters, tab) => filters)
   
   return {
+    ...actual,
     MembershipsListService: {
       buildFiltersForTab: mockBuildFiltersForTab,
     },
@@ -466,4 +468,114 @@ describe('useMembershipsListV2', () => {
       // La requête devrait être appelée à nouveau avec les nouveaux filtres
       expect(mockGetAll.mock.calls.length).toBeGreaterThanOrEqual(1)
     })
+})
+
+describe('onglets d’abonnement', () => {
+  const NOW = new Date(2026, 11, 18)
+  const inDays = (days: number) => new Date(NOW.getTime() + days * 24 * 60 * 60 * 1000)
+  const member = (id: string, isSubscriptionValid: boolean, dateEnd?: Date) =>
+    ({
+      id,
+      firstName: id,
+      lastName: id,
+      isSubscriptionValid,
+      lastSubscription: dateEnd ? { dateEnd } : null,
+    }) as unknown as MemberWithSubscription
+
+  // 25 membres : les 10 plus récents ont un abonnement valide (dont 3 qui
+  // expirent dans les 30 jours), puis 9 expirés et 6 sans abonnement.
+  const everyone = [
+    ...Array.from({ length: 7 }, (_, i) => member(`valide-${i}`, true, inDays(200))),
+    ...Array.from({ length: 3 }, (_, i) => member(`bientot-${i}`, true, inDays(10 + i))),
+    ...Array.from({ length: 9 }, (_, i) => member(`expire-${i}`, false, inDays(-30))),
+    ...Array.from({ length: 6 }, (_, i) => member(`sans-${i}`, false)),
+  ]
+  const allMembers = (data: MemberWithSubscription[]) => ({
+    getAll: vi.fn(async () => ({ data, pagination: {} }) as unknown as PaginatedMembers),
+  })
+  const ids = (page: PaginatedMembers) => page.data.map((m) => m.id)
+
+  it('cherche dans toute la base, pas seulement la première page', async () => {
+    const { getMembersPageBySubscription } = await import('../../../hooks/useMembershipsListV2')
+    const repository = allMembers(everyone)
+
+    const page1 = await getMembersPageBySubscription(repository, {}, 'abonnement-expire', 1, 5, NOW)
+
+    expect(repository.getAll).toHaveBeenCalledWith({}, 1, 9999)
+    expect(ids(page1)).toEqual(['expire-0', 'expire-1', 'expire-2', 'expire-3', 'expire-4'])
+    expect(page1.pagination).toMatchObject({ currentPage: 1, totalItems: 9, totalPages: 2, hasNextPage: true, hasPrevPage: false })
+
+    const page2 = await getMembersPageBySubscription(repository, {}, 'abonnement-expire', 2, 5, NOW)
+    expect(page2.data).toHaveLength(4)
+    expect(page2.pagination).toMatchObject({ currentPage: 2, hasNextPage: false, hasPrevPage: true })
+  })
+
+  it('range chaque membre dans le bon onglet', async () => {
+    const { getMembersPageBySubscription } = await import('../../../hooks/useMembershipsListV2')
+    const count = async (tab: 'abonnement-valide' | 'expire-bientot' | 'abonnement-expire' | 'sans-abonnement') =>
+      (await getMembersPageBySubscription(allMembers(everyone), {}, tab, 1, 100, NOW)).pagination.totalItems
+
+    expect(await count('abonnement-valide')).toBe(10)
+    expect(await count('expire-bientot')).toBe(3)
+    expect(await count('abonnement-expire')).toBe(9)
+    expect(await count('sans-abonnement')).toBe(6)
+  })
+
+  it('limite le chargement à 1 000 résultats quand une recherche passe par Algolia', async () => {
+    const { getMembersPageBySubscription } = await import('../../../hooks/useMembershipsListV2')
+    const repository = allMembers([])
+
+    const result = await getMembersPageBySubscription(repository, { searchQuery: 'jean' }, 'sans-abonnement', 1, 10, NOW)
+
+    expect(repository.getAll).toHaveBeenCalledWith({ searchQuery: 'jean' }, 1, 1000)
+    expect(result.pagination).toMatchObject({ totalItems: 0, totalPages: 0, hasNextPage: false })
+  })
+
+  it('passe par le chargement complet quand le hook est sur un onglet d’abonnement', async () => {
+    mockGetAll.mockResolvedValue({ data: everyone, pagination: {} })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    )
+
+    const { result } = renderHook(() => useMembershipsListV2({ tab: 'sans-abonnement', page: 1, limit: 10 }), { wrapper })
+
+    await waitFor(() => expect(result.current.data).toBeDefined())
+    expect(mockGetAll).toHaveBeenCalledWith({}, 1, 9999)
+    expect(result.current.data?.pagination.totalItems).toBe(6)
+  })
+
+  it('onglet « Avec étoiles » : seulement les membres étoilés, les plus étoilés d’abord, sur toute la base', async () => {
+    const { getMembersPageWithStars } = await import('../../../hooks/useMembershipsListV2')
+    const repository = allMembers(everyone)
+    const starred = new Map([['sans-1', 1], ['expire-3', 4], ['inconnu', 9], ['sans-5', 2]])
+
+    const page1 = await getMembersPageWithStars(repository, {}, starred, 1, 2)
+
+    expect(repository.getAll).toHaveBeenCalledWith({}, 1, 9999)
+    expect(ids(page1)).toEqual(['expire-3', 'sans-5'])
+    expect(page1.pagination).toMatchObject({ totalItems: 3, totalPages: 2, hasNextPage: true })
+    expect(ids(await getMembersPageWithStars(repository, {}, starred, 2, 2))).toEqual(['sans-1'])
+  })
+
+  it('combine le type (onglet) et la situation (pastille)', async () => {
+    mockGetAll.mockResolvedValue({ data: everyone, pagination: {} })
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    )
+
+    const { result } = renderHook(
+      () => useMembershipsListV2({ tab: 'bienfaiteurs', situation: 'sans-abonnement', page: 1, limit: 10 }),
+      { wrapper },
+    )
+
+    await waitFor(() => expect(result.current.data).toBeDefined())
+    // buildFiltersForTab est simulé ici : on vérifie qu'il reçoit le type, puis
+    // que la situation passe par le chargement complet.
+    const { MembershipsListService } = await import('../../../services/MembershipsListService')
+    expect(MembershipsListService.buildFiltersForTab).toHaveBeenCalledWith({}, 'bienfaiteurs')
+    expect(mockGetAll).toHaveBeenCalledWith({}, 1, 9999)
+    expect(result.current.data?.pagination.totalItems).toBe(6)
+  })
 })

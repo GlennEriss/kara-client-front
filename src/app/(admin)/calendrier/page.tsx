@@ -209,7 +209,7 @@ function CalendrierPageContent() {
         </div>
       </div>}
 
-      {activeTab !== "vehicles" && <div id="call-plan"><WeeklyCallPlan key={`${searchParams.get('vue') ?? ''}:${searchParams.get('date') ?? ''}`} initialView={searchParams.get('vue') === 'rapports' ? 'reports' : undefined} initialDate={searchParams.get('date')} /></div>}
+      {activeTab !== "vehicles" && <div id="call-plan"><WeeklyCallPlan key={`${searchParams.get('vue') ?? ''}:${searchParams.get('date') ?? ''}`} initialDate={searchParams.get('date')} /></div>}
 
       {/* Contenu principal */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">

@@ -29,17 +29,32 @@ describe('présentation des trois sections adhésion natives', () => {
       membershipOverview('members', [
         {
           gender: 'Homme',
-          lastSubscription: { id: 'S1' },
+          membershipType: 'adherant',
+          lastSubscription: { id: 'S1', dateEnd: new Date(Date.now() + 5 * 86400000) },
           isSubscriptionValid: true,
         },
         {
           gender: 'Femme',
+          membershipType: 'bienfaiteur',
+          isActive: false,
           lastSubscription: { id: 'S2' },
           isSubscriptionValid: false,
         },
-        { gender: 'Femme' },
+        { gender: 'Femme', membershipType: 'adherant' },
       ]),
-    ).toEqual({ total: 3, active: 1, expired: 1, noSub: 1, men: 1, women: 2 })
+    ).toEqual({
+      total: 3,
+      active: 1,
+      expired: 1,
+      noSub: 1,
+      men: 1,
+      women: 2,
+      expiringSoon: 1,
+      deactivated: 1,
+      adherant: 2,
+      bienfaiteur: 1,
+      sympathisant: 0,
+    })
   })
   it('charge les noms d’approbateurs une seule fois pour les cartes de la page', async () => {
     const get = vi

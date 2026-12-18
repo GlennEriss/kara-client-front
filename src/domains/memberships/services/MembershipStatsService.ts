@@ -5,6 +5,7 @@
  * et centralise dans un service de domaine réutilisable.
  */
 
+import { isSubscriptionExpiringSoon } from './MembershipsListService'
 import type { MemberWithSubscription, PaginatedMembers } from '@/db/member.db'
 
 /**
@@ -31,6 +32,10 @@ export interface MembershipStatsV2 {
 
   // Stats supplémentaires (comme UserStats)
   inactive?: number // Membres inactifs (basé sur isActive)
+  /** Comptes désactivés (`isActive === false`), comme l'onglet « Désactivés ». */
+  deactivated?: number
+  /** Abonnements valides qui se terminent dans les 30 jours (onglet « Expire bientôt »). */
+  expiringSoon?: number
   withCar?: number // Membres avec véhicule
   withoutCar?: number // Membres sans véhicule
   newThisMonth?: number // Nouveaux membres ce mois
@@ -73,6 +78,8 @@ export class MembershipStatsService {
 
     // Stats supplémentaires (si disponibles dans les données)
     const inactive = membersWithSubscriptions.filter((m) => !m.isActive).length
+    const deactivated = membersWithSubscriptions.filter((m) => m.isActive === false).length
+    const expiringSoon = membersWithSubscriptions.filter((m) => isSubscriptionExpiringSoon(m)).length
     const withCar = membersWithSubscriptions.filter((m) => m.hasCar).length
     const withoutCar = membersWithSubscriptions.filter((m) => !m.hasCar).length
 
@@ -130,6 +137,8 @@ export class MembershipStatsService {
       menPercentage: toPercentage(men),
       womenPercentage: toPercentage(women),
       inactive,
+      deactivated,
+      expiringSoon,
       withCar,
       withoutCar,
       newThisMonth,
@@ -165,6 +174,8 @@ export class MembershipStatsService {
 
     // Stats supplémentaires
     const inactive = members.filter((m) => !m.isActive).length
+    const deactivated = members.filter((m) => m.isActive === false).length
+    const expiringSoon = members.filter((m) => isSubscriptionExpiringSoon(m)).length
     const withCar = members.filter((m) => m.hasCar).length
     const withoutCar = members.filter((m) => !m.hasCar).length
 
@@ -222,6 +233,8 @@ export class MembershipStatsService {
       menPercentage: toPercentage(men),
       womenPercentage: toPercentage(women),
       inactive,
+      deactivated,
+      expiringSoon,
       withCar,
       withoutCar,
       newThisMonth,
@@ -247,6 +260,8 @@ export class MembershipStatsService {
       menPercentage: 0,
       womenPercentage: 0,
       inactive: 0,
+      deactivated: 0,
+      expiringSoon: 0,
       withCar: 0,
       withoutCar: 0,
       newThisMonth: 0,

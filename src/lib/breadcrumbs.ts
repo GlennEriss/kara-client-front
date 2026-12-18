@@ -252,6 +252,7 @@ function resolveBreadcrumbs(pathname: string): BreadcrumbSegment[] {
   if (pathname === '/payments-history') return [TB, { label: 'Historique des paiements' }]
   if (pathname === '/bilans-financiers') return [TB, { label: 'Bilans financiers' }]
   if (pathname === '/aide') return [TB, { label: 'Centre d’aide' }]
+  if (pathname === '/rapports-activite') return [TB, { label: 'Rapports d’activité' }]
 
   if (/^\/contracts-history\/[^/]+$/.test(pathname)) {
     return [TB, CONTRACTS_HISTORY, { label: 'Détails' }]
