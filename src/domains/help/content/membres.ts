@@ -123,7 +123,7 @@ export const membresHelp: HelpTopic = {
   key: 'membres',
   title: 'Membres',
   category: 'Membres',
-  summary: 'La liste des membres de LE KARA et la fiche de chacun : identité, abonnement, contrats, paiements, documents et filleuls.',
+  summary: 'La liste des membres de LE KARA et la fiche de chacun : identité, abonnement, contrats, paiements, documents et filleuls ; les relances d’abonnement, l’export et la désactivation d’un compte.',
   pages: [
     { path: '/memberships', label: 'Membres', summary: 'Retrouver un membre, voir sa fiche, ses contrats, ses paiements et ses documents.' },
   ],
@@ -139,6 +139,15 @@ export const membresHelp: HelpTopic = {
           type: 'text',
           text: 'Chaque membre a un type, choisi à l’approbation de son adhésion : adhérent, bienfaiteur ou sympathisant. Ce type sert de filtre ici et dans le tableau de bord.',
         },
+        {
+          type: 'list',
+          items: [
+            'Au-dessus de la liste, une rangée d’onglets choisit le type : Tous, Adhérents, Bienfaiteurs, Sympathisants.',
+            'En dessous, « Autres listes » propose : Abonnement valide, Expire bientôt, Abonnement expiré, Sans abonnement, Avec étoiles et Désactivés. Chaque choix affiche son nombre de membres.',
+            'Un seul choix est actif à la fois : choisir une liste désélectionne l’onglet de type, et inversement. Une phrase sous les filtres dit en clair ce que la liste affiche.',
+            'Un bandeau « Relances des abonnements » signale les abonnements qui expirent dans les 30 jours et ceux déjà expirés, avec le nombre de membres pas encore relancés.',
+          ],
+        },
       ],
     },
     {
@@ -149,7 +158,7 @@ export const membresHelp: HelpTopic = {
           title: 'Retrouver un membre',
           items: [
             'Cherchez par nom, matricule ou téléphone.',
-            'Filtrez par type de membre, par abonnement (valide, expiré, sans abonnement) ou par sexe.',
+            'Choisissez un type dans les onglets, ou une liste dans « Autres listes » (abonnement valide, expire bientôt, expiré, sans abonnement, avec étoiles, désactivés).',
             'Ouvrez sa fiche depuis la liste.',
           ],
         },
@@ -169,8 +178,39 @@ export const membresHelp: HelpTopic = {
           items: [
             'Ouvrez la fiche du membre, puis « Abonnements ».',
             'Cliquez sur « Renouveler l’abonnement » et renseignez le paiement, la date de début et la fiche signée.',
-            'Vérifiez la période calculée avant de confirmer. L’ancien abonnement reste dans l’historique.',
-            'En cas d’erreur de date, utilisez l’action de modification de la période ; la correction est journalisée.',
+            'Vérifiez la période calculée avant d’enregistrer. L’ancien abonnement reste dans l’historique.',
+            'En cas d’erreur de date, cliquez sur « Corriger la période » sur la carte de l’abonnement ; la correction est journalisée.',
+          ],
+        },
+        {
+          type: 'steps',
+          title: 'Relancer les abonnements par WhatsApp',
+          items: [
+            'Dans le bandeau « Relances des abonnements », cliquez sur « Suivi des relances ».',
+            'Choisissez « Expire bientôt » (fin dans les 30 jours) ou « Abonnement expiré », puis le suivi : À relancer, Déjà relancés ou Tous.',
+            'Cliquez sur « Relancer » pour un membre, ou sur « Relancer le suivant » pour enchaîner : WhatsApp s’ouvre avec le message déjà rempli ; envoyez-le.',
+            'La relance est notée avec sa date et son auteur. Vous pouvez aussi relancer depuis la carte du membre (« Relancer : expire bientôt » ou « Relancer : abonnement expiré »).',
+            'Dans l’application mobile, le même suivi s’ouvre depuis le bandeau de la liste des membres, et le bouton « Relancer » figure sur la carte du membre.',
+          ],
+        },
+        {
+          type: 'steps',
+          title: 'Exporter la liste des membres',
+          items: [
+            'Choisissez d’abord la liste à exporter avec les onglets et « Autres listes » : l’export suit la liste affichée.',
+            'Cliquez sur « Exporter », puis choisissez le format (Excel, CSV ou PDF), le tri, le nombre de membres (« Tous » pour toute la liste) et le filtre véhicule.',
+            'Par défaut, toutes les dates d’adhésion sont prises. Choisissez « Adhésion entre deux dates » pour limiter l’export à une période.',
+            'Le fichier indique pour chaque membre la date de première adhésion, l’état de l’abonnement (Valide, Expire bientôt, Expiré ou Aucun) avec sa date de fin, et sa participation aux deux dernières œuvres de charité organisées (Charité 1 et Charité 2 : Oui ou Non).',
+          ],
+        },
+        {
+          type: 'steps',
+          title: 'Désactiver ou réactiver le compte d’un membre',
+          items: [
+            'Réservé au super administrateur. Ouvrez la fiche du membre et cliquez sur « Désactiver le compte ».',
+            'Indiquez le motif (obligatoire, 3 caractères minimum), puis confirmez.',
+            'La fiche affiche alors un bandeau « Compte désactivé » avec la date, l’auteur et le motif. Pour annuler, cliquez sur « Réactiver le compte » dans ce bandeau.',
+            'Dans l’application mobile, le super administrateur trouve les mêmes actions dans le menu « Actions du dossier » de la fiche du membre.',
           ],
         },
         {
@@ -191,7 +231,10 @@ export const membresHelp: HelpTopic = {
           type: 'definitions',
           items: [
             { term: 'Matricule', text: 'Identifiant unique du membre, attribué à l’adhésion. Il sert à le retrouver partout.' },
-            { term: 'Abonnement', text: 'Valable un an. Un membre dont l’abonnement a expiré apparaît dans « Expirés ».' },
+            { term: 'Abonnement', text: 'Valable un an. Un membre dont l’abonnement a expiré apparaît dans « Abonnement expiré ».' },
+            { term: 'Relance', text: 'Une relance vaut pour l’échéance en cours. Après un renouvellement, le membre redevient « À relancer » pour la fin de son nouvel abonnement. Le texte du message se modifie dans Système > Modèles de messages, catégorie « Abonnements des membres ».' },
+            { term: 'Étoiles', text: 'Une étoile de charité dure six ans. « Avec étoiles » montre les membres qui en ont au moins une en cours, les plus étoilés d’abord.' },
+            { term: 'Compte désactivé', text: 'Le membre ne peut plus se connecter à son espace ni à l’application membre et n’est plus proposé aux relances. Ses données, contrats et versements sont conservés. La désactivation et la réactivation sont inscrites dans le journal d’administration.' },
             { term: 'Position', text: 'La latitude et la longitude de son domicile, si elles ont été relevées.' },
             { term: 'Données liées', text: 'Un membre peut avoir plusieurs contrats, paiements et documents. La fiche les rassemble sans les fusionner : chaque opération reste dans son module d’origine.' },
             { term: 'Droits d’accès', text: 'Les boutons de modification, paiement, document ou export apparaissent selon les permissions du compte connecté.' },
@@ -212,6 +255,18 @@ export const membresHelp: HelpTopic = {
             {
               question: 'Un membre a perdu son mot de passe.',
               answer: 'Dans Demandes d’adhésion, ouvrez son dossier approuvé et utilisez « Générer les identifiants » : un nouveau mot de passe est créé dans un PDF à lui remettre.',
+            },
+            {
+              question: 'Comment empêcher un membre de se connecter ?',
+              answer: 'Le super administrateur désactive son compte depuis sa fiche, avec un motif. Le membre apparaît ensuite dans « Désactivés » ; son compte peut être réactivé à tout moment.',
+            },
+            {
+              question: 'Pourquoi le bouton « Relancer » n’apparaît-il pas pour ce membre ?',
+              answer: 'Son abonnement est encore valide pour plus de 30 jours, il n’a jamais eu d’abonnement, ou son compte est désactivé. Sans numéro de téléphone, le bouton est grisé.',
+            },
+            {
+              question: 'Mon export ne contient pas tous les membres.',
+              answer: 'L’export suit la liste affichée (onglet ou « Autres listes ») et le nombre choisi : choisissez « Tous » pour exporter toute la liste. Vérifiez aussi que la période d’adhésion est sur « Toutes les dates ».',
             },
             {
               question: 'Pourquoi un membre apparaît-il comme expiré ?',

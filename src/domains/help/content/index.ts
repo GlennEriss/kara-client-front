@@ -5,7 +5,7 @@ import { caisseSpecialeHelp } from './caisse-speciale'
 import { creditSpecialeHelp } from './credit-speciale'
 import { creditAideHelp, creditFixeHelp } from './credits-simples'
 import { adhesionsHelp, anniversairesHelp, historiquesHelp, membresHelp } from './membres'
-import { bilansFinanciersHelp, calendrierHelp, tableauDeBordHelp, utiliserAideHelp } from './pilotage'
+import { bilansFinanciersHelp, calendrierHelp, rapportsActiviteHelp, tableauDeBordHelp, utiliserAideHelp } from './pilotage'
 import { placementsHelp } from './placements'
 import {
   administrationHelp,
@@ -25,6 +25,7 @@ import { documentsAssociationHelp, evenementsHelp } from './vie-association'
 export const HELP_TOPICS: HelpTopic[] = [
   tableauDeBordHelp,
   calendrierHelp,
+  rapportsActiviteHelp,
   bilansFinanciersHelp,
   caisseSpecialeHelp,
   caisseImprevueHelp,
