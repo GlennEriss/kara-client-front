@@ -69,6 +69,7 @@ import {
   plain,
   normalized,
 } from './read-model'
+import { plannedCallBatchLabel } from '@/utils/call-plan-dates'
 export const listSchema = z
   .object({
     directorySort: z.enum(['nameAsc', 'nameDesc', 'recent']).optional(),
@@ -290,9 +291,7 @@ export async function getAdminWorkspace(request: NextRequest, key: string) {
     }
     const assetTypes = key === 'vehicles' ? await readInsuranceAssetTypes(access.services.db).catch(() => ({ values: [], inactive: [] })) : undefined
     const actions = adminActions(access.module, dataset)
-      .filter((a) => a.scope === 'workspace' && canAction(access.caller, a))
-      // Comme sur le site : le super admin lit les rapports, il n'en rédige pas.
-      .filter((a) => a.id !== 'report.create' || !access.caller.access.isSuperAdmin)
+      .filter((a) => a.scope === 'workspace' && !a.hiddenInWorkspace && canAction(access.caller, a))
       .map((a) => publicAdminAction(a, undefined, assetTypes))
     const batchMembership = [
       'members',
@@ -467,13 +466,6 @@ export async function readTarget(
     row.assignee.email !== caller.claims.email
   )
     throw Error('Cet appel est attribué à un autre administrateur.')
-  if (
-    module.key === 'calls' &&
-    dataset.key === 'reports' &&
-    !caller.access.isSuperAdmin &&
-    row.authorId !== caller.claims.uid
-  )
-    throw Error('Ce rapport appartient à un autre compte.')
   return row
 }
 export function visibleActions(
@@ -501,12 +493,6 @@ export function visibleActions(
       if (a.id === 'event.location') return row.status === 'poll_open'
       if (a.id === 'event.cancel')
         return !['completed', 'cancelled'].includes(row.status)
-      if (a.id === 'report.update')
-        return (
-          row.authorId === caller.claims.uid &&
-          !!row.editableUntil &&
-          Date.now() < new Date(row.editableUntil).getTime()
-        )
       if (a.id === 'agent.deactivate') return row.actif !== false
       if (a.id === 'agent.reactivate') return row.actif === false
       if (a.id === 'admin.delete') return row.id !== caller.claims.uid
@@ -1037,6 +1023,12 @@ export async function getAdminChoices(request: NextRequest, key: string) {
                     : a.remittances) || [],
               )
       }
+    } else if (input.source === 'callBatches') {
+      // Lots encore à effectuer, pour y ajouter des appels.
+      rows = (await access.services.callPlans.listPlannedCallBatches()).map((batch) => ({
+        id: batch.batchId,
+        name: plannedCallBatchLabel(batch),
+      }))
     } else {
       const collections: Record<string, string> = {
         admins: 'admins',

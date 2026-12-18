@@ -128,13 +128,6 @@ export async function readRows(
         r.assignee.adminId === caller.claims.uid ||
         r.assignee.email === caller.claims.email,
     )
-  // Rapports du jour : chacun ne voit que les siens, le super admin voit tout.
-  if (
-    module.key === 'calls' &&
-    dataset.key === 'reports' &&
-    !caller.access.isSuperAdmin
-  )
-    data = data.filter((r) => r.authorId === caller.claims.uid)
   if (module.key === 'vehicles' && dataset.key === 'insurance')
     data = data.filter((r) => r.declarationStatus !== 'draft')
   if (isStaff(module.key)) return data.map((row) => staffRow(module.key, row))

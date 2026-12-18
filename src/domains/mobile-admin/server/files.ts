@@ -48,7 +48,6 @@ const schema = z
       'refund-template',
       'receipt',
       'official',
-      'report',
     ]),
     format: z.enum(['pdf', 'excel', 'csv']).optional(),
     filters: z.string().max(4000).optional(),
@@ -80,24 +79,6 @@ const flatten = (
               : [],
     ),
   )
-/** Rapports du jour au format PDF de la charte, comme sur le site. */
-async function callReportsPdfPayload(rows: Record<string, any>[], period: string, filename: string) {
-  const { buildCallReportsPdf } = await import('@/components/calendrier/callReportPdf')
-  const { brandLogoFromFile } = await import('@/lib/pdf/brand-pdf-server')
-  const reports = rows.map((r) => ({
-    id: String(r.id),
-    date: String(r.date),
-    authorId: String(r.authorId),
-    authorEmail: r.authorEmail,
-    authorName: String(r.authorName || r.authorEmail || 'Chargé de relance'),
-    text: String(r.text || ''),
-    createdAt: new Date(r.createdAt),
-    updatedAt: new Date(r.updatedAt || r.createdAt),
-    editableUntil: new Date(r.editableUntil),
-  }))
-  const pdf = await buildCallReportsPdf(reports, { period, logo: await brandLogoFromFile() })
-  return payload(Buffer.from(pdf.output('arraybuffer')), 'application/pdf', filename)
-}
 export async function getAdminFile(
   request: NextRequest,
   key: string,
@@ -117,8 +98,6 @@ export async function getAdminFile(
             ? 'groups.manage'
             : 'documents.download',
       ) &&
-      // Rapport du jour : la lecture de la fiche vérifie déjà son auteur.
-      !(input.type === 'report' && key === 'calls' && dataset.key === 'reports') &&
       !(
         input.type === 'export' &&
         ['references', 'geography', 'groups', 'journal'].includes(key) &&
@@ -183,18 +162,6 @@ export async function getAdminFile(
         .parse(input.filters ? JSON.parse(input.filters) : {})
       if (['placements', 'vehicles', 'bienfaiteur'].includes(key))
         validateActivityQuery(filters)
-      if (key === 'calls' && dataset.key === 'reports' && (input.format ?? 'pdf') === 'pdf') {
-        const reports = filterRows(
-          await readRows(access.services, access.module, dataset, access.caller, true),
-          filters,
-          key,
-        )
-        const frenchDay = (value: unknown) => String(value).split('-').reverse().join('/')
-        const period = filters.from && filters.to
-          ? `Du ${frenchDay(filters.from)} au ${frenchDay(filters.to)}`
-          : `${reports.length} rapport(s)`
-        return mobileJson(await callReportsPdfPayload(reports, period, 'LE-KARA-rapports-relance.pdf'))
-      }
       const rows = filterRows(
         await readRows(access.services, access.module, dataset, access.caller, true),
         filters,
@@ -303,10 +270,6 @@ export async function getAdminFile(
       id,
       access.caller,
     )
-    if (key === 'calls' && dataset.key === 'reports' && input.type === 'report') {
-      const [year, month, day] = String(row.date).split('-')
-      return mobileJson(await callReportsPdfPayload([row], `${day}/${month}/${year}`, `rapport-relance-${row.date}.pdf`))
-    }
     if (key === 'placements' && input.type === 'refund-template') {
       const preparation = refundPdfInput.parse(JSON.parse(input.filters || '{}'))
       if (preparation.refundType !== 'EARLY' || !preparation.day) throw Error('Renseignez la date de sortie.')

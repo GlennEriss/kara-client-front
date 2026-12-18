@@ -289,7 +289,6 @@ export const adminModules: AdminModule[] = [
     datasets: [
       { key: 'logs', label: 'Journal', collection: 'callLogs', fields: [] },
       { key: 'plans', label: 'Planning', collection: 'callPlans', fields: [] },
-      { key: 'reports', label: 'Rapports du jour', collection: 'callReports', fields: [] },
     ],
   },
   {

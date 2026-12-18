@@ -20,11 +20,8 @@ import {
   CALL_OUTCOME_LABELS,
   CONTACT_CHANNEL_LABELS,
 } from '@/services/call-logs/callLog'
-import {
-  CALL_REPORT_MAX_LENGTH,
-  callReportNotification,
-} from '@/services/call-logs/callReport'
-import { callPlanToday } from '@/utils/call-plan-dates'
+import { MOBILE_MODULES } from '@/domains/mobile/contracts'
+import { calendarCallTargets } from '@/domains/mobile/server/calendar-call-targets'
 import {
   textField,
   idField,
@@ -498,57 +495,6 @@ export function administrationActions(
     },
   )
   schedule.superAdminOnly = true
-  if (dataset.key === 'reports') {
-    // Rapport du jour : un texte libre par compte et par jour, corrigeable
-    // jusqu'à minuit. Même service et même notification que le site.
-    const reportFields = [
-      {
-        ...textArea('text', 'Rapport du jour'),
-        schema: z.string().trim().min(1, 'Écrivez votre rapport avant de l’envoyer.').max(CALL_REPORT_MAX_LENGTH),
-      },
-    ]
-    const save = async (ctx: AdminContext, text: string) => {
-      const { report, created } = await ctx.services.callReports.saveCallReport({
-        authorId: actor(ctx).id,
-        authorEmail: ctx.caller.claims.email || undefined,
-        authorName: actor(ctx).name,
-        text,
-      })
-      if (created)
-        await ctx.services.notifications
-          .createNotification(callReportNotification(report))
-          .catch(() => {})
-      return { report, created }
-    }
-    return [
-      action(
-        'report.create',
-        'Rédiger le rapport du jour',
-        'calendar.view',
-        reportFields,
-        async (ctx, d) => {
-          const existing = await ctx.services.callReports.getCallReport(actor(ctx).id, callPlanToday())
-          if (existing)
-            throw Error('Votre rapport du jour existe déjà : ouvrez-le pour le modifier.')
-          const { report } = await save(ctx, d.text)
-          return { id: report.id, message: 'Rapport envoyé au super administrateur.' }
-        },
-        { scope: 'workspace' },
-      ),
-      action(
-        'report.update',
-        'Modifier le rapport',
-        'calendar.view',
-        reportFields,
-        async (ctx, d) => {
-          if (ctx.row.authorId !== actor(ctx).id || ctx.row.date !== callPlanToday())
-            throw Error('Seul le rapport du jour de son auteur peut être modifié.')
-          await save(ctx, d.text)
-          return { message: 'Rapport modifié.' }
-        },
-      ),
-    ]
-  }
   if (dataset.key === 'logs')
     return [
       schedule,
@@ -603,8 +549,55 @@ export function administrationActions(
         async (ctx, d) => ({ id: await record(ctx, d) }),
       ),
     ]
+  // Calendrier de l'app : retards et versements à venir, dans un nouveau lot
+  // ou dans un lot existant, un seul appel par personne (comme sur le site).
+  const calendarBatch = action(
+    'plan.batch.calendar',
+    'Planifier les appels depuis le calendrier',
+    'calendar.view',
+    [
+      idField('batchId', 'Lot existant', 'callBatches', false),
+      { ...field('scheduledDate', 'Date des appels', 'date', z.string().optional()), initial: '' },
+      idField('assigneeId', 'Administrateur chargé des appels', 'admins', false),
+    ],
+    async (ctx, d) => {
+      const targets = await calendarCallTargets(d.module, d.events)
+      return {
+        count: await ctx.services.callPlans.createCallPlanBatch({
+          batchId: d.batchId,
+          scheduledDate: d.scheduledDate ?? '',
+          // Un lot existant garde son agent.
+          assignee: d.batchId ? undefined : await resolveAssignee(ctx, d.assigneeId),
+          targets,
+          createdById: actor(ctx).id,
+          createdByName: actor(ctx).name,
+          createdByEmail: ctx.caller.claims.email,
+        }),
+        people: targets.length,
+      }
+    },
+    {
+      scope: 'workspace',
+      superAdminOnly: true,
+      hiddenInWorkspace: true,
+      schema: z
+        .object({
+          batchId: z.string().min(1).max(120).optional(),
+          scheduledDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          assigneeId: z.string().min(1).max(200).optional(),
+          module: z.enum(MOBILE_MODULES),
+          events: z
+            .array(z.object({ id: z.string().min(1).max(300), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).strict())
+            .min(1, 'Sélectionnez au moins une échéance.')
+            .max(500, 'Sélectionnez au plus 500 échéances.'),
+        })
+        .strict()
+        .refine((value) => value.batchId || value.scheduledDate, 'Choisissez un lot ou une date.'),
+    },
+  )
   return [
     schedule,
+    calendarBatch,
     action(
       'plan.batch.reschedule',
       'Reporter tous les appels non terminés de ce lot',

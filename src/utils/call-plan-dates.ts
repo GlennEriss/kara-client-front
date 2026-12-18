@@ -21,3 +21,19 @@ export function callPlanDateShortcuts(today = callPlanToday()) {
     { label: 'Semaine prochaine', value: format(addWeeks(startOfWeek(date, { weekStartsOn: 1 }), 1), 'yyyy-MM-dd') },
   ]
 }
+
+/** « 2 échéances à venir • 1re le 24/12/2026 » pour un appel de rappel avant échéance. */
+export function upcomingCallSituation(count: number, nextDueDate?: string): string {
+  const label = `${count} échéance${count > 1 ? 's' : ''} à venir`
+  if (!nextDueDate || !/^\d{4}-\d{2}-\d{2}$/.test(nextDueDate)) return label
+  const [year, month, day] = nextDueDate.split('-')
+  return `${label} • ${count > 1 ? '1re le' : 'le'} ${day}/${month}/${year}`
+}
+
+/** Libellé d'un lot à compléter, identique sur le site et dans l'app. */
+export function plannedCallBatchLabel(batch: { scheduledDate: string; plannedCount: number; assignee?: { name?: string } }): string {
+  const [year, month, day] = batch.scheduledDate.split('-')
+  const date = day && month && year ? `${day}/${month}/${year}` : batch.scheduledDate
+  const calls = `${batch.plannedCount} appel${batch.plannedCount > 1 ? 's' : ''}`
+  return `Lot du ${date} — ${batch.assignee?.name || 'Non attribué'} — ${calls}`
+}

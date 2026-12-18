@@ -37,6 +37,7 @@ import {
   Home,
   Landmark,
   LifeBuoy,
+  NotebookPen,
   LogOut,
   MapPin,
   MessageSquare,
@@ -87,6 +88,11 @@ const adminMenuItems: SidebarItem[] = [
     title: "Calendrier",
     url: routes.admin.calendrier,
     icon: Calendar,
+  },
+  {
+    title: "Rapports d’activité",
+    url: routes.admin.activityReports,
+    icon: NotebookPen,
   },
   {
     title: "Demandes d'adhésion",

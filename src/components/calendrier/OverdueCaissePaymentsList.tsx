@@ -4,8 +4,6 @@ import { Button } from '@/components/ui/button'
 import { PermissionGate } from '@/components/auth/PermissionGate'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -13,24 +11,21 @@ import { useOverduePayments, type OverdueProduct, type OverduePayment } from '@/
 import { generateWhatsAppUrl, resolveWhatsappNumber } from '@/domains/memberships/utils/whatsappUrl'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
 import { useLastContactByPerson, useRecordCall } from '@/hooks/useCallLogs'
-import { useCallPlans, useCompleteCallPlan, useScheduleCallBatch } from '@/hooks/useCallPlans'
-import { useAdmins } from '@/hooks/useAdmins'
+import { useCallPlans, useCompleteCallPlan } from '@/hooks/useCallPlans'
 import { useMyAccess } from '@/hooks/useMyAccess'
-import { ADMIN_ROLE_LABELS, type AdminUser } from '@/db/admin.db'
-import { effectivePermissions, restrictedRoleOf } from '@/constantes/permissions'
 import { CALL_OUTCOME_COLORS, CALL_OUTCOME_LABELS, type ContactChannel } from '@/services/call-logs/callLog'
 import { CallHistorySheet } from '@/components/calendrier/CallHistorySheet'
 import { LogCallModal, type CallTarget } from '@/components/calendrier/LogCallModal'
 import { addDays, format, startOfWeek } from 'date-fns'
 import { fr } from 'date-fns/locale'
-import { AlertTriangle, Building2, Calendar, CalendarPlus, ChevronDown, ChevronRight, CreditCard, Download, History, Loader2, MessageCircle, Phone, PhoneCall, RefreshCw, User, Users } from 'lucide-react'
+import { AlertTriangle, Building2, Calendar, CalendarPlus, ChevronDown, ChevronRight, CreditCard, Download, History, MessageCircle, Phone, PhoneCall, RefreshCw, User, Users } from 'lucide-react'
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { useShownAmount } from './useShownAmount'
 import Link from 'next/link'
 import { CalendarContractLink } from './CalendarContractLink'
-import { CallPlanDatePicker } from './CallPlanDatePicker'
-import { callPlanToday, isValidCallPlanDate } from '@/utils/call-plan-dates'
+import { ScheduleCallBatchDialog } from './ScheduleCallBatchDialog'
+import type { CallPlanTarget } from '@/services/call-logs/callPlan'
 import { CalendarTablePagination, useCalendarPagination } from './CalendarTablePagination'
 
 interface OverdueCaissePaymentsListProps {
@@ -146,26 +141,6 @@ function daysLabel(days: number): string {
   return `${days} jour${days > 1 ? 's' : ''}`
 }
 
-/** Reproduit le calcul d'accès de la plateforme pour le module Calendrier. */
-function canAccessCalendar(admin: AdminUser): boolean {
-  if (admin.roles.includes('SuperAdmin')) return true
-
-  const restrictedRole = restrictedRoleOf(admin.roles)
-  // Une ancienne fiche non restreinte sans permissions explicites conserve
-  // l'accès complet, comme dans `useMyAccess`.
-  if (!restrictedRole && admin.permissions === undefined) return true
-
-  const permissions = effectivePermissions(admin.permissions ?? [], {
-    version: admin.permissionsVersion,
-    restrictedRole,
-  })
-  return permissions.includes('calendar.view')
-}
-
-function adminRoleLabel(admin: AdminUser): string {
-  return admin.roles.map((role) => ADMIN_ROLE_LABELS[role] ?? role).join(' / ') || 'Compte administratif'
-}
-
 /**
  * Choisit le modèle de rappel adapté au retardataire et fournit ses variables.
  * Le texte lui-même est édité dans Système → Modèles de messages.
@@ -262,16 +237,6 @@ export function OverdueCaissePaymentsList({ product }: OverdueCaissePaymentsList
   // Constitution d'un lot d'appels (superAdmin uniquement).
   const [selectedPeople, setSelectedPeople] = useState<Set<string>>(new Set())
   const [scheduleOpen, setScheduleOpen] = useState(false)
-  const [scheduledDate, setScheduledDate] = useState(callPlanToday())
-  const [assigneeId, setAssigneeId] = useState('unassigned')
-  const scheduleBatch = useScheduleCallBatch()
-  const { data: adminsPage } = useAdmins({}, 1, 100)
-  const eligibleAdmins = useMemo(
-    () => (adminsPage?.data ?? []).filter((admin) =>
-      admin.isActive && !!admin.email && canAccessCalendar(admin)
-    ),
-    [adminsPage],
-  )
   const weekStart = useMemo(() => startOfWeek(new Date(), { weekStartsOn: 1 }), [])
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, index) => addDays(weekStart, index)), [weekStart])
   const { data: weeklyPlans = [] } = useCallPlans(
@@ -310,43 +275,24 @@ export function OverdueCaissePaymentsList({ product }: OverdueCaissePaymentsList
     })
   }
 
-  const handleScheduleBatch = async () => {
-    if (selectedGroups.length === 0) return
-    const selectedAdmin = eligibleAdmins.find((admin) => admin.id === assigneeId)
-    try {
-      const count = await scheduleBatch.mutateAsync({
-        scheduledDate,
-        assignee: selectedAdmin?.email
-          ? {
-              adminId: selectedAdmin.id,
-              email: selectedAdmin.email,
-              name: `${selectedAdmin.firstName} ${selectedAdmin.lastName}`.trim() || selectedAdmin.email,
-            }
-          : undefined,
-        targets: selectedGroups.map((group) => ({
-          personKey: group.personKey,
-          memberId: group.memberId,
-          groupId: group.groupId,
-          matricule: group.matricule,
-          name: group.name,
-          isGroup: group.isGroup,
-          product: group.product,
-          phone: group.phone,
-          whatsappNumber: group.whatsappNumber,
-          totalOverdue: group.totalAmount,
-          overdueCount: group.count,
-          maxDaysOverdue: group.maxDaysOverdue,
-        })),
-      })
-      toast.success(count ? `${count} appel${count > 1 ? 's' : ''} planifié${count > 1 ? 's' : ''}` : 'Les personnes sélectionnées sont déjà planifiées à cette date.')
-      setSelectedPeople(new Set())
-      setScheduleOpen(false)
-      setAssigneeId('unassigned')
-    } catch (error) {
-      console.error('[callPlan] planification impossible:', error)
-      toast.error(error instanceof Error ? error.message : "Le lot d'appels n'a pas pu être planifié.")
-    }
-  }
+  const batchTargets: CallPlanTarget[] = useMemo(
+    () => selectedGroups.map((group) => ({
+      personKey: group.personKey,
+      memberId: group.memberId,
+      groupId: group.groupId,
+      matricule: group.matricule,
+      name: group.name,
+      isGroup: group.isGroup,
+      product: group.product,
+      phone: group.phone,
+      whatsappNumber: group.whatsappNumber,
+      totalOverdue: group.totalAmount,
+      overdueCount: group.count,
+      maxDaysOverdue: group.maxDaysOverdue,
+      reason: 'overdue' as const,
+    })),
+    [selectedGroups],
+  )
 
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const toggleExpanded = (key: string) => {
@@ -899,45 +845,13 @@ export function OverdueCaissePaymentsList({ product }: OverdueCaissePaymentsList
         name={historyFor?.name}
       />
 
-      <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Planifier le lot d&apos;appels</DialogTitle>
-            <DialogDescription>
-              {selectedGroups.length} personne{selectedGroups.length > 1 ? 's' : ''} sélectionnée{selectedGroups.length > 1 ? 's' : ''} dans {product}.
-            </DialogDescription>
-          </DialogHeader>
-
-          <div className="space-y-4 py-2">
-            <CallPlanDatePicker id="call-plan-date" value={scheduledDate} onChange={setScheduledDate} />
-
-            <div className="space-y-2">
-              <Label htmlFor="call-plan-assignee">Attribuer le lot (facultatif)</Label>
-              <Select value={assigneeId} onValueChange={setAssigneeId}>
-                <SelectTrigger id="call-plan-assignee">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="unassigned">Non attribué — visible par tous</SelectItem>
-                  {eligibleAdmins.map((admin) => (
-                    <SelectItem key={admin.id} value={admin.id}>
-                      {`${admin.firstName} ${admin.lastName}`.trim() || admin.email} — {adminRoleLabel(admin)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setScheduleOpen(false)} disabled={scheduleBatch.isPending}>Annuler</Button>
-            <Button onClick={handleScheduleBatch} disabled={scheduleBatch.isPending || selectedGroups.length === 0 || !isValidCallPlanDate(scheduledDate)}>
-              {scheduleBatch.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Planifier {selectedGroups.length} appel{selectedGroups.length > 1 ? 's' : ''}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ScheduleCallBatchDialog
+        open={scheduleOpen}
+        onOpenChange={setScheduleOpen}
+        product={product}
+        targets={batchTargets}
+        onScheduled={() => setSelectedPeople(new Set())}
+      />
     </div>
   )
 }

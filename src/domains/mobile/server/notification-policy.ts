@@ -41,8 +41,8 @@ export function notificationScopes(access: ResolvedAdminAccess) {
 export function canReadNotification(access: ResolvedAdminAccess, row: Row) {
   if (typeof row.recipientId === 'string' && row.recipientId.length)
     return false
-  // Rapports de relance : réservés au super administrateur.
-  if (row.module === 'recouvrement') return access.isSuperAdmin
+  // Rapports d'activité (et anciens rapports de relance) : super administrateur.
+  if (row.module === 'recouvrement' || row.module === 'rapports_activite') return access.isSuperAdmin
   const scopes = notificationScopes(access)
   return scopes.includes('*') || scopes.includes(notificationScope(row))
 }
@@ -125,9 +125,9 @@ export function notificationTarget(access: ResolvedAdminAccess, row: Row) {
     return { ...section('shops'), shopTab: 'pending' }
   if (row.module === 'bienfaiteur' && canWithAccess(access, 'bienfaiteur.view'))
     return section('bienfaiteur')
-  // Rapport du jour d'un chargé de relance : sa fiche dans Relances et appels.
-  if (row.module === 'recouvrement' && access.isSuperAdmin)
-    return record('calls', 'reports', row.entityId)
+  // Rapports d'activité : la section dédiée.
+  if ((row.module === 'recouvrement' || row.module === 'rapports_activite') && access.isSuperAdmin)
+    return section('activity-reports')
   return null
 }
 export function publicNotification(

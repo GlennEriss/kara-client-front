@@ -197,12 +197,17 @@ describe('notifications natives et droits', () => {
       ),
     ).toMatchObject({ module: 'member-requests', dataset: 'requests' })
   })
-  it('réserve les rapports de relance au super administrateur', () => {
-    const report = row('recouvrement', { type: 'call_report_submitted' })
-    expect(canReadNotification(admin, report)).toBe(true)
-    // Un admin sans cases cochées voit tous les modules, sauf les rapports.
-    expect(canReadNotification(resolveAdminAccess([{ role: 'Admin' }], {}), report)).toBe(false)
-    expect(canReadNotification(resolveAdminAccess([{ role: 'AgentRecouvrement' }], {}), report)).toBe(false)
+  it('réserve les rapports d’activité au super administrateur et ouvre leur section', () => {
+    for (const report of [
+      row('rapports_activite', { type: 'activity_report_submitted', entityId: 'u1_week_2026-12-14' }),
+      row('recouvrement', { type: 'call_report_submitted', entityId: 'u1_2026-12-18' }),
+    ]) {
+      expect(canReadNotification(admin, report)).toBe(true)
+      expect(notificationTarget(admin, report)).toEqual({ screen: 'section', section: 'activity-reports' })
+      // Un admin sans cases cochées voit tous les modules, sauf les rapports.
+      expect(canReadNotification(resolveAdminAccess([{ role: 'Admin' }], {}), report)).toBe(false)
+      expect(canReadNotification(resolveAdminAccess([{ role: 'AgentRecouvrement' }], {}), report)).toBe(false)
+    }
   })
   it('résout les demandes et les contrats sans URL libre ni opération automatique', () => {
     expect(

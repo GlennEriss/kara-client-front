@@ -10,6 +10,15 @@ export const mobileSections = [
     superAdminOnly: true,
   },
   {
+    key: 'activity-reports',
+    label: 'Rapports d’activité',
+    icon: 'notebook-edit-outline',
+    path: '/rapports-activite',
+    group: 'Pilotage',
+    permission: null,
+    superAdminOnly: false,
+  },
+  {
     key: 'member-requests',
     label: 'Demandes d’adhésion',
     icon: 'account-clock-outline',

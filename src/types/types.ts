@@ -270,14 +270,15 @@ export interface MembershipRequestAction {
 /**
  * Module d'origine de la notification
  */
-export type NotificationModule = 'memberships' | 'vehicule' | 'caisse_speciale' | 'caisse_imprevue' | 'bienfaiteur' | 'placement' | 'credit_speciale' | 'boutique' | 'recouvrement'
+export type NotificationModule = 'memberships' | 'vehicule' | 'caisse_speciale' | 'caisse_imprevue' | 'bienfaiteur' | 'placement' | 'credit_speciale' | 'boutique' | 'recouvrement' | 'rapports_activite'
 
 /**
  * Type de notification
  */
 export type NotificationType =
   | 'birthday_reminder' // Anniversaire (J-2, J, J+1)
-  | 'call_report_submitted' // Rapport du jour d'un chargé de relance (super admin)
+  | 'call_report_submitted' // Ancien rapport du jour d'un chargé de relance (super admin)
+  | 'activity_report_submitted' // Rapport d'activité d'un administrateur (super admin)
   | 'new_request' // Nouvelle demande d'adhésion
   | 'status_update' // Changement de statut
   | 'reminder' // Rappel générique

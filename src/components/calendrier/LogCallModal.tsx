@@ -26,8 +26,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { useRecordCall } from '@/hooks/useCallLogs'
 import { useScheduleCallBatch } from '@/hooks/useCallPlans'
 import { useMyAccess } from '@/hooks/useMyAccess'
-import type { CallPlanAssignee } from '@/services/call-logs/callPlan'
-import { callPlanToday, isValidCallPlanDate } from '@/utils/call-plan-dates'
+import type { CallPlanAssignee, CallPlanReason } from '@/services/call-logs/callPlan'
+import { callPlanToday, isValidCallPlanDate, upcomingCallSituation } from '@/utils/call-plan-dates'
 import {
   CALL_OUTCOME_LABELS,
   CONTACT_CHANNEL_LABELS,
@@ -53,6 +53,11 @@ export interface CallTarget {
   totalOverdue: number
   overdueCount: number
   maxDaysOverdue: number
+  /** Appel de rappel avant échéance (voir `CallPlanTarget`). */
+  reason?: CallPlanReason
+  upcomingAmount?: number
+  upcomingCount?: number
+  nextDueDate?: string
   phone?: string
   whatsappNumber?: string
 }
@@ -173,8 +178,23 @@ export function LogCallModal({ open, target, channel, onRecorded, onCancel, foll
             Compte rendu — {CONTACT_CHANNEL_LABELS[channel]}
           </DialogTitle>
           <DialogDescription>
-            {target.name} • {target.product} • {shownAmount(target.totalOverdue)} FCFA dus
-            {' '}({target.overdueCount} versement{target.overdueCount > 1 ? 's' : ''}, {target.maxDaysOverdue} j de retard)
+            {target.reason === 'upcoming' ? (
+              <>
+                {target.name} • {target.product} • {shownAmount(target.upcomingAmount ?? 0)} FCFA à venir
+                {' '}({upcomingCallSituation(target.upcomingCount ?? 1, target.nextDueDate)})
+              </>
+            ) : (
+              <>
+                {target.name} • {target.product} • {shownAmount(target.totalOverdue)} FCFA dus
+                {' '}({target.overdueCount} versement{target.overdueCount > 1 ? 's' : ''}, {target.maxDaysOverdue} j de retard)
+                {target.upcomingAmount != null && (
+                  <>
+                    {' '}• + {shownAmount(target.upcomingAmount)} FCFA à venir
+                    {' '}({upcomingCallSituation(target.upcomingCount ?? 1, target.nextDueDate)})
+                  </>
+                )}
+              </>
+            )}
           </DialogDescription>
         </DialogHeader>
 
@@ -225,7 +245,7 @@ export function LogCallModal({ open, target, channel, onRecorded, onCancel, foll
                 <Input
                   id="promise-amount"
                   inputMode="numeric"
-                  placeholder={String(target.totalOverdue)}
+                  placeholder={String(target.reason === 'upcoming' ? target.upcomingAmount ?? '' : target.totalOverdue)}
                   value={promiseAmount}
                   onChange={(e) => setPromiseAmount(e.target.value)}
                 />

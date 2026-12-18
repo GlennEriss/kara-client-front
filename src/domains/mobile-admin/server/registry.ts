@@ -30,6 +30,8 @@ export interface AdminAction {
   readonly?: boolean
   sensitiveResult?: boolean
   requiredPermissions?: string[]
+  /** Action appelée par un écran dédié de l'app (calendrier), absente des menus. */
+  hiddenInWorkspace?: boolean
   schema?: z.ZodTypeAny
   run: (ctx: AdminContext, data: any) => Promise<unknown>
 }

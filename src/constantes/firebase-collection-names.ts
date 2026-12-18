@@ -70,6 +70,7 @@ export const firebaseCollectionNames = {
     callPlans: "callPlans",
     // Rapport du jour des chargés de relance (un par compte et par jour)
     callReports: "callReports",
+    activityReports: "activityReports",
 }
 
 // Export également en majuscules pour compatibilité
