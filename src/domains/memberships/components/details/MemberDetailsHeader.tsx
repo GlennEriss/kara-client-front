@@ -6,7 +6,7 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowLeft, ExternalLink } from 'lucide-react'
+import { ArrowLeft, ExternalLink, UserX } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -19,12 +19,15 @@ interface MemberDetailsHeaderProps {
   member: MemberDetails | null
   onBack: () => void
   onOpenMembershipRequest: () => void
+  /** Désactiver le compte (super administrateur) ; absent pour les autres. */
+  onToggleAccount?: () => void
 }
 
 export function MemberDetailsHeader({
   member,
   onBack,
   onOpenMembershipRequest,
+  onToggleAccount,
 }: MemberDetailsHeaderProps) {
   const { editing, setEditing, saving, save } = useMemberInlineEdit(member?.id || '')
   const [form, setForm] = useState({ lastName: '', firstName: '' })
@@ -102,6 +105,17 @@ export function MemberDetailsHeader({
         </div>
       </div>
       <div className="flex flex-col md:flex-row items-center gap-4 self-start lg:self-auto">
+        {/* La réactivation se fait depuis le bandeau « Compte désactivé ». */}
+        {onToggleAccount && member.isActive !== false && (
+          <Button
+            variant="outline"
+            onClick={onToggleAccount}
+            className="h-11 border-red-200 px-5 text-red-700 hover:bg-red-50 hover:text-red-800 lg:h-12"
+            data-testid="member-details-deactivate-button"
+          >
+            <UserX className="mr-2 h-4 w-4" /> Désactiver le compte
+          </Button>
+        )}
         {/* Pas de demande réelle pour les membres migrés (dossier = "MIGRATION…") */}
         {member.dossier && !member.dossier.startsWith('MIGRATION') && (
           <Button

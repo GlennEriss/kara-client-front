@@ -6,7 +6,10 @@
 
 'use client'
 
+import { useState } from 'react'
 import { MemberBeneficiaryCard } from './MemberBeneficiaryCard'
+import { useMyAccess } from '@/hooks/useMyAccess'
+import { MemberAccountStatusBanner, MemberAccountStatusDialog } from '@/domains/memberships/account-status'
 import { useParams, useRouter } from 'next/navigation'
 import { useMembershipDetails } from '../../hooks/useMembershipDetails'
 import {
@@ -31,6 +34,9 @@ export function MemberDetailsPage() {
   const params = useParams()
   const router = useRouter()
   const memberId = params.id as string
+  // Désactiver / réactiver le compte : super administrateur seulement.
+  const { isSuperAdmin } = useMyAccess()
+  const [accountDialogOpen, setAccountDialogOpen] = useState(false)
 
   const {
     member,
@@ -88,7 +94,24 @@ export function MemberDetailsPage() {
         member={member}
         onBack={handleBack}
         onOpenMembershipRequest={onOpenMembershipRequest}
+        onToggleAccount={isSuperAdmin ? () => setAccountDialogOpen(true) : undefined}
       />
+
+      {member && (
+        <MemberAccountStatusBanner
+          member={member as unknown as Record<string, unknown>}
+          onReactivate={isSuperAdmin ? () => setAccountDialogOpen(true) : undefined}
+        />
+      )}
+      {member && isSuperAdmin && (
+        <MemberAccountStatusDialog
+          open={accountDialogOpen}
+          onOpenChange={setAccountDialogOpen}
+          memberId={member.id}
+          memberName={member.displayName}
+          currentlyActive={member.isActive !== false}
+        />
+      )}
 
       {/* Contenu principal */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-8">

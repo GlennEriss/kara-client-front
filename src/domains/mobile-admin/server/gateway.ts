@@ -495,6 +495,8 @@ export function visibleActions(
       if (a.id === 'event.location') return row.status === 'poll_open'
       if (a.id === 'event.cancel')
         return !['completed', 'cancelled'].includes(row.status)
+      if (a.id === 'member.deactivate') return row.isActive !== false
+      if (a.id === 'member.reactivate') return row.isActive === false
       if (a.id === 'agent.deactivate') return row.actif !== false
       if (a.id === 'agent.reactivate') return row.actif === false
       if (a.id === 'admin.delete') return row.id !== caller.claims.uid
