@@ -563,7 +563,7 @@ export const modelesMessagesHelp: HelpTopic = {
   key: 'modeles-messages',
   title: 'Modèles de messages',
   category: 'Système',
-  summary: 'Les textes WhatsApp : rappels, invitations aux événements et collectes, accords entre membres, simulations, anniversaires, adhésion et assurance.',
+  summary: 'Les textes WhatsApp : rappels, relances d’abonnement, invitations aux événements et collectes, accords entre membres, simulations, anniversaires, adhésion et assurance.',
   pages: [{ path: '/parametres-messages', label: 'Modèles de messages', summary: 'Personnaliser le texte de chaque message WhatsApp.' }],
   sections: [
     {
@@ -577,6 +577,7 @@ export const modelesMessagesHelp: HelpTopic = {
             'Information sur une échéance de placement échue.',
             'Assurance véhicule : échéance proche, ou déjà expirée.',
             'Adhésion : demande rejetée, ou corrections demandées.',
+            'Abonnements des membres : abonnement qui expire bientôt, ou déjà expiré (relances des abonnements).',
             'Invitations aux événements et collectes Bienfaiteur, avec un bloc facultatif pour contribuer.',
             'Relances des accords entre membres d’un groupe.',
             'Partage des simulations : crédit calculé, crédit personnalisé, fixe / aide et caisse spéciale avec bonus.',

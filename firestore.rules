@@ -165,7 +165,16 @@ service cloud.firestore {
       // Lecture : Publique (nécessaire pour la connexion)
       allow read: if true;
       // Écriture : Admin uniquement (création lors de l'approbation)
-      allow write: if isAdmin();
+      allow create, delete: if isAdmin();
+      // Désactiver / réactiver un compte (isActive et sa trace) : super admin
+      // seulement. Les autres modifications de la fiche restent ouvertes aux admins.
+      allow update: if isAdmin() && (
+        isSuperAdmin() ||
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+          'isActive', 'deactivatedAt', 'deactivatedBy', 'deactivatedByName', 'deactivationReason',
+          'reactivatedAt', 'reactivatedBy', 'reactivatedByName'
+        ])
+      );
     }
     
     // ==========================================

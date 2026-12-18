@@ -33,7 +33,7 @@ describe('centre d’aide et périmètre mobile', () => {
   })
   it('exclut les imports et la remise à zéro sans modifier les contenus web', () => {
     const rows = mobileHelpRows(superAdmin)
-    expect(rows).toHaveLength(27)
+    expect(rows).toHaveLength(28)
     expect(
       rows.some((t) => ['imports', 'reinitialisation'].includes(t.key)),
     ).toBe(false)
@@ -53,6 +53,8 @@ describe('centre d’aide et périmètre mobile', () => {
     expect(rows.some((t) => t.key === 'bilans-financiers')).toBe(false)
     expect(rows.some((t) => t.key === 'caisse-speciale')).toBe(false)
     expect(rows.some((t) => t.key === 'membres')).toBe(true)
+    // Tous les administrateurs rédigent des rapports d'activité.
+    expect(rows.some((t) => t.key === 'rapports-activite')).toBe(true)
     const historyAccess = resolveAdminAccess(
       [{ role: 'Admin', permissions: ['paymentsHistory.view'] }],
       {},

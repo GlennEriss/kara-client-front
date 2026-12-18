@@ -9,6 +9,12 @@ import { registerSchema, IdentityDocumentEnum } from '@/schemas/schemas'
 import { identityDefaultValues } from '@/schemas/identity.schema'
 import { resolveBeneficiary } from '@/constantes/beneficiary'
 import { computeSubscriptionPeriod } from '@/domains/memberships/utils/subscriptionPeriod'
+import { FieldValue } from 'firebase-admin/firestore'
+import {
+  ACCOUNT_REASON_MAX_LENGTH,
+  deactivationUpdate,
+  reactivationUpdate,
+} from '@/domains/memberships/account-status/model'
 import {
   asDate,
   textField,
@@ -274,6 +280,64 @@ export function memberActions(
           return { id: result.requestId }
         },
         { scope: 'workspace' },
+      ),
+      // Compte du membre : super administrateur seulement, motif obligatoire
+      // pour désactiver (même règle et mêmes champs que le site).
+      action(
+        'member.deactivate',
+        'Désactiver le compte',
+        'members.edit',
+        [reasonField()],
+        async (ctx, d) => {
+          const who = actor(ctx)
+          const update = deactivationUpdate(
+            { adminId: who.id, adminName: who.name },
+            String(d.reason ?? '').slice(0, ACCOUNT_REASON_MAX_LENGTH),
+            FieldValue.serverTimestamp(),
+          )
+          await ctx.services.db.collection('users').doc(ctx.id).update(update)
+          await ctx.services
+            .audit({
+              adminName: who.name,
+              action: 'update',
+              module: 'members',
+              moduleLabel: 'Membres',
+              targetType: 'membre',
+              targetId: ctx.id,
+              description: `Désactivation du compte de ${[ctx.row.firstName, ctx.row.lastName].filter(Boolean).join(' ') || ctx.id} — motif : ${update.deactivationReason}`,
+              metadata: { active: false, reason: update.deactivationReason },
+              source: 'mobile-native',
+            })
+            .catch(() => {})
+        },
+        { superAdminOnly: true, destructive: true },
+      ),
+      action(
+        'member.reactivate',
+        'Réactiver le compte',
+        'members.edit',
+        [],
+        async (ctx) => {
+          const who = actor(ctx)
+          await ctx.services.db
+            .collection('users')
+            .doc(ctx.id)
+            .update(reactivationUpdate({ adminId: who.id, adminName: who.name }, FieldValue.serverTimestamp()))
+          await ctx.services
+            .audit({
+              adminName: who.name,
+              action: 'update',
+              module: 'members',
+              moduleLabel: 'Membres',
+              targetType: 'membre',
+              targetId: ctx.id,
+              description: `Réactivation du compte de ${[ctx.row.firstName, ctx.row.lastName].filter(Boolean).join(' ') || ctx.id}`,
+              metadata: { active: true },
+              source: 'mobile-native',
+            })
+            .catch(() => {})
+        },
+        { superAdminOnly: true },
       ),
       action(
         'member.credentials',

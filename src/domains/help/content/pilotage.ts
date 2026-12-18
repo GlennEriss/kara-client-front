@@ -128,8 +128,8 @@ export const calendrierHelp: HelpTopic = {
             'Le bouton « Payer » ouvre directement le bon onglet, le bon mois et l’échéance concernée. Lorsqu’un membre a plusieurs retards, développez sa ligne pour choisir précisément l’échéance à régler.',
             'Les boutons « Ouvrir le contrat » ou « Ouvrir le placement » permettent de retrouver le dossier depuis les retards, les versements à venir, le panneau d’une échéance et les remises d’argent. Si une personne a plusieurs contrats en retard, développez sa ligne pour choisir le contrat exact.',
             'Le tableau « Versements à venir » anticipe les échéances sur 7, 30, 60 ou 90 jours. Il permet de prévenir le membre sur WhatsApp, d’ouvrir l’échéance et d’exporter la prévision dans Excel.',
-            'Le superadmin peut sélectionner plusieurs retardataires, planifier leurs appels sur un jour de la semaine en cours et attribuer le lot à tout compte actif autorisé à consulter le calendrier, notamment un chargé de relance. Un lot non attribué reste visible par tous les utilisateurs du calendrier.',
-            'En fin de journée, le chargé de relance rédige son rapport du jour depuis le planning (« Rédiger le rapport »). C’est un texte libre, un seul par jour, qu’il peut corriger jusqu’à minuit. Le super administrateur est notifié au premier envoi, retrouve tous les rapports dans l’onglet « Rapports » du planning et peut les télécharger en PDF, un par un ou pour toute la semaine. Dans l’application mobile, les rapports se trouvent dans Relances et appels, onglet « Rapports ».',
+            'Le superadmin peut sélectionner des personnes en retard et des versements à venir, les réunir dans un même lot d’appels sur un jour de la semaine en cours et attribuer le lot à tout compte actif autorisé à consulter le calendrier, notamment un chargé de relance. Un lot non attribué reste visible par tous les utilisateurs du calendrier.',
+            'Le compte rendu de la journée, de la semaine ou du mois ne se rédige plus dans le planning : il se trouve dans la section « Rapports d’activité ».',
           ],
         },
       ],
@@ -173,9 +173,10 @@ export const calendrierHelp: HelpTopic = {
           type: 'steps',
           title: 'Planifier un lot d’appels',
           items: [
-            'Dans les versements en retard, cochez les personnes à intégrer au lot.',
-            'Cliquez sur « Planifier les appels », puis choisissez aujourd’hui ou un prochain jour de la semaine en cours.',
-            'Laissez le lot non attribué ou choisissez un compte actif disposant de l’accès au calendrier.',
+            'Dans les versements en retard ou dans les versements à venir, cochez les personnes à intégrer au lot. Un même lot peut mélanger les deux.',
+            'Cliquez sur « Planifier les appels ». Dans « Lot », gardez « Nouveau lot » puis choisissez aujourd’hui ou un prochain jour de la semaine en cours.',
+            'Pour compléter un lot déjà prévu, choisissez-le dans « Lot » : les personnes sélectionnées s’y ajoutent, à sa date et avec le compte à qui il est attribué.',
+            'Pour un nouveau lot, laissez-le non attribué ou choisissez un compte actif disposant de l’accès au calendrier.',
             'Les appels apparaissent dans « Appels planifiés cette semaine ». Le compte rendu d’appel marque automatiquement la tâche comme terminée.',
             'Le superadmin utilise « Suivi des lots » pour consulter l’avancement, les appels terminés, la personne qui les a traités et leur date de réalisation.',
             'La création de lots reste facultative : la liste complète des versements en retard et ses actions restent disponibles.',
@@ -217,9 +218,103 @@ export const calendrierHelp: HelpTopic = {
               answer: 'Il faut le droit d’encaisser depuis le calendrier ; demandez-le au super admin.',
             },
             {
-              question: 'Je ne vois pas le bouton « Rédiger le rapport ».',
-              answer: 'Il apparaît dans le planning sur la journée d’aujourd’hui quand vous avez des appels prévus. Après minuit, le rapport de la veille reste consultable mais ne se modifie plus.',
+              question: 'Où rédiger le compte rendu de ma journée d’appels ?',
+              answer: 'Dans la section « Rapports d’activité » du menu, avec « Rédiger un rapport ». Les anciens rapports du jour écrits depuis le planning y sont toujours consultables, en lecture seule.',
             },
+          ],
+        },
+      ],
+    },
+  ],
+}
+
+export const rapportsActiviteHelp: HelpTopic = {
+  key: 'rapports-activite',
+  title: 'Rapports d’activité',
+  category: 'Pilotage',
+  summary: 'Chaque administrateur résume sa journée, sa semaine ou son mois de travail, rubrique par rubrique ; le super administrateur lit les rapports de toute l’équipe.',
+  pages: [{ path: '/rapports-activite', label: 'Rapports d’activité', summary: 'Rédiger son rapport, retrouver les rapports et les télécharger en PDF.' }],
+  sections: [
+    {
+      kind: 'purpose',
+      blocks: [
+        {
+          type: 'text',
+          text: 'Un rapport d’activité raconte le travail d’une période : un jour, une semaine (du lundi au dimanche) ou un mois. Tous les administrateurs peuvent en rédiger. Chacun voit ses propres rapports ; le super administrateur voit ceux de toute l’équipe.',
+        },
+        {
+          type: 'definitions',
+          items: [
+            { term: 'Travail réalisé', text: 'Obligatoire. Tâches accomplies, dossiers traités, appels, visites, réunions…' },
+            { term: 'Résultats obtenus', text: 'Encaissements, adhésions, dossiers aboutis, objectifs atteints…' },
+            { term: 'Difficultés rencontrées', text: 'Blocages, retards, membres injoignables, besoins non couverts…' },
+            { term: 'Recommandations', text: 'Propositions d’amélioration, décisions à prendre, alertes…' },
+            { term: 'Priorités à venir', text: 'Ce qui est prévu pour la prochaine période.' },
+          ],
+        },
+        {
+          type: 'text',
+          text: 'Dans l’application mobile, les rapports se trouvent dans Pilotage > Rapports d’activité, avec les mêmes rubriques, la même recherche et les mêmes filtres.',
+        },
+      ],
+    },
+    {
+      kind: 'howto',
+      blocks: [
+        {
+          type: 'steps',
+          title: 'Rédiger un rapport',
+          items: [
+            'Cliquez sur « Rédiger un rapport ».',
+            'Choisissez la période (Jour, Semaine ou Mois) et la date : la période qui contient cette date est retenue.',
+            'Remplissez au moins « Travail réalisé », puis les autres rubriques utiles. Les rubriques laissées vides n’apparaissent pas dans le rapport.',
+            'Cliquez sur « Envoyer le rapport ». Au premier envoi, le super administrateur reçoit une notification.',
+          ],
+        },
+        {
+          type: 'steps',
+          title: 'Corriger un rapport',
+          items: [
+            'Le jour même, cliquez sur « Corriger » sur la carte du rapport, puis sur « Enregistrer les corrections ». Rédiger à nouveau pour la même période reprend aussi le rapport existant : vos modifications le remplacent.',
+            'À partir de minuit (heure du Gabon), le rapport est figé : il reste consultable mais ne se modifie plus.',
+          ],
+        },
+        {
+          type: 'steps',
+          title: 'Retrouver et télécharger des rapports',
+          items: [
+            'La recherche porte sur l’auteur, la période et les mots du texte.',
+            'Filtrez par type de période, par rubrique remplie (par exemple les seuls rapports qui contiennent des recommandations) et par dates avec « Du » et « Au ». Le super administrateur filtre aussi par auteur.',
+            'Le bouton « PDF » d’une carte télécharge ce rapport ; « Exporter la sélection (PDF) » télécharge tous les rapports affichés par les filtres.',
+          ],
+        },
+      ],
+    },
+    {
+      kind: 'rules',
+      blocks: [
+        {
+          type: 'definitions',
+          items: [
+            { term: 'Un rapport par période', text: 'Chaque administrateur a au plus un rapport par jour, par semaine et par mois. Le rapport d’une semaine et celui d’un de ses jours sont distincts.' },
+            { term: 'Période', text: 'On ne peut pas écrire le rapport d’une période qui n’a pas encore commencé. Une semaine va du lundi au dimanche.' },
+            { term: 'Modification', text: 'Seulement le jour où le rapport a été écrit, jusqu’à minuit heure du Gabon.' },
+            { term: 'Confidentialité', text: 'Un administrateur ne voit que ses rapports. Le super administrateur voit tous les rapports.' },
+            { term: 'Longueur', text: 'Chaque rubrique accepte jusqu’à 3 000 caractères.' },
+            { term: 'Anciens rapports du jour', text: 'Les rapports écrits autrefois depuis le planning des appels apparaissent comme des rapports « Jour », en lecture seule.' },
+          ],
+        },
+      ],
+    },
+    {
+      kind: 'faq',
+      blocks: [
+        {
+          type: 'faq',
+          items: [
+            { question: 'Je ne peux plus modifier mon rapport d’hier.', answer: 'C’est normal : un rapport se corrige seulement le jour où il a été écrit. Ajoutez la précision dans votre prochain rapport.' },
+            { question: 'Je ne vois pas les rapports de mes collègues.', answer: 'Seul le super administrateur lit les rapports de toute l’équipe. Chaque administrateur ne voit que les siens.' },
+            { question: 'Pourquoi l’envoi est-il refusé ?', answer: 'La rubrique « Travail réalisé » est vide, une rubrique dépasse 3 000 caractères, ou la période choisie n’a pas encore commencé.' },
           ],
         },
       ],
