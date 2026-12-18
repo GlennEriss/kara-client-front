@@ -1,7 +1,7 @@
 'use client'
 import dynamic from 'next/dynamic'
 import React from 'react'
-import { useState, useCallback, useRef, useEffect } from 'react'
+import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 import { useMembershipsListV2 } from '@/domains/memberships/hooks/useMembershipsListV2'
 import { useMembershipStats } from '@/domains/memberships/hooks/useMembershipStats'
+import { useStarredMembers } from '@/domains/community/charity-stars'
 import {
   MembershipsListStats,
   MembershipsListHeader,
@@ -26,8 +27,14 @@ import {
   MembershipsListTabs,
   MembershipsListFilters,
 } from '@/domains/memberships/components/list'
-import type { MembersTab } from '@/domains/memberships/services/MembershipsListService'
-import { MembershipsListService } from '@/domains/memberships/services/MembershipsListService'
+import {
+  MembershipsListService,
+  membersTabCounts,
+  parseMembersSituation,
+  parseMembersTypeTab,
+  type MembersSituation,
+  type MembersTypeTab,
+} from '@/domains/memberships/services/MembershipsListService'
 import { UserFilters } from '@/types/types'
 import { MemberWithSubscription } from '@/db/member.db'
 import routes from '@/constantes/routes'
@@ -99,11 +106,19 @@ export function MembershipsListPage() {
   const [currentPage, setCurrentPage] = useState(Number(searchParams.get('page')) || 1)
   const [itemsPerPage, setItemsPerPage] = useState(Number(searchParams.get('limit')) || 10) // 10 par défaut pour correspondre aux options du sélecteur
   const [viewMode, setViewMode] = useState<ViewMode>((searchParams.get('view') as ViewMode) || 'grid')
-  const [activeTab, setActiveTab] = useState<MembersTab>((searchParams.get('tab') as MembersTab) || 'all')
+  // Un seul choix à la fois : un onglet de type OU une pastille (abonnement,
+  // étoiles, désactivés). Un ancien lien `?tab=abonnement-expire` ouvre la pastille.
+  const [situation, setSituation] = useState<MembersSituation>(() =>
+    parseMembersSituation(searchParams.get('situation'), searchParams.get('tab')),
+  )
+  const [activeTab, setActiveTab] = useState<MembersTypeTab>(() =>
+    situation === 'all' ? parseMembersTypeTab(searchParams.get('tab')) : 'all',
+  )
 
   // Miroir URL (les valeurs par défaut restent absentes de l'URL).
   useListUrlSync({
     tab: activeTab !== 'all' ? activeTab : null,
+    situation: situation !== 'all' ? situation : null,
     page: currentPage > 1 ? currentPage : null,
     limit: itemsPerPage !== 10 ? itemsPerPage : null,
     view: viewMode !== 'grid' ? viewMode : null,
@@ -137,10 +152,12 @@ export function MembershipsListPage() {
     page: currentPage,
     limit: itemsPerPage,
     tab: activeTab,
+    situation,
   })
 
   // Stats globales (sur l'ensemble des membres, pas seulement la page courante)
-  const { stats } = useMembershipStats({ fetchGlobal: true })
+  const { stats, members: allMembers } = useMembershipStats({ fetchGlobal: true })
+  const { data: starredMembers } = useStarredMembers()
 
   // Référence pour comparer les filtres précédents
   const prevFiltersRef = useRef<string>(JSON.stringify(filters))
@@ -151,7 +168,10 @@ export function MembershipsListPage() {
   // à « Abonnement valide » ne doit plus rester filtré sur adherant), puis on applique
   // ceux du nouvel onglet. Les filtres du panneau (recherche, géo…) sont conservés.
   useEffect(() => {
-    const tabFilters = MembershipsListService.buildFiltersForTab({}, activeTab)
+    const tabFilters = MembershipsListService.buildFiltersForTab(
+      MembershipsListService.buildFiltersForTab({}, activeTab),
+      situation === 'desactives' ? 'desactives' : undefined,
+    )
     setFilters(prevFilters => {
       const next = { ...prevFilters }
       delete next.membershipType
@@ -160,7 +180,7 @@ export function MembershipsListPage() {
       if (tabFilters.isActive !== undefined) next.isActive = tabFilters.isActive
       return next
     })
-  }, [activeTab])
+  }, [activeTab, situation])
 
   // Gestionnaires d'événements
   // Note: On réinitialise la page UNIQUEMENT si les filtres ont vraiment changé
@@ -332,16 +352,24 @@ export function MembershipsListPage() {
     }
   }
 
-  // Transformation des données
-  const allMembers: MemberWithSubscription[] = membersData?.data || []
-  // La validité d'abonnement étant calculée côté client (non requêtable Firestore),
-  // on filtre ici les onglets « Abonnement valide / invalide ».
-  const membersWithSubscriptions: MemberWithSubscription[] =
-    activeTab === 'abonnement-valide'
-      ? allMembers.filter((m) => m.isSubscriptionValid)
-      : activeTab === 'abonnement-invalide'
-        ? allMembers.filter((m) => !m.isSubscriptionValid)
-        : allMembers
+  // Transformation des données. Les onglets d'abonnement sont déjà filtrés et
+  // paginés par useMembershipsListV2, sur toute la base.
+  const membersWithSubscriptions: MemberWithSubscription[] = membersData?.data || []
+
+  // Nombres des onglets et des pastilles (un seul choix à la fois : chacun compte
+  // sur tous les membres), tirés des membres déjà chargés pour les statistiques.
+  const tabCounts = useMemo(
+    () => (allMembers ? membersTabCounts(allMembers, { type: 'all', situation: 'all' }, starredMembers) : undefined),
+    [allMembers, starredMembers],
+  )
+  const changeTab = (tab: MembersTypeTab) => {
+    setActiveTab(tab)
+    setCurrentPage(1)
+  }
+  const changeSituation = (next: MembersSituation) => {
+    setSituation(next)
+    setCurrentPage(1)
+  }
 
   // Gestion des erreurs
   if (isError || error) {
@@ -361,10 +389,9 @@ export function MembershipsListPage() {
         onFiltersChange={handleFiltersChange}
         onReset={handleResetFilters}
         activeTab={activeTab}
-        onTabChange={(tab) => {
-          setActiveTab(tab)
-          setCurrentPage(1)
-        }}
+        onTabChange={changeTab}
+        situation={situation}
+        onSituationChange={changeSituation}
       />
 
       {/* Barre d'actions moderne */}
@@ -383,10 +410,11 @@ export function MembershipsListPage() {
       {/* Tabs de filtres (rattachés directement à la liste) */}
       <MembershipsListTabs
         activeTab={activeTab}
-        onTabChange={(tab) => {
-          setActiveTab(tab)
-          setCurrentPage(1)
-        }}
+        onTabChange={changeTab}
+        situation={situation}
+        onSituationChange={changeSituation}
+        counts={tabCounts}
+        resultCount={isLoading ? undefined : membersData?.pagination.totalItems}
       />
 
       {/* Liste des membres */}
@@ -451,7 +479,7 @@ export function MembershipsListPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <ExportMembershipModal isOpen={isExportOpen} onClose={() => setIsExportOpen(false)} filters={filters} />
+      <ExportMembershipModal isOpen={isExportOpen} onClose={() => setIsExportOpen(false)} filters={filters} situation={situation} />
       {genererIdentifiantMember && (
         <GenererIdentifiantModal
           open={genererIdentifiantOpen}

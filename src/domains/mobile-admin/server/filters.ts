@@ -45,10 +45,19 @@ export function sectionFilters(
     list.push(select('hasCar', 'Possède un véhicule', ['true', 'false'], true))
     if (module.key === 'members') {
       list.push({
-        ...select('isSubscriptionValid', 'Abonnement', ['true', 'false'], true),
+        ...select('subscriptionStatus', 'Abonnement', ['valid', 'expiring', 'expired', 'none'], true),
         options: [
-          { value: 'true', label: 'Valide' },
-          { value: 'false', label: 'Invalide ou absent' },
+          { value: 'valid', label: 'Valide' },
+          { value: 'expiring', label: 'Expire bientôt (30 jours)' },
+          { value: 'expired', label: 'Expiré' },
+          { value: 'none', label: 'Sans abonnement' },
+        ],
+      })
+      list.push({
+        ...select('isActive', 'Compte', ['true', 'false'], true),
+        options: [
+          { value: 'true', label: 'Actif' },
+          { value: 'false', label: 'Désactivé' },
         ],
       })
       pick('province', 'Province', (r) => r.address?.province)

@@ -34,6 +34,8 @@ export interface UseMembershipStatsOptions {
 
 export interface UseMembershipStatsResult {
   stats: MembershipStatsV2 | null
+  /** Membres chargés pour les stats globales (`fetchGlobal`), réutilisés pour les nombres des onglets. */
+  members?: MemberWithSubscription[]
   isLoading: boolean
   isError: boolean
   error: unknown
@@ -67,23 +69,28 @@ export function useMembershipStats(
   }, [members])
 
   // Option B : Récupérer les stats globales depuis Firestore
-  const globalStatsQuery = useQuery<MembershipStatsV2 | null>({
-    queryKey: ['memberships', 'stats', 'global'],
+  // La requête garde les membres bruts : les stats en sont dérivées, et la liste
+  // s'en sert pour les nombres croisés des onglets sans tout relire.
+  const globalStatsQuery = useQuery<PaginatedMembers>({
+    queryKey: ['memberships', 'stats', 'global', 'members'],
     queryFn: async () => {
       const repository = MembersRepositoryV2.getInstance()
       
       // Récupérer tous les membres (sans pagination pour les stats globales)
       // Note : getMembers ajoute +1 à la limite (limit + 1), et Firestore plafonne à 10000.
       // On passe donc 9999 pour rester dans la limite (limit(10000) max autorisé).
-      const result = await repository.getAll({}, 1, 9999)
-      
-      return MembershipStatsService.calculateStats(result)
+      return repository.getAll({}, 1, 9999)
     },
     enabled: enabled && fetchGlobal && !members,
     staleTime: 10 * 60 * 1000, // 10 minutes (stats globales changent moins souvent)
     gcTime: 15 * 60 * 1000, // 15 minutes
     refetchOnWindowFocus: false,
   })
+
+  const globalStats = useMemo(
+    () => (globalStatsQuery.data ? MembershipStatsService.calculateStats(globalStatsQuery.data) : null),
+    [globalStatsQuery.data],
+  )
 
   // Si on a des membres fournis, utiliser le calcul local
   if (members !== undefined) {
@@ -101,7 +108,8 @@ export function useMembershipStats(
 
   // Sinon, utiliser les stats globales
   return {
-    stats: globalStatsQuery.data ?? null,
+    stats: globalStats,
+    members: globalStatsQuery.data?.data as MemberWithSubscription[] | undefined,
     isLoading: globalStatsQuery.isLoading,
     isError: globalStatsQuery.isError,
     error: globalStatsQuery.error,

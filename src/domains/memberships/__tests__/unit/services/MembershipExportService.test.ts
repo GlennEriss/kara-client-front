@@ -16,9 +16,15 @@ vi.mock('../../../repositories/MembersRepositoryV2')
 vi.mock('@/db/membership.db')
 // Les œuvres soutenues sont lues dans Firestore : on simule le service.
 const mockGetSupportedEventsMany = vi.fn(async (): Promise<Map<string, any[]>> => new Map())
+const mockGetStarredMembers = vi.fn(async (): Promise<Map<string, number>> => new Map())
+const mockGetLatestOrganizedEventIds = vi.fn(async (): Promise<string[]> => [])
 vi.mock('@/domains/community/charity-stars/services/CharityStarsService', () => ({
   CharityStarsService: {
-    getInstance: () => ({ getSupportedEventsMany: mockGetSupportedEventsMany }),
+    getInstance: () => ({
+      getSupportedEventsMany: mockGetSupportedEventsMany,
+      getStarredMembers: mockGetStarredMembers,
+      getLatestOrganizedEventIds: mockGetLatestOrganizedEventIds,
+    }),
   },
 }))
 vi.mock('@/constantes/nationality', () => ({
@@ -192,7 +198,7 @@ describe('MembershipExportService', () => {
       expect(mockRepository.getAll).toHaveBeenCalledWith(
         expect.objectContaining({}),
         1,
-        100,
+        500,
       )
     })
 
@@ -225,6 +231,66 @@ describe('MembershipExportService', () => {
       expect(result[0].id).toBe('user-1')
     })
 
+    it('filtre la période sur la date d’adhésion affichée, pas sur la date d’import', async () => {
+      // Importés en décembre 2026 (createdAt), mais adhérents depuis 2023 et 2025.
+      const imported2023 = createMemberFixture({
+        id: 'importe-2023',
+        migrationSource: 'excel',
+        createdAt: new Date(2026, 11, 10),
+        lastSubscription: { dateStart: new Date(2023, 4, 15), dateEnd: new Date(2024, 4, 15) },
+      })
+      const imported2025 = createMemberFixture({
+        id: 'importe-2025',
+        migrationSource: 'excel',
+        createdAt: new Date(2026, 11, 10),
+        lastSubscription: { dateStart: new Date(2025, 1, 1), dateEnd: new Date(2026, 1, 1) },
+      })
+      const importedNoSub = createMemberFixture({ id: 'importe-sans', migrationSource: 'excel', createdAt: new Date(2026, 11, 10), lastSubscription: null })
+      const page = () => ({ data: [imported2023, imported2025, importedNoSub], pagination: { hasNextPage: false, totalItems: 3 } })
+
+      mockRepository.getAll.mockResolvedValueOnce(page())
+      const in2023 = await service.fetchMembersForExport(
+        createExportOptions({ dateStart: new Date(2023, 0, 1), dateEnd: new Date(2023, 11, 31) }),
+      )
+      expect(in2023.map((m) => m.id)).toEqual(['importe-2023'])
+
+      mockRepository.getAll.mockResolvedValueOnce(page())
+      const allDates = await service.fetchMembersForExport(createExportOptions({ dateStart: null, dateEnd: null }))
+      expect(allDates.map((m) => m.id).sort()).toEqual(['importe-2023', 'importe-2025', 'importe-sans'])
+    })
+
+    it('n’exporte que la liste affichée (abonnement expiré), avant la limite de quantité', async () => {
+      const expired = (id: string) =>
+        createMemberFixture({ id, lastName: id, isSubscriptionValid: false, createdAt: new Date('2024-06-01') })
+      const valid = createMemberFixture({ id: 'valide', createdAt: new Date('2024-06-01') })
+      mockRepository.getAll.mockResolvedValueOnce({
+        data: [valid, expired('exp-a'), expired('exp-b'), expired('exp-c')],
+        pagination: { hasNextPage: false, totalItems: 4 },
+      })
+
+      const result = await service.fetchMembersForExport(
+        createExportOptions({ situation: 'abonnement-expire', quantity: 2 }),
+      )
+
+      expect(result.map((m) => m.id)).toEqual(['exp-a', 'exp-b'])
+      expect(mockGetStarredMembers).not.toHaveBeenCalled()
+    })
+
+    it('n’exporte que les membres étoilés depuis la liste « Avec étoiles »', async () => {
+      mockGetStarredMembers.mockResolvedValueOnce(new Map([['etoile', 2]]))
+      mockRepository.getAll.mockResolvedValueOnce({
+        data: [
+          createMemberFixture({ id: 'etoile', createdAt: new Date('2024-06-01') }),
+          createMemberFixture({ id: 'sans-etoile', createdAt: new Date('2024-06-01') }),
+        ],
+        pagination: { hasNextPage: false, totalItems: 2 },
+      })
+
+      const result = await service.fetchMembersForExport(createExportOptions({ situation: 'avec-etoiles' }))
+
+      expect(result.map((m) => m.id)).toEqual(['etoile'])
+    })
+
     it('devrait appliquer le filtre véhicule', async () => {
       const memberWithCar = createMemberFixture({ 
         id: 'user-1', 
@@ -254,7 +320,7 @@ describe('MembershipExportService', () => {
       expect(mockRepository.getAll).toHaveBeenCalledWith(
         expect.objectContaining({ hasCar: true }),
         1,
-        100,
+        500,
       )
     })
 
@@ -411,8 +477,8 @@ describe('MembershipExportService', () => {
 
       expect(result).toHaveLength(150)
       expect(mockRepository.getAll).toHaveBeenCalledTimes(2)
-      expect(mockRepository.getAll).toHaveBeenNthCalledWith(1, expect.any(Object), 1, 100)
-      expect(mockRepository.getAll).toHaveBeenNthCalledWith(2, expect.any(Object), 2, 100)
+      expect(mockRepository.getAll).toHaveBeenNthCalledWith(1, expect.any(Object), 1, 500)
+      expect(mockRepository.getAll).toHaveBeenNthCalledWith(2, expect.any(Object), 2, 500)
     })
   })
 
@@ -489,14 +555,17 @@ describe('MembershipExportService', () => {
     it('devrait placer les colonnes de la liste de référence en premier', () => {
       const row = service.buildRow(createMemberFixture(), createDossierFixture())
 
-      expect(Object.keys(row).slice(0, 11)).toEqual([
+      expect(Object.keys(row).slice(0, 14)).toEqual([
         'Nom',
         'Prénom',
         'Téléphones',
         'Sexe',
         'Type de membre',
+        'Première adhésion',
         'Début adhésion',
         'Durée',
+        'Abonnement',
+        "Fin d'abonnement",
         'Date de naissance',
         'Charité 1',
         'Charité 2',
@@ -543,17 +612,52 @@ describe('MembershipExportService', () => {
       expect(row['Durée']).toBe('7 ans 6 mois')
     })
 
-    it('devrait afficher les deux œuvres soutenues les plus récentes', () => {
-      const charities = [
-        { title: 'Noël 2025', participatedAt: new Date(2025, 11, 20) },
-        { title: 'Rentrée 2025', participatedAt: new Date(2025, 8, 1) },
-      ]
+    it('devrait donner l’état de l’abonnement et sa date de fin', () => {
+      const asOf = new Date(2026, 11, 18)
+      const withSub = (dateEnd: Date, valid: boolean) =>
+        createMemberFixture({ isSubscriptionValid: valid, lastSubscription: { dateStart: new Date(2025, 0, 1), dateEnd } })
 
-      const row = service.buildRow(createMemberFixture(), null, '', charities)
+      const valide = service.buildRow(withSub(new Date(2027, 5, 1), true), null, '', [], asOf)
+      expect(valide['Abonnement']).toBe('Valide')
+      expect(valide["Fin d'abonnement"]).toBe('01/06/2027')
+      expect(service.buildRow(withSub(new Date(2027, 0, 5), true), null, '', [], asOf)['Abonnement']).toBe('Expire bientôt')
+      expect(service.buildRow(withSub(new Date(2026, 2, 1), false), null, '', [], asOf)['Abonnement']).toBe('Expiré')
+      const aucun = service.buildRow(createMemberFixture({ isSubscriptionValid: false, lastSubscription: null }), null, '', [], asOf)
+      expect(aucun['Abonnement']).toBe('Aucun')
+      expect(aucun["Fin d'abonnement"]).toBe('')
+    })
 
-      expect(row['Charité 1']).toBe('Noël 2025 (20/12/2025)')
-      expect(row['Charité 2']).toBe('Rentrée 2025 (01/09/2025)')
-      expect(service.buildRow(createMemberFixture(), null)['Charité 1']).toBe('')
+    it('devrait indiquer Oui ou Non pour les deux dernières œuvres organisées', () => {
+      const charities = [{ eventId: 'noel', title: 'Noël 2025', participatedAt: new Date(2025, 11, 20) }]
+      const latest = ['noel', 'rentree']
+      const asOf = new Date(2026, 11, 18)
+
+      const row = service.buildRow(createMemberFixture(), null, '', charities, asOf, latest)
+      expect(row['Charité 1']).toBe('Oui')
+      expect(row['Charité 2']).toBe('Non')
+      // Une seule œuvre organisée : « Charité 2 » reste vide.
+      expect(service.buildRow(createMemberFixture(), null, '', [], asOf, ['noel'])['Charité 2']).toBe('')
+      // Lecture impossible : on ne sait pas, les cases restent vides.
+      expect(service.buildRow(createMemberFixture(), null, '', null, asOf, latest)['Charité 1']).toBe('')
+      expect(service.buildRow(createMemberFixture(), null, '', charities, asOf, null)['Charité 1']).toBe('')
+    })
+
+    it('devrait donner la première adhésion quand le membre a plusieurs abonnements', () => {
+      // Importé, adhérent depuis 2019, réabonné en 2025.
+      const member = createMemberFixture({
+        migrationSource: 'excel',
+        createdAt: new Date(2026, 11, 1),
+        firstSubscriptionStart: new Date(2019, 5, 10),
+        lastSubscription: { dateStart: new Date(2025, 5, 10), dateEnd: new Date(2026, 5, 10) },
+      })
+
+      const row = service.buildRow(member, null)
+
+      expect(row['Première adhésion']).toBe('10/06/2019')
+      expect(row['Début adhésion']).toBe('10/06/2025')
+      // Sans abonnement daté, un membre inscrit dans l'app garde la création de son compte.
+      const appMember = createMemberFixture({ createdAt: new Date(2026, 2, 3), lastSubscription: null })
+      expect(service.buildRow(appMember, null)['Première adhésion']).toBe('03/03/2026')
     })
 
     it('devrait gérer les dates invalides', () => {
@@ -569,6 +673,28 @@ describe('MembershipExportService', () => {
   })
 
   describe('buildExportRows', () => {
+    it('lit les dossiers en parallèle et garde l’ordre des membres', async () => {
+      const members = ['a', 'b', 'c', 'd'].map((id) =>
+        createMemberFixture({ id, lastName: id.toUpperCase(), dossier: `dossier-${id}`, createdAt: new Date('2024-06-01') }),
+      )
+      mockRepository.getAll.mockResolvedValueOnce({ data: members, pagination: { hasNextPage: false, totalItems: 4 } })
+      let inFlight = 0
+      let maxInFlight = 0
+      // Le premier dossier répond en dernier.
+      vi.mocked(getMembershipRequestById).mockImplementation(async (id: string) => {
+        inFlight++
+        maxInFlight = Math.max(maxInFlight, inFlight)
+        await new Promise((resolve) => setTimeout(resolve, id === 'dossier-a' ? 20 : 1))
+        inFlight--
+        return createDossierFixture({ identity: { ...createDossierFixture().identity, lastName: id } }) as any
+      })
+
+      const rows = await service.buildExportRows(createExportOptions())
+
+      expect(maxInFlight).toBeGreaterThan(1)
+      expect(rows.map((row) => row['Nom'])).toEqual(['dossier-a', 'dossier-b', 'dossier-c', 'dossier-d'])
+    })
+
     it('devrait construire les lignes d\'export pour tous les membres', async () => {
       const member1 = createMemberFixture({ 
         id: 'user-1', 
@@ -655,7 +781,7 @@ describe('MembershipExportService', () => {
       expect(getMembershipRequestById).not.toHaveBeenCalled()
     })
 
-    it('devrait remplir les colonnes Charité depuis les œuvres soutenues', async () => {
+    it('devrait remplir Charité 1 et 2 selon les deux dernières œuvres organisées', async () => {
       const member = createMemberFixture({ id: 'user-1', createdAt: new Date('2024-06-01') })
       mockRepository.getAll.mockResolvedValueOnce({
         data: [member],
@@ -670,12 +796,14 @@ describe('MembershipExportService', () => {
           ]],
         ]),
       )
+      // Dernière œuvre organisée : e2 (soutenue) ; avant-dernière : e9 (non soutenue).
+      mockGetLatestOrganizedEventIds.mockResolvedValueOnce(['e2', 'e9'])
 
       const rows = await service.buildExportRows(createExportOptions())
 
       expect(mockGetSupportedEventsMany).toHaveBeenCalledWith(['user-1'])
-      expect(rows[0]['Charité 1']).toBe('Noël (20/12/2025)')
-      expect(rows[0]['Charité 2']).toBe('Rentrée (01/09/2025)')
+      expect(rows[0]['Charité 1']).toBe('Oui')
+      expect(rows[0]['Charité 2']).toBe('Non')
     })
 
     it('devrait exporter même si la lecture des charités échoue', async () => {

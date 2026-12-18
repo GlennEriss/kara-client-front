@@ -181,6 +181,8 @@ export const listSchema = z
       ].map((k) => [k, z.string().max(180).optional()]),
     ),
     isSubscriptionValid: z.enum(['true', 'false']).optional(),
+    // Onglets d'abonnement des membres, comme sur le site.
+    subscriptionStatus: z.enum(['valid', 'expiring', 'expired', 'none']).optional(),
     birthdayPeriod: z
       .enum(['today', 'week', 'upcoming', 'recent', 'nearby'])
       .optional(),

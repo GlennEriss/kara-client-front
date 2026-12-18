@@ -15,6 +15,7 @@ import {
   type QuantityMode,
   type VehicleFilter,
 } from '../services/MembershipExportService'
+import type { MembersSituation } from '../services/MembershipsListService'
 
 export interface UseMembershipExportOptions {
   filters: UserFilters
@@ -22,9 +23,12 @@ export interface UseMembershipExportOptions {
   sortOrder: SortOrder
   quantityMode: QuantityMode
   quantity?: number
-  dateStart: Date
-  dateEnd: Date
+  /** Période d'adhésion ; absente = toutes les dates. */
+  dateStart?: Date | null
+  dateEnd?: Date | null
   vehicleFilter: VehicleFilter
+  /** Liste « Autres listes » affichée au moment de l'export. */
+  situation?: MembersSituation
 }
 
 export interface UseMembershipExportResult {

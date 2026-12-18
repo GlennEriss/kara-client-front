@@ -12,6 +12,12 @@ export function membershipOverview(key: string, rows: Record<string, any>[]) {
       noSub: stats.noSub,
       men: stats.men,
       women: stats.women,
+      // Compteurs des onglets, comme sur le site.
+      expiringSoon: stats.expiringSoon ?? 0,
+      deactivated: stats.deactivated ?? 0,
+      adherant: stats.byMembershipType?.adherant ?? 0,
+      bienfaiteur: stats.byMembershipType?.bienfaiteur ?? 0,
+      sympathisant: stats.byMembershipType?.sympathisant ?? 0,
     }
   }
   if (key === 'member-requests') {

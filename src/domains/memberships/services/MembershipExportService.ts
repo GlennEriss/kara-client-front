@@ -5,12 +5,20 @@
  */
 
 import { MEMBERSHIP_TYPE_LABELS, type UserFilters } from '@/types/types'
+import type { BrandLogo, BrandTone } from '@/lib/pdf/brand-pdf'
 import type { MemberWithSubscription } from '@/db/member.db'
 import { MembersRepositoryV2 } from '../repositories/MembersRepositoryV2'
 import { getMembershipRequestById } from '@/db/membership.db'
 import { getUserById } from '@/db/user.db'
 import { getNationalityName } from '@/constantes/nationality'
 import { CharityStarsService } from '@/domains/community/charity-stars/services/CharityStarsService'
+import {
+  isSubscriptionExpiringSoon,
+  matchesMembersSituation,
+  MEMBERS_SITUATION_LABELS,
+  subscriptionSituation,
+  type MembersSituation,
+} from './MembershipsListService'
 import { differenceInMonths, format } from 'date-fns'
 import { fr } from 'date-fns/locale'
 
@@ -25,9 +33,19 @@ export interface ExportMembersOptions {
   sortOrder: SortOrder
   quantityMode: QuantityMode
   quantity?: number
-  dateStart: Date
-  dateEnd: Date
+  /**
+   * Période d'adhésion (date affichée dans la colonne « Début adhésion »).
+   * Absente : toutes les dates, y compris les membres sans date d'adhésion.
+   */
+  dateStart?: Date | null
+  dateEnd?: Date | null
   vehicleFilter: VehicleFilter
+  /**
+   * Liste choisie dans « Autres listes » (abonnement, étoiles, désactivés).
+   * Ces critères ne sont pas des champs Firestore : ils s'appliquent ici, sur
+   * chaque membre chargé, avant la limite de quantité.
+   */
+  situation?: MembersSituation
 }
 
 export interface ExportRow {
@@ -36,8 +54,26 @@ export interface ExportRow {
 
 /** Œuvre de charité soutenue par un membre (la plus récente en premier). */
 export interface SupportedCharity {
+  eventId?: string
   title: string
   participatedAt: Date
+}
+
+/** Dossiers lus en parallèle pendant l'export (au lieu d'un aller-retour Firestore après l'autre). */
+const DOSSIER_READ_CONCURRENCY = 20
+
+/** Applique `fn` à chaque élément, `concurrency` à la fois, en gardant l'ordre. */
+async function mapWithConcurrency<T, R>(items: T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length)
+  let next = 0
+  const worker = async () => {
+    while (next < items.length) {
+      const index = next++
+      results[index] = await fn(items[index])
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker))
+  return results
 }
 
 /** Membre et sa ligne d'export, dans l'ordre de l'export. */
@@ -69,6 +105,30 @@ export class MembershipExportService {
     const startTime = new Date(start).setHours(0, 0, 0, 0)
     const endTime = new Date(end).setHours(23, 59, 59, 999)
     return time >= startTime && time <= endTime
+  }
+
+  /**
+   * Date d'adhésion d'un membre, celle de la colonne « Début adhésion ».
+   * Pour un membre IMPORTÉ, createdAt = date de l'import (≈ aujourd'hui) : on
+   * prend la DATE INSCRIPTION (début d'abonnement), vide s'il n'a pas d'abonnement.
+   */
+  private adhesionDate(member: MemberWithSubscription | null | undefined): unknown {
+    const isMigrated = Boolean((member as { migrationSource?: string } | null | undefined)?.migrationSource)
+    return isMigrated ? (member?.lastSubscription?.dateStart ?? null) : member?.createdAt
+  }
+
+  /**
+   * Première adhésion : le début du plus ancien abonnement. Pour un membre
+   * inscrit dans l'app sans abonnement daté, la création de son compte. Jamais
+   * après « Début adhésion ». Vide si aucune date n'est connue.
+   */
+  private firstAdhesionDate(member: MemberWithSubscription | null | undefined): Date | null {
+    const candidates = [
+      this.normalizeDate(member?.firstSubscriptionStart),
+      this.normalizeDate(this.adhesionDate(member)),
+    ].filter((date): date is Date => !!date)
+    if (candidates.length === 0) return null
+    return candidates.reduce((earliest, date) => (date.getTime() < earliest.getTime() ? date : earliest))
   }
 
   /**
@@ -160,25 +220,48 @@ export class MembershipExportService {
     return parts.join(' ')
   }
 
-  /** « Titre (jj/mm/aaaa) » d'une œuvre soutenue, vide s'il n'y en a pas. */
-  private formatCharity(charity?: SupportedCharity): string {
-    if (!charity) return ''
-    return `${charity.title} (${format(charity.participatedAt, 'dd/MM/yyyy', { locale: fr })})`
+  /**
+   * « Oui » si le membre a soutenu l'œuvre donnée, « Non » sinon. Vide si
+   * l'œuvre n'existe pas (moins de deux œuvres organisées) ou si une lecture a échoué.
+   */
+  private formatCharity(charities: SupportedCharity[] | null, eventId: string | undefined): string {
+    if (charities === null || !eventId) return ''
+    return charities.some((charity) => charity.eventId === eventId) ? 'Oui' : 'Non'
+  }
+
+  /**
+   * État de l'abonnement à la date de l'export, avec la même règle que les
+   * listes de la page des membres : Valide, Expire bientôt (30 jours), Expiré, Aucun.
+   */
+  private formatSubscriptionStatus(member: MemberWithSubscription | null | undefined, asOf: Date): string {
+    if (!member) return ''
+    if (isSubscriptionExpiringSoon(member, asOf)) return 'Expire bientôt'
+    const situation = subscriptionSituation(member)
+    return situation === 'valid' ? 'Valide' : situation === 'expired' ? 'Expiré' : 'Aucun'
+  }
+
+  /** Les deux dernières œuvres organisées ; `null` si la lecture échoue. */
+  private async fetchLatestCharityEventIds(): Promise<string[] | null> {
+    try {
+      return await CharityStarsService.getInstance().getLatestOrganizedEventIds(2)
+    } catch {
+      return null
+    }
   }
 
   /**
    * Œuvres soutenues par membre. Une lecture qui échoue ne doit pas bloquer
-   * l'export : les colonnes Charité restent alors vides.
+   * l'export : les colonnes Charité restent alors vides (`null`), plutôt que « Non ».
    */
   private async fetchSupportedCharities(
     members: MemberWithSubscription[],
-  ): Promise<Map<string, SupportedCharity[]>> {
+  ): Promise<Map<string, SupportedCharity[]> | null> {
     try {
       return await CharityStarsService.getInstance().getSupportedEventsMany(
         members.map((member) => member.id).filter(Boolean) as string[],
       )
     } catch {
-      return new Map()
+      return null
     }
   }
 
@@ -187,6 +270,9 @@ export class MembershipExportService {
    */
   async fetchMembersForExport(options: ExportMembersOptions): Promise<MemberWithSubscription[]> {
     const { filters, dateStart, dateEnd, quantityMode, quantity, vehicleFilter } = options
+    const situation = options.situation ?? 'all'
+    const starred = situation === 'avec-etoiles' ? await CharityStarsService.getInstance().getStarredMembers() : undefined
+    const now = new Date()
 
     // Construire les filtres de base avec filtre véhicule
     const baseFilters: UserFilters = {
@@ -195,7 +281,9 @@ export class MembershipExportService {
     }
 
     const targetCount = quantityMode === 'all' ? Infinity : Math.max(0, quantity || 0)
-    const pageSize = 100
+    // Gros paquets : la pagination par page relit les paquets précédents et
+    // recompte le total à chaque appel. 500 membres tiennent en une lecture.
+    const pageSize = 500
     let page = 1
     const collected: MemberWithSubscription[] = []
 
@@ -210,12 +298,14 @@ export class MembershipExportService {
       const batch = (result?.data || []) as MemberWithSubscription[]
       if (batch.length === 0) break
 
-      // Filtrer par plage de dates côté client
+      // Filtrer par liste choisie puis par période d'adhésion côté client.
+      // La période porte sur la date de la colonne « Début adhésion » (pas sur
+      // createdAt, qui vaut la date d'import pour les membres importés).
       const filtered = batch.filter((m) => {
-        const created = m.createdAt instanceof Date 
-          ? m.createdAt 
-          : new Date(m.createdAt as any)
-        return this.isWithinRange(created, dateStart, dateEnd)
+        if (!matchesMembersSituation(m, situation, starred, now)) return false
+        if (!dateStart || !dateEnd) return true
+        const adheredAt = this.normalizeDate(this.adhesionDate(m))
+        return !!adheredAt && this.isWithinRange(adheredAt, dateStart, dateEnd)
       })
 
       collected.push(...filtered)
@@ -250,8 +340,10 @@ export class MembershipExportService {
     member: MemberWithSubscription,
     dossier: any,
     acceptedByName = '',
-    charities: SupportedCharity[] = [],
+    charities: SupportedCharity[] | null = [],
     asOf: Date = new Date(),
+    /** « Charité 1 » = dernière œuvre organisée, « Charité 2 » = l'avant-dernière. */
+    latestCharityEventIds: string[] | null = [],
   ): ExportRow {
     const identity = dossier?.identity || {}
     const address = dossier?.address || {}
@@ -296,10 +388,7 @@ export class MembershipExportService {
     // « Adhéré le » : pour un membre IMPORTÉ, createdAt = date de l'import (≈ aujourd'hui).
     // On prend la DATE INSCRIPTION (début d'abonnement) = vraie date d'adhésion ;
     // s'il n'y a PAS d'abonnement (pas d'adhésion), on laisse VIDE.
-    const isMigrated = Boolean((member as { migrationSource?: string })?.migrationSource)
-    const adheredAt = isMigrated
-      ? (member?.lastSubscription?.dateStart ?? null)
-      : member?.createdAt
+    const adheredAt = this.adhesionDate(member)
 
     const hasCar = identity.hasCar ?? member?.hasCar
     const membershipType = member?.membershipType
@@ -311,11 +400,14 @@ export class MembershipExportService {
       'Téléphones': contacts,
       'Sexe': this.formatGender(identity.gender ?? member?.gender),
       'Type de membre': membershipType ? MEMBERSHIP_TYPE_LABELS[membershipType] || membershipType : '',
+      'Première adhésion': this.formatDay(this.firstAdhesionDate(member)),
       'Début adhésion': this.formatDay(adheredAt),
       'Durée': this.formatSeniority(adheredAt, asOf),
+      'Abonnement': this.formatSubscriptionStatus(member, asOf),
+      "Fin d'abonnement": this.formatDay(member?.lastSubscription?.dateEnd),
       'Date de naissance': this.formatDay(identity.birthDate ?? member?.birthDate),
-      'Charité 1': this.formatCharity(charities[0]),
-      'Charité 2': this.formatCharity(charities[1]),
+      'Charité 1': this.formatCharity(latestCharityEventIds ? charities : null, latestCharityEventIds?.[0]),
+      'Charité 2': this.formatCharity(latestCharityEventIds ? charities : null, latestCharityEventIds?.[1]),
       'Voiture': hasCar === undefined || hasCar === null || hasCar === '' ? '' : hasCar ? 'Oui' : 'Non',
 
       // Métadonnées (fr)
@@ -385,13 +477,23 @@ export class MembershipExportService {
     const members = await this.fetchMembersForExport(options)
     const entries: ExportEntry[] = []
     const asOf = new Date()
-    const charitiesByMember = await this.fetchSupportedCharities(members)
+    const [charitiesByMember, latestCharityEventIds] = await Promise.all([
+      this.fetchSupportedCharities(members),
+      this.fetchLatestCharityEventIds(),
+    ])
 
-    // « Accepté par » : résolution de l'ID admin → « Prénom Nom » (avec cache).
-    const adminNameCache = new Map<string, string>()
-    const resolveAdminName = async (id?: string | null): Promise<string> => {
-      if (!id) return ''
-      if (adminNameCache.has(id)) return adminNameCache.get(id) as string
+    // « Accepté par » : résolution de l'ID admin → « Prénom Nom ». Le cache garde
+    // la promesse : les lectures parallèles d'un même admin ne partent qu'une fois.
+    const adminNameCache = new Map<string, Promise<string>>()
+    const resolveAdminName = (id?: string | null): Promise<string> => {
+      if (!id) return Promise.resolve('')
+      const cached = adminNameCache.get(id)
+      if (cached) return cached
+      const pending = readAdminName(id)
+      adminNameCache.set(id, pending)
+      return pending
+    }
+    const readAdminName = async (id: string): Promise<string> => {
       let name = id
       try {
         const u = await getUserById(id)
@@ -411,24 +513,25 @@ export class MembershipExportService {
       } catch {
         // on garde l'ID en repli
       }
-      adminNameCache.set(id, name)
       return name
     }
 
-    for (const member of members) {
-      const charities = charitiesByMember.get(member.id) ?? []
+    // Un dossier par membre : lus DOSSIER_READ_CONCURRENCY à la fois, dans l'ordre.
+    const rows = await mapWithConcurrency(members, DOSSIER_READ_CONCURRENCY, async (member) => {
+      const charities = charitiesByMember ? charitiesByMember.get(member.id) ?? [] : null
       try {
         const dossierId = (member as any).dossier
         const dossier = dossierId ? await getMembershipRequestById(dossierId) : null
         const acceptedByName = await resolveAdminName(
           dossier?.processedBy || dossier?.approvedBy,
         )
-        entries.push({ member, row: this.buildRow(member, dossier, acceptedByName, charities, asOf) })
+        return this.buildRow(member, dossier, acceptedByName, charities, asOf, latestCharityEventIds)
       } catch {
         // En cas d'erreur, exporter quand même avec les données du membre
-        entries.push({ member, row: this.buildRow(member, null, '', charities, asOf) })
+        return this.buildRow(member, null, '', charities, asOf, latestCharityEventIds)
       }
-    }
+    })
+    members.forEach((member, index) => entries.push({ member, row: rows[index] }))
 
     return entries
   }
@@ -486,33 +589,87 @@ export class MembershipExportService {
    * Exporte les membres en PDF
    */
   async exportMembersToPdf(options: ExportMembersOptions): Promise<void> {
-    const { createBrandedListPdf, loadBrandLogo } = await import('@/lib/pdf/brand-pdf')
+    const { loadBrandLogo } = await import('@/lib/pdf/brand-pdf')
     const [entries, logo] = await Promise.all([this.buildExportEntries(options), loadBrandLogo()])
+    const doc = await this.buildMembersPdf(entries, options, logo)
+    doc.save(`export_membres_${format(new Date(), 'yyyy-MM-dd', { locale: fr })}.pdf`)
+  }
+
+  /**
+   * PDF de la liste des membres. Le PDF ne peut pas porter toutes les colonnes
+   * du CSV/Excel : il garde celles de la liste de référence, avec des en-têtes
+   * courts et l'abonnement (état + date de fin) dans une seule cellule. Les
+   * colonnes sont repérées par leur nom, pas par leur position.
+   */
+  async buildMembersPdf(
+    entries: ExportEntry[],
+    options: ExportMembersOptions,
+    logo: BrandLogo | null = null,
+  ) {
+    const { createBrandedListPdf } = await import('@/lib/pdf/brand-pdf')
     const members = entries.map((entry) => entry.member)
     const withVehicleCount = members.filter((member) => Boolean(member.hasCar)).length
     const validSubscriptionCount = members.filter((member) => Boolean(member.isSubscriptionValid)).length
 
-    // Mêmes colonnes et mêmes valeurs que la liste de référence du CSV/Excel.
-    const headers = [
-      'Nom',
-      'Prénom',
-      'Téléphones',
-      'Sexe',
-      'Type de membre',
-      'Début adhésion',
-      'Durée',
-      'Date de naissance',
-      'Charité 1',
-      'Charité 2',
-      'Voiture',
+    const text = (row: ExportRow, key: string) => String(row[key] ?? '').trim()
+    const SUBSCRIPTION_TONES: Record<string, BrandTone> = {
+      Valide: 'success',
+      'Expire bientôt': 'warning',
+      Expiré: 'danger',
+    }
+    const columns: Array<{
+      header: string
+      width: number
+      center?: boolean
+      value: (row: ExportRow) => string
+      tone?: (member: MemberWithSubscription, row: ExportRow) => BrandTone | undefined
+    }> = [
+      { header: 'Nom', width: 30, value: (row) => text(row, 'Nom') },
+      { header: 'Prénom', width: 30, value: (row) => text(row, 'Prénom') },
+      { header: 'Téléphones', width: 25, value: (row) => text(row, 'Téléphones').split(' | ').join('\n') },
+      { header: 'Sexe', width: 16, center: true, value: (row) => text(row, 'Sexe') },
+      {
+        header: 'Type',
+        width: 22,
+        value: (row) => text(row, 'Type de membre'),
+        tone: (member) =>
+          member.membershipType === 'adherant' ? 'info' : member.membershipType === 'bienfaiteur' ? 'warning' : 'success',
+      },
+      { header: '1re adhésion', width: 19, center: true, value: (row) => text(row, 'Première adhésion') },
+      { header: 'Début adhésion', width: 19, center: true, value: (row) => text(row, 'Début adhésion') },
+      { header: 'Durée', width: 18, center: true, value: (row) => text(row, 'Durée') },
+      {
+        header: 'Abonnement',
+        width: 25,
+        center: true,
+        value: (row) => {
+          const end = text(row, "Fin d'abonnement")
+          return end ? `${text(row, 'Abonnement')}\nau ${end}` : text(row, 'Abonnement')
+        },
+        tone: (_member, row) => SUBSCRIPTION_TONES[text(row, 'Abonnement')],
+      },
+      { header: 'Naissance', width: 18, center: true, value: (row) => text(row, 'Date de naissance') },
+      { header: 'Charité 1', width: 15, center: true, value: (row) => text(row, 'Charité 1') },
+      { header: 'Charité 2', width: 15, center: true, value: (row) => text(row, 'Charité 2') },
+      {
+        header: 'Voiture',
+        width: 14,
+        center: true,
+        value: (row) => text(row, 'Voiture'),
+        tone: (member) => (member.hasCar ? 'success' : 'danger'),
+      },
     ]
 
-    const doc = await createBrandedListPdf({
+    const period =
+      options.dateStart && options.dateEnd
+        ? `Adhésion du ${this.formatDate(options.dateStart)} au ${this.formatDate(options.dateEnd)}`
+        : 'Adhésion : toutes les dates'
+    const list = options.situation && options.situation !== 'all' ? ` • Liste : ${MEMBERS_SITUATION_LABELS[options.situation]}` : ''
+
+    return createBrandedListPdf({
       title: 'Liste des Membres',
-      lines: [
-        `Période: ${this.formatDate(options.dateStart)} au ${this.formatDate(options.dateEnd)}`,
-        `Filtre: ${this.getVehicleFilterLabel(options.vehicleFilter)} • Tri: ${options.sortOrder}`,
-      ],
+      // Deux lignes au plus sous le titre.
+      lines: [`${period}${list}`, `Véhicule : ${this.getVehicleFilterLabel(options.vehicleFilter)} • Tri : ${options.sortOrder}`],
       logo,
       fontSize: 7,
       cards: [
@@ -522,41 +679,17 @@ export class MembershipExportService {
         { label: 'Sans véhicule', value: `${members.length - withVehicleCount}`, tone: 'danger' },
       ],
       emptyMessage: 'Aucun membre à exporter avec les critères actuels.',
-      headers,
-      rows: entries.map(({ row }) =>
-        headers.map((header) => {
-          const value = String(row[header] ?? '').trim()
-          if (header === 'Téléphones') return value.split(' | ').join('\n') || '-'
-          return value || '-'
-        }),
+      headers: columns.map((column) => column.header),
+      rows: entries.map(({ row }) => columns.map((column) => column.value(row) || '-')),
+      columnStyles: Object.fromEntries(
+        columns.map((column, index) => [index, { cellWidth: column.width, ...(column.center ? { halign: 'center' } : {}) }]),
       ),
-      columnStyles: {
-        0: { cellWidth: 30 },
-        1: { cellWidth: 30 },
-        2: { cellWidth: 30 },
-        3: { cellWidth: 14, halign: 'center' },
-        4: { cellWidth: 22 },
-        5: { cellWidth: 20, halign: 'center' },
-        6: { cellWidth: 20, halign: 'center' },
-        7: { cellWidth: 20, halign: 'center' },
-        8: { cellWidth: 35 },
-        9: { cellWidth: 35 },
-        10: { cellWidth: 13, halign: 'center' },
-      },
       cellTone: (rowIndex, columnIndex) => {
-        const member = members[rowIndex]
-        if (!member) return undefined
-        if (columnIndex === 4) {
-          if (member.membershipType === 'adherant') return 'info'
-          if (member.membershipType === 'bienfaiteur') return 'warning'
-          return 'success'
-        }
-        if (columnIndex === 10) return member.hasCar ? 'success' : 'danger'
-        return undefined
+        const entry = entries[rowIndex]
+        const column = columns[columnIndex]
+        return entry && column?.tone ? column.tone(entry.member, entry.row) : undefined
       },
     })
-
-    doc.save(`export_membres_${format(new Date(), 'yyyy-MM-dd', { locale: fr })}.pdf`)
   }
 
   /**

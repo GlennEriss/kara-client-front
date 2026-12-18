@@ -117,6 +117,27 @@ class CharityStarsService {
   }
 
   /**
+   * Membres qui ont au moins une étoile aujourd'hui, avec leur solde. Lit tous
+   * les résumés : seuls les membres ayant déjà donné en ont un, et le solde se
+   * recalcule à la lecture (une étoile expire sans écriture).
+   */
+  async getStarredMembers(now: Date = new Date()): Promise<Map<string, number>> {
+    const snapshot = await getDocs(collection(db, SUMMARY_COLLECTION))
+    const result = new Map<string, number>()
+    for (const docSnap of snapshot.docs) {
+      const data = docSnap.data()
+      const { stars } = computeCharityStars({
+        memberId: docSnap.id,
+        starredEvents: data?.starredEvents,
+        deductions: data?.starDeductions,
+        now,
+      })
+      if (stars > 0) result.set(docSnap.id, stars)
+    }
+    return result
+  }
+
+  /**
    * Œuvres de charité soutenues par plusieurs membres, de la plus récente à la
    * plus ancienne, avec leur titre.
    *
@@ -177,6 +198,32 @@ class CharityStarsService {
       )
     }
     return result
+  }
+
+  /**
+   * Identifiants des dernières œuvres organisées, de la plus récente à la plus
+   * ancienne : déjà commencées (en cours, clôturées ou archivées), ni brouillon
+   * ni à venir. Lit toutes les œuvres (peu nombreuses) et trie ici, sans index.
+   */
+  async getLatestOrganizedEventIds(count = 2, now: Date = new Date()): Promise<string[]> {
+    const snapshot = await getDocs(collection(db, CHARITY_EVENTS_COLLECTION))
+    return snapshot.docs
+      .map((docSnap) => {
+        const data = docSnap.data()
+        const startDate = data?.startDate ? toDate(data.startDate) : null
+        return { id: docSnap.id, status: data?.status as string | undefined, startDate }
+      })
+      .filter(
+        (event): event is { id: string; status: string | undefined; startDate: Date } =>
+          !!event.startDate &&
+          event.startDate.getTime() > 0 &&
+          event.startDate.getTime() <= now.getTime() &&
+          event.status !== 'draft' &&
+          event.status !== 'upcoming',
+      )
+      .sort((a, b) => b.startDate.getTime() - a.startDate.getTime())
+      .slice(0, count)
+      .map((event) => event.id)
   }
 
   /** Historique des retraits, du plus récent au plus ancien. */

@@ -44,6 +44,31 @@ describe('filtres des sections natives', () => {
       ),
     ).toEqual(['expired'])
   })
+  it('range les membres dans les mêmes onglets d’abonnement que le site', () => {
+    const inDays = (days: number) => new Date(Date.now() + days * 86400000)
+    const rows = [
+      { id: 'valide', isSubscriptionValid: true, lastSubscription: { dateEnd: inDays(200) } },
+      { id: 'bientot', isSubscriptionValid: true, lastSubscription: { dateEnd: inDays(10) } },
+      { id: 'expire', isSubscriptionValid: false, lastSubscription: { dateEnd: inDays(-10) } },
+      { id: 'sans', isSubscriptionValid: false },
+    ]
+    const ids = (subscriptionStatus: string) =>
+      filterRows(rows, { subscriptionStatus }, 'members').map((r) => r.id)
+
+    expect(ids('valid')).toEqual(['valide', 'bientot'])
+    expect(ids('expiring')).toEqual(['bientot'])
+    expect(ids('expired')).toEqual(['expire'])
+    expect(ids('none')).toEqual(['sans'])
+  })
+  it('ne range dans « Désactivés » que les comptes explicitement désactivés', () => {
+    const rows = [
+      { id: 'actif', isActive: true },
+      { id: 'sans-champ' },
+      { id: 'desactive', isActive: false },
+    ]
+    expect(filterRows(rows, { isActive: 'false' }, 'members').map((r) => r.id)).toEqual(['desactive'])
+    expect(filterRows(rows, { isActive: 'true' }, 'members').map((r) => r.id)).toEqual(['actif', 'sans-champ'])
+  })
   it('retrouve les anniversaires récents et accepte plusieurs mois', () => {
     const rows = [
       { id: 'recent', daysUntil: 360, birthDate: '1990-01-01' },
