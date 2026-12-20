@@ -776,9 +776,8 @@ export function PlacementDemandesSection() {
           })
 
           setConvertModalState({ isOpen: false, demand: null })
-          if (result?.placement) {
-            router.push(routes.admin.placementDetails(result.placement.id))
-          }
+          // Comme pour le crédit spécial : retour à la liste des placements.
+          if (result?.placement) router.push(routes.admin.placements)
         }}
       />
     </div>
