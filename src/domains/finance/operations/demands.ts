@@ -3,6 +3,7 @@ import { z } from 'zod'
 import {
   asDate,
   boolField,
+  civilDate,
   dateField,
   defineAction,
   field,
@@ -375,14 +376,10 @@ export function demandActions(module: FinanceModule): FinanceAction[] {
               ],
               true,
             ),
-            {
-              ...dateField('disbursementDate', 'Date de décaissement'),
-              ...(module === 'credit-speciale'
-                ? {
-                    help: 'Reprise d’un crédit aide : aucun décaissement, la date du jour est retenue et le moyen est ignoré.',
-                  }
-                : {}),
-            },
+            // Facultative pour le schéma : une reprise de crédit aide n'a pas de
+            // décaissement (champs masqués, voir `permittedActions`). Exigée
+            // ci-dessous pour les autres demandes.
+            field('disbursementDate', 'Date de décaissement', 'date', civilDate.optional()),
             textField('disbursementLocation', 'Lieu de décaissement', false),
           ]
         : [],
@@ -397,6 +394,10 @@ export function demandActions(module: FinanceModule): FinanceAction[] {
             ctx.id,
             ctx.caller.claims.uid,
           )
+        if (!data.disbursementDate) {
+          const demand = await ctx.services.creditSpeciale.getDemandById(ctx.id)
+          if (!demand?.takeover) throw new Error('Indiquez la date de décaissement.')
+        }
         return ctx.services.creditSpeciale.createContractFromDemand(
           ctx.id,
           ctx.caller.claims.uid,
