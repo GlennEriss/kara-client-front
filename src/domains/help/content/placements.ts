@@ -38,7 +38,7 @@ export const placementsHelp: HelpTopic = {
           items: [
             'Enregistrez la demande du bienfaiteur : montant, taux, durée (1 à 7 mois), mode de versement, date de début.',
             'Acceptez ou refusez la demande, puis convertissez-la en placement en indiquant la remise des fonds (moyen, lieu, date, heure).',
-            'Pour les versements mensuels, choisissez la date de la 1re commission (au plus tard un mois après le début) : le même jour revient chaque mois, et le capital est rendu avec la dernière commission.',
+            'Pour les versements mensuels, choisissez la date de la 1re commission (n’importe quel jour après le début) : les échéances partent de cette date, le même jour revient chaque mois, et le capital est rendu avec la dernière commission.',
             'Joignez le contrat signé.',
           ],
         },
@@ -78,7 +78,7 @@ export const placementsHelp: HelpTopic = {
             { term: 'Commission', text: 'Montant placé × taux du placement, chaque mois.' },
             {
               term: 'Échéancier',
-              text: 'Nouveaux placements : 1re commission un mois après le début (terme échu), ou à la date choisie à la création pour les versements mensuels (au plus tard un mois après le début) ; le même jour revient chaque mois et la fin tombe avec la dernière commission. Placements plus anciens : 1re commission le jour du début.',
+              text: 'Nouveaux placements : 1re commission un mois après le début (terme échu), ou à la date choisie à la création pour les versements mensuels (n’importe quel jour après le début) ; le même jour revient chaque mois et la fin tombe avec la dernière commission. Placements plus anciens : 1re commission le jour du début.',
             },
             { term: 'Sortie anticipée', text: 'Avant la date de fin seulement. Versements mensuels : capital + commissions échues non payées. Tout à la fin : capital + une commission mensuelle si un mois complet s’est écoulé.' },
             { term: 'Clôture', text: 'À partir de la date de fin, toutes les commissions payées.' },

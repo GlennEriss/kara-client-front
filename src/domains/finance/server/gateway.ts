@@ -92,6 +92,8 @@ function errorResponse(error: unknown) {
     business ? 400 : 503,
   )
 }
+const DISBURSEMENT_FIELDS = ['disbursementPaymentMode', 'disbursementDate', 'disbursementLocation']
+
 function permittedActions(
   caller: MobileCaller,
   module: FinanceModule,
@@ -137,6 +139,15 @@ function permittedActions(
     })
     .map((action) => {
       const result = publicAction(action)
+      // Création du contrat de crédit : la reprise d'un crédit aide n'a pas de
+      // décaissement (rien n'est remis) ; sinon la date de décaissement est due.
+      if (record && isCreditModule(module) && action.id === 'demand.convert')
+        return {
+          ...result,
+          fields: record.takeover
+            ? result.fields.filter((item) => !DISBURSEMENT_FIELDS.includes(item.key))
+            : result.fields.map((item) => (item.key === 'disbursementDate' ? { ...item, required: true } : item)),
+        }
       if (record && ['credit-fixe', 'caisse-aide'].includes(module) && action.id === 'contract.missed-earnings') return { ...result, label: 'Payer les pénalités après terme' }
       return record &&
         isCreditModule(module) &&

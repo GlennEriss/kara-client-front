@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { financeActions } from '../registry'
 describe('opérations propres aux crédits fixe et aide', () => {
   it.each(['credit-fixe', 'caisse-aide'] as const)(
@@ -40,4 +40,35 @@ describe('opérations propres aux crédits fixe et aide', () => {
       ).toBe(false)
     },
   )
+})
+
+describe('création du contrat de crédit spécial depuis l’app mobile', () => {
+  const run = async (demand: Record<string, unknown> | null, data: Record<string, unknown>) => {
+    const action = financeActions('credit-speciale').find((a) => a.id === 'demand.convert')!
+    const creditSpeciale = {
+      getDemandById: vi.fn().mockResolvedValue(demand),
+      createContractFromDemand: vi.fn().mockResolvedValue({ id: 'contract' }),
+    }
+    const context = { services: { creditSpeciale }, caller: { claims: { uid: 'admin' } }, id: 'demand-1', files: {} }
+    const result = action.run(context as never, data)
+    return { result, creditSpeciale }
+  }
+
+  it('la date de décaissement n’est plus exigée par le schéma (reprise sans décaissement)', () => {
+    const action = financeActions('credit-speciale').find((a) => a.id === 'demand.convert')!
+    const date = action.fields.find((f) => f.key === 'disbursementDate')!
+    expect(date.schema.safeParse(undefined).success).toBe(true)
+  })
+
+  it('reprise d’un crédit aide : crée le contrat sans décaissement', async () => {
+    const { result, creditSpeciale } = await run({ id: 'demand-1', takeover: { sourceContractId: 'MK_CA_1' } }, {})
+    await expect(result).resolves.toEqual({ id: 'contract' })
+    expect(creditSpeciale.createContractFromDemand).toHaveBeenCalled()
+  })
+
+  it('demande ordinaire : refuse sans date de décaissement', async () => {
+    const { result, creditSpeciale } = await run({ id: 'demand-1' }, {})
+    await expect(result).rejects.toThrow('date de décaissement')
+    expect(creditSpeciale.createContractFromDemand).not.toHaveBeenCalled()
+  })
 })

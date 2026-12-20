@@ -93,7 +93,7 @@ export class PlacementService {
    * comportement conservé pour les placements existants.
    *
    * Versements mensuels à terme échu : l'administrateur peut fixer la date de
-   * la 1re commission (au plus tard un mois après le début). Le même jour
+   * la 1re commission (n'importe quel jour après le début). Le même jour
    * revient chaque mois et la fin tombe avec la dernière commission.
    */
   private computeDates(payload: {

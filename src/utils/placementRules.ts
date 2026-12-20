@@ -65,36 +65,28 @@ function addDaysToDayKey(key: string, days: number): string {
 }
 
 /**
- * Vérifie la date de 1re commission choisie par l'administrateur. Elle doit
- * tomber après le début du placement et au plus tard un mois après : la
- * première commission rémunère au plus un mois de placement. Comparaison au
- * jour, à l'heure du Gabon.
+ * Vérifie la date de 1re commission choisie par l'administrateur : elle doit
+ * tomber après le début du placement (aucune commission pour zéro jour), sans
+ * limite au-delà. Les échéances suivantes partent de cette date. Comparaison
+ * au jour, à l'heure du Gabon.
  */
 export function validateFirstCommissionDate(startDate: Date, value: unknown): Date {
   const date = toDate(value)
   if (!date) throw new Error('La date de la 1re commission est invalide.')
   const day = placementDayKey(date)
-  const startKey = placementDayKey(startDate)
-  const latest = addMonthsToDayKey(startKey, 1)
-  if (day <= startKey) {
+  if (day <= placementDayKey(startDate)) {
     throw new Error('La 1re commission doit tomber après la date de début du placement.')
-  }
-  if (day > latest) {
-    throw new Error(
-      `La 1re commission doit tomber au plus tard un mois après le début (le ${latest.split('-').reverse().join('/')}).`
-    )
   }
   return date
 }
 
 /**
- * Bornes du champ de saisie (AAAA-MM-JJ) à partir de la date de début
- * (AAAA-MM-JJ) : valeur proposée (un mois après), minimum et maximum.
+ * Champ de saisie (AAAA-MM-JJ) à partir de la date de début (AAAA-MM-JJ) :
+ * valeur proposée (un mois après) et minimum (le lendemain). Pas de maximum.
  */
-export function firstCommissionInputBounds(startKey: string): { value: string; min: string; max: string } | null {
+export function firstCommissionInputBounds(startKey: string): { value: string; min: string } | null {
   if (!KEY.test(startKey)) return null
-  const max = addMonthsToDayKey(startKey, 1)
-  return { value: max, min: addDaysToDayKey(startKey, 1), max }
+  return { value: addMonthsToDayKey(startKey, 1), min: addDaysToDayKey(startKey, 1) }
 }
 
 // ─── Terme du placement ────────────────────────────────────────────────────

@@ -525,7 +525,8 @@ export default function ContractCreationModal({
       case 'payment':
         return isPaymentStepValid()
       case 'confirm':
-        return isEmergencyContactValid && isPaymentStepValid()
+        // Reprise d'un crédit aide : pas d'étape de décaissement, rien à vérifier.
+        return isEmergencyContactValid && (isTakeover || isPaymentStepValid())
       default:
         return false
     }

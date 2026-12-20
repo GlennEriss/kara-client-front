@@ -91,8 +91,8 @@ export default function ConvertDemandToPlacementModal({
         toast.error('Indiquez la date de la 1re commission.')
         return
       }
-      if (firstCommissionDate < firstCommissionBounds.min || firstCommissionDate > firstCommissionBounds.max) {
-        toast.error('La 1re commission doit tomber après la date de début et au plus tard un mois après.')
+      if (firstCommissionDate < firstCommissionBounds.min) {
+        toast.error('La 1re commission doit tomber après la date de début du placement.')
         return
       }
     }
@@ -221,14 +221,12 @@ export default function ConvertDemandToPlacementModal({
                 type="date"
                 value={firstCommissionDate}
                 min={firstCommissionBounds?.min}
-                max={firstCommissionBounds?.max}
                 onChange={(e) => setFirstCommissionDate(e.target.value)}
                 data-testid="first-commission-date"
               />
               <p className="text-xs text-gray-500">
-                Le même jour revient chaque mois. Au plus tard un mois après le début du placement
-                {firstCommissionBounds ? ` (le ${firstCommissionBounds.max.split('-').reverse().join('/')})` : ''}. Le
-                capital est rendu avec la dernière commission.
+                Après la date de début du placement. Les échéances partent de cette date : le même jour
+                revient chaque mois, et le capital est rendu avec la dernière commission.
               </p>
             </div>
           )}

@@ -33,20 +33,21 @@ describe('ConvertDemandToPlacementModal', () => {
     const input = screen.getByTestId('first-commission-date') as HTMLInputElement
     expect(input.value).toBe('2026-09-06')
     expect(input.min).toBe('2026-08-07')
-    expect(input.max).toBe('2026-09-06')
+    // Pas de date maximale : la 1re commission peut tomber plusieurs mois après.
+    expect(input.max).toBe('')
 
     fill()
-    fireEvent.change(input, { target: { value: '2026-08-25' } })
+    fireEvent.change(input, { target: { value: '2026-12-15' } })
     fireEvent.click(screen.getByRole('button', { name: 'Créer le placement' }))
 
-    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ firstCommissionDate: '2026-08-25' })))
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledWith(expect.objectContaining({ firstCommissionDate: '2026-12-15' })))
   })
 
-  it('refuse une 1re commission hors des bornes', async () => {
+  it('refuse une 1re commission le jour du début ou avant', async () => {
     const onConfirm = vi.fn()
     render(<ConvertDemandToPlacementModal isOpen demand={demand('MonthlyCommission_CapitalEnd')} onClose={vi.fn()} onConfirm={onConfirm} />)
     fill()
-    fireEvent.change(screen.getByTestId('first-commission-date'), { target: { value: '2026-09-10' } })
+    fireEvent.change(screen.getByTestId('first-commission-date'), { target: { value: '2026-08-06' } })
     fireEvent.click(screen.getByRole('button', { name: 'Créer le placement' }))
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(onConfirm).not.toHaveBeenCalled()
