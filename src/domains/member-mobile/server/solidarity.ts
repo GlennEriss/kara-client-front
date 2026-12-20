@@ -10,6 +10,7 @@ import {
   ownedRows,
 } from './data'
 import { operationIdSchema } from './finance-actions'
+import { isPlacementOverdue } from '@/utils/placementRules'
 import { computeCharityStars, MAX_CHARITY_STARS } from './charity-stars'
 const text = (v: unknown) => (typeof v === 'string' ? v : '')
 const amount = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0)
@@ -68,7 +69,7 @@ const placement = (p: MemberData) => ({
   startDate: iso(p.startDate),
   endDate: iso(p.endDate),
   nextCommissionDate: iso(p.nextCommissionDate),
-  hasOverdueCommission: p.hasOverdueCommission === true,
+  hasOverdueCommission: isPlacementOverdue(p),
   handoverDate: iso(p.handoverDate),
   closingReason: text(p.closingReason),
   createdAt: iso(p.createdAt),

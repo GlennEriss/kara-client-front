@@ -19,6 +19,14 @@ import {
 import { logAdminAction, type AuditAction } from '@/services/audit/auditLog'
 import { PLACEMENT_AUDIT_MODULE } from '@/constantes/audit-modules'
 import { addContractMonths } from '@/utils/contract-months'
+import {
+  earlyExitSettlement,
+  isPlacementTermReached,
+  placementDayKey,
+  placementDayLabel,
+  placementTermDate,
+  validateFirstCommissionDate,
+} from '@/utils/placementRules'
 
 export class PlacementService {
   private notificationService: NotificationService
@@ -84,28 +92,52 @@ export class PlacementService {
    * le placement court sur `periodMonths` mois pleins. En `advance`, la 1re
    * commission tombe le jour du début et la fin coïncide avec la dernière —
    * comportement conservé pour les placements existants.
+   *
+   * Versements mensuels à terme échu : l'administrateur peut fixer la date de
+   * la 1re commission (au plus tard un mois après le début). Le même jour
+   * revient chaque mois et la fin tombe avec la dernière commission.
    */
   private computeDates(payload: {
     startDate?: Date
     periodMonths: number
     payoutMode: PayoutMode
     convention: PlacementCommissionConvention
+    firstCommissionDate?: Date
   }) {
     const start = payload.startDate ? new Date(payload.startDate) : new Date()
     const months = payload.periodMonths > 0 ? payload.periodMonths : 0
+    const chosenFirst = this.chosenFirstCommissionDate(payload)
 
-    const end = payload.convention === 'arrears'
-      ? this.addMonths(start, months)
-      : this.addMonths(start, months > 0 ? months - 1 : 0)
+    const end = chosenFirst
+      ? this.addMonths(chosenFirst, months > 0 ? months - 1 : 0)
+      : payload.convention === 'arrears'
+        ? this.addMonths(start, months)
+        : this.addMonths(start, months > 0 ? months - 1 : 0)
 
-    const firstCommissionDate = payload.convention === 'arrears'
-      ? this.addMonths(start, 1)
-      : start
+    const firstCommissionDate = chosenFirst
+      ?? (payload.convention === 'arrears' ? this.addMonths(start, 1) : start)
 
     const nextCommissionDate =
       payload.payoutMode === 'MonthlyCommission_CapitalEnd' ? firstCommissionDate : end
 
-    return { startDate: start, endDate: end, nextCommissionDate }
+    return { startDate: start, endDate: end, nextCommissionDate, firstCommissionDate: chosenFirst }
+  }
+
+  /**
+   * Date de 1re commission choisie, vérifiée. Seulement pour les versements
+   * mensuels à terme échu ; ignorée sinon (le mode « tout à la fin » n'a
+   * qu'une échéance, au terme).
+   */
+  private chosenFirstCommissionDate(payload: {
+    startDate?: Date
+    payoutMode: PayoutMode
+    convention: PlacementCommissionConvention
+    firstCommissionDate?: Date
+  }): Date | undefined {
+    if (!payload.firstCommissionDate) return undefined
+    if (payload.payoutMode !== 'MonthlyCommission_CapitalEnd' || payload.convention !== 'arrears') return undefined
+    const start = payload.startDate ? new Date(payload.startDate) : new Date()
+    return validateFirstCommissionDate(start, payload.firstCommissionDate)
   }
 
   private formatAmountForPdf(amount: number): string {
@@ -216,6 +248,7 @@ export class PlacementService {
       periodMonths,
       payoutMode: data.payoutMode,
       convention,
+      firstCommissionDate: data.firstCommissionDate,
     })
     const memberInfo = await this.enrichMemberInfo(data.benefactorId)
 
@@ -243,11 +276,13 @@ export class PlacementService {
     // Format: MK_BF_matriculeMembre_ddMMyy_HHmm (ex: MK_BF_0001_111225_1705)
     const customPlacementId = `MK_BF_${matricule}_${day}${month}${year}_${hours}${minutes}`
 
+    const { firstCommissionDate: _requestedFirst, ...placementData } = data
     const placement = await this.placementRepository.create({
-      ...data,
+      ...placementData,
       ...memberInfo,
       startDate: dates.startDate,
       endDate: dates.endDate,
+      ...(dates.firstCommissionDate ? { firstCommissionDate: dates.firstCommissionDate } : {}),
       nextCommissionDate: dates.nextCommissionDate,
       commissionConvention: convention,
       amount,
@@ -290,11 +325,13 @@ export class PlacementService {
       // `arrears` : la 1re commission tombe un mois après le début du placement
       // (aucune commission n'est due pour zéro jour de détention).
       // `advance` : la date de début est celle du 1er versement (legacy).
+      // Date de 1re commission choisie : le même jour revient chaque mois.
       const firstOffset = convention === 'arrears' ? 1 : 0
+      const anchor = convention === 'arrears' ? placement.firstCommissionDate : undefined
       for (let i = 0; i < placement.periodMonths; i++) {
         commissions.push({
           placementId: placement.id,
-          dueDate: this.addMonths(startDate, i + firstOffset),
+          dueDate: anchor ? this.addMonths(anchor, i) : this.addMonths(startDate, i + firstOffset),
           amount: monthlyCommissionAmount,
           status: 'Due',
           createdBy: adminId,
@@ -351,7 +388,7 @@ export class PlacementService {
       ? await this.enrichMemberInfo(data.benefactorId)
       : {}
     let computed = {}
-    if (data.startDate || data.periodMonths || data.payoutMode) {
+    if (data.startDate || data.periodMonths || data.payoutMode || data.firstCommissionDate) {
       const base = existing
       const dates = this.computeDates({
         startDate: data.startDate ?? base.startDate,
@@ -360,16 +397,21 @@ export class PlacementService {
         // La convention est figée à la création : modifier un placement
         // existant ne doit jamais basculer son échéancier.
         convention: this.conventionOf(existing),
+        firstCommissionDate: data.firstCommissionDate ?? base.firstCommissionDate,
       })
       computed = {
         startDate: dates.startDate,
         endDate: dates.endDate,
         nextCommissionDate: dates.nextCommissionDate,
+        // Hors versements mensuels, une date déjà choisie est conservée mais ignorée.
+        ...(dates.firstCommissionDate ? { firstCommissionDate: dates.firstCommissionDate } : {}),
       }
     }
 
+    // La date de 1re commission n'est écrite que vérifiée (voir `computed`).
+    const { firstCommissionDate: _requestedFirst, ...updates } = data
     return this.placementRepository.update(id, {
-      ...data,
+      ...updates,
       ...memberInfo,
       ...computed,
       ...(amount !== undefined ? { amount } : {}),
@@ -388,41 +430,118 @@ export class PlacementService {
   }
 
   /**
-   * Supprime un placement, ses commissions et ses documents contractuels.
+   * Supprime un placement et tout ce qui s'y rattache, comme le crédit
+   * spécial : documents (et fichiers Storage), commissions, sortie anticipée,
+   * le placement, puis la demande dont il est issu.
    *
-   * Aligné sur `deleteContractCI` : sans le nettoyage des documents, le contrat
-   * signé et les quittances restaient dans Storage et dans la collection
-   * `documents`, rattachés à un placement qui n'existe plus.
+   * Refusé pour un placement clos, sorti ou annulé, et dès qu'une commission a
+   * été versée : l'argent sorti doit garder sa trace.
    */
-  async deletePlacement(id: string): Promise<void> {
+  async deletePlacement(id: string, adminId?: string): Promise<void> {
     const placement = await this.placementRepository.getById(id)
-    assertContractUnlocked(isPlacementLocked(placement?.status))
+    if (!placement) throw new Error('Placement introuvable')
+    await this.assertPlacementDeletable(placement)
+    const demand = await this.placementDemandRepository.findDemandByPlacementId(id)
 
-    // Documents liés : fichier Storage puis fiche `documents`. Chaque échec est
-    // journalisé sans interrompre : un fichier résiduel est moins grave qu'une
-    // suppression laissée à mi-chemin.
-    const documentIds = [
-      placement?.contractDocumentId,
-      placement?.finalQuittanceDocumentId,
-      placement?.earlyExitQuittanceDocumentId,
-      placement?.earlyExitAddendumDocumentId,
-    ].filter((documentId): documentId is string => Boolean(documentId))
+    await this.cascadeDeletePlacement(placement)
 
-    for (const documentId of documentIds) {
+    // Demande liée : supprimée, comme pour le crédit spécial (elle pointerait
+    // sinon vers un placement qui n'existe plus).
+    if (demand) {
       try {
-        const doc = await this.documentRepository.getDocumentById(documentId)
-        if (doc?.path) {
-          await this.documentRepository.deleteFile(doc.path)
-        }
+        await this.placementDemandRepository.deleteDemand(demand.id)
+      } catch (error) {
+        console.error('[placement] suppression de la demande liée impossible', demand.id, error)
+      }
+    }
+
+    if (adminId) {
+      this.logAction({
+        action: 'delete',
+        adminId,
+        targetType: 'placement',
+        targetId: id,
+        description: `Suppression d’un placement${demand ? ` et de sa demande ${demand.id}` : ''}`,
+        metadata: { benefactorId: placement.benefactorId, amount: placement.amount, demandId: demand?.id },
+      })
+    }
+  }
+
+  /**
+   * Supprime une demande de placement. Si elle a été convertie, son placement
+   * et toutes ses données sont supprimés avec elle (mêmes garde-fous). Une
+   * demande dont le placement n'existe plus est simplement supprimée.
+   */
+  async deleteDemand(demandId: string, adminId?: string): Promise<void> {
+    const demand = await this.placementDemandRepository.getDemandById(demandId)
+    if (!demand) throw new Error('Demande introuvable')
+
+    const placement = demand.placementId ? await this.placementRepository.getById(demand.placementId) : null
+    if (placement) {
+      await this.assertPlacementDeletable(placement)
+      await this.cascadeDeletePlacement(placement)
+    }
+    await this.placementDemandRepository.deleteDemand(demandId)
+
+    // Journal : seulement si l'appelant ne journalise pas déjà (passerelle mobile, hooks).
+    if (adminId) this.logAction({
+      action: 'delete',
+      adminId,
+      targetType: 'demande',
+      targetId: demandId,
+      description: placement
+        ? `Suppression d’une demande de placement et de son placement ${placement.id}`
+        : 'Suppression d’une demande de placement',
+      metadata: { benefactorId: demand.benefactorId, amount: demand.amount, placementId: demand.placementId },
+    })
+  }
+
+  private async assertPlacementDeletable(placement: Placement): Promise<void> {
+    assertContractUnlocked(isPlacementLocked(placement.status))
+    const commissions = await this.placementRepository.listCommissions(placement.id)
+    if (commissions.some((commission) => commission.status === 'Paid' || commission.status === 'Partial')) {
+      throw new Error('Des commissions ont déjà été versées : ce placement ne peut plus être supprimé.')
+    }
+  }
+
+  /**
+   * Documents (fichier Storage puis fiche), puis le placement avec ses
+   * commissions et sa sortie anticipée. Chaque échec sur un document est
+   * journalisé sans interrompre : un fichier résiduel est moins grave qu'une
+   * suppression laissée à mi-chemin.
+   */
+  private async cascadeDeletePlacement(placement: Placement): Promise<void> {
+    const documents = new Map<string, string | undefined>()
+    try {
+      for (const document of await this.documentRepository.getDocumentsByContractId(placement.id)) {
+        if (document.id) documents.set(document.id, document.path)
+      }
+    } catch (error) {
+      console.error('[placement] lecture des documents impossible', placement.id, error)
+    }
+    // Références directes, au cas où un document n'aurait pas son contractId.
+    for (const documentId of [
+      placement.contractDocumentId,
+      placement.finalQuittanceDocumentId,
+      placement.earlyExitQuittanceDocumentId,
+      placement.earlyExitAddendumDocumentId,
+    ]) {
+      if (documentId && !documents.has(documentId)) documents.set(documentId, undefined)
+    }
+
+    for (const [documentId, knownPath] of documents) {
+      try {
+        const path = knownPath ?? (await this.documentRepository.getDocumentById(documentId))?.path
+        if (path) await this.documentRepository.deleteFile(path)
         await this.documentRepository.deleteDocument(documentId)
       } catch (error) {
         console.error('[placement] nettoyage du document impossible', documentId, error)
       }
     }
 
-    // Le placement et ses commissions en dernier : tant qu'il existe, les
-    // documents restent retrouvables si une étape ci-dessus a échoué.
-    await this.placementRepository.delete(id)
+    // Le placement en dernier : tant qu'il existe, les documents restent
+    // retrouvables si une étape ci-dessus a échoué.
+    await this.placementRepository.delete(placement.id)
   }
 
   async listCommissions(placementId: string): Promise<CommissionPaymentPlacement[]> {
@@ -454,36 +573,10 @@ export class PlacementService {
   }
 
   /**
-   * Calcule automatiquement la commission due et le montant à verser en cas de retrait anticipé
-   * Règle : Si la remise se fait après un mois, commission d'un mois, sinon 0 commission
+   * Montants d'une sortie anticipée (voir `earlyExitSettlement`) :
+   * - versements mensuels : capital + commissions échues non payées ;
+   * - tout à la fin : capital + une commission si un mois complet s'est écoulé.
    */
-  private calculateEarlyExitAmountsForPlacement(
-    placement: Placement,
-    effectiveDate: Date
-  ): { commissionDue: number; payoutAmount: number } {
-    if (Number.isNaN(effectiveDate.getTime())) {
-      throw new Error('La date effective du retrait est invalide')
-    }
-
-    const startDate = new Date(placement.startDate || placement.createdAt)
-    if (Number.isNaN(startDate.getTime())) {
-      throw new Error('La date de début du placement est invalide')
-    }
-
-    const yearsDiff = effectiveDate.getFullYear() - startDate.getFullYear()
-    const monthsDiff = effectiveDate.getMonth() - startDate.getMonth()
-    const daysDiff = effectiveDate.getDate() - startDate.getDate()
-
-    let monthsElapsed = yearsDiff * 12 + monthsDiff
-    if (daysDiff < 0) monthsElapsed--
-
-    const monthlyCommissionAmount = calculateMonthlyCommission(placement.amount, placement.rate)
-    const commissionDue = monthsElapsed >= 1 ? monthlyCommissionAmount : 0
-    const payoutAmount = roundFcfa(placement.amount) + commissionDue
-
-    return { commissionDue, payoutAmount: roundFcfa(payoutAmount) }
-  }
-
   async calculateEarlyExitAmounts(
     placementId: string,
     effectiveDate: Date = new Date()
@@ -492,7 +585,9 @@ export class PlacementService {
     if (!placement) {
       throw new Error('Placement introuvable')
     }
-    return this.calculateEarlyExitAmountsForPlacement(placement, effectiveDate)
+    const commissions = await this.placementRepository.listCommissions(placementId)
+    const { commissionDue, payoutAmount } = earlyExitSettlement(placement, commissions, effectiveDate)
+    return { commissionDue, payoutAmount }
   }
 
   async requestEarlyExit(
@@ -528,15 +623,25 @@ export class PlacementService {
     }
 
     const placementStartDate = new Date(placement.startDate || placement.createdAt)
-    if (effectiveDate.getTime() < placementStartDate.getTime()) {
+    if (placementDayKey(effectiveDate) < placementDayKey(placementStartDate)) {
       throw new Error('La date effective du retrait ne peut pas précéder le début du placement')
+    }
+
+    // Au terme, le placement se clôture normalement : la sortie anticipée
+    // n'a de sens qu'avant la date de fin.
+    const commissionsBeforeExit = await this.placementRepository.listCommissions(placementId)
+    const term = placementTermDate(placement, commissionsBeforeExit)
+    if (term && placementDayKey(effectiveDate) >= placementDayKey(term)) {
+      throw new Error(
+        `Le placement arrive à son terme le ${placementDayLabel(term)} : clôturez-le normalement au lieu d’une sortie anticipée.`
+      )
     }
 
     // Les montants soumis sont indicatifs : seuls ceux recalculés ici à la date
     // effective font foi et sont persistés. Le client ne peut donc pas imposer
     // une commission ou une restitution partielle, et un écart d'affichage (date
     // saisie ≠ date du jour, valeur en cache) ne bloque pas l'enregistrement.
-    const calculatedAmounts = this.calculateEarlyExitAmountsForPlacement(placement, effectiveDate)
+    const calculatedAmounts = earlyExitSettlement(placement, commissionsBeforeExit, effectiveDate)
 
     let withdrawalProofDocumentId: string | undefined
     let documentPdfId: string | undefined
@@ -650,14 +755,33 @@ export class PlacementService {
     })
     await this.placementRepository.update(placementId, { status: 'EarlyExit', updatedBy: adminId } as any)
 
+    // Commissions échues non payées : réglées avec la sortie (elles sont dans
+    // `commissionDue`). Les suivantes, pas encore échues, sont annulées.
+    const settledIds = new Set(calculatedAmounts.settledCommissionIds)
     const dueCommissions = (await this.placementRepository.listCommissions(placementId))
       .filter(commission => commission.status === 'Due')
     await Promise.all(
       dueCommissions.map(commission =>
-        this.placementRepository.updateCommission(placementId, commission.id, {
-          status: 'Canceled',
-          updatedBy: adminId,
-        })
+        this.placementRepository.updateCommission(
+          placementId,
+          commission.id,
+          settledIds.has(commission.id)
+            ? {
+                status: 'Paid',
+                paidAmount: roundFcfa(commission.amount),
+                paidAt: effectivePaymentDate,
+                settledByEarlyExit: true,
+                paymentRecordedBy: adminId,
+                paymentRecordedAt: new Date(),
+                ...(payload.paymentMode ? { paymentMode: payload.paymentMode } : {}),
+                ...(withdrawalProofDocumentId ? { proofDocumentId: withdrawalProofDocumentId } : {}),
+                updatedBy: adminId,
+              }
+            : {
+                status: 'Canceled',
+                updatedBy: adminId,
+              }
+        )
       )
     )
     await this.recalculatePlacementCommissionStatus(placementId)
@@ -1141,6 +1265,14 @@ export class PlacementService {
     const unpaidCommissions = commissions.filter(commission => commission.status !== 'Paid')
     if (unpaidCommissions.length > 0) {
       throw new Error('Toutes les commissions doivent être payées avant la clôture')
+    }
+
+    // Le capital se rend au terme ; avant, c'est une sortie anticipée.
+    if (!isPlacementTermReached(placement, commissions)) {
+      const term = placementTermDate(placement, commissions)
+      throw new Error(
+        `Le placement arrive à son terme le ${placementDayLabel(term)} : la clôture n’est possible qu’à partir de cette date. Avant, enregistrez une sortie anticipée.`
+      )
     }
 
     // Valider le motif de clôture
@@ -1889,6 +2021,8 @@ export class PlacementService {
       ...(placementData?.handoverLocation !== undefined ? { handoverLocation: placementData.handoverLocation } : {}),
       ...(placementData?.handoverDate !== undefined ? { handoverDate: placementData.handoverDate } : {}),
       ...(placementData?.handoverTime !== undefined ? { handoverTime: placementData.handoverTime } : {}),
+      // Versements mensuels : date de 1re commission choisie à la conversion.
+      ...(placementData?.firstCommissionDate ? { firstCommissionDate: new Date(placementData.firstCommissionDate) } : {}),
       createdBy: adminId,
     }, adminId);
 

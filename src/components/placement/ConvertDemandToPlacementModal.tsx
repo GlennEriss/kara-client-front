@@ -10,6 +10,7 @@ import { convertDemandToPlacementSchema, type ConvertDemandToPlacementInput } fr
 import type { PaymentMode, PlacementDemand } from '@/types/types'
 import { CreditCard, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
+import { firstCommissionInputBounds } from '@/utils/placementRules'
 import { toast } from 'sonner'
 import { z } from 'zod'
 
@@ -52,6 +53,12 @@ export default function ConvertDemandToPlacementModal({
   const [handoverLocation, setHandoverLocation] = useState('')
   const [handoverDate, setHandoverDate] = useState(initialDate)
   const [handoverTime, setHandoverTime] = useState(getCurrentTimeHHmm())
+  // Versements mensuels : l'administrateur fixe la date de la 1re commission,
+  // le même jour revient ensuite chaque mois.
+  const isMonthly = demand?.payoutMode === 'MonthlyCommission_CapitalEnd'
+  const firstCommissionBounds = demand?.desiredDate ? firstCommissionInputBounds(demand.desiredDate.slice(0, 10)) : null
+  const defaultFirstCommission = firstCommissionBounds?.value ?? ''
+  const [firstCommissionDate, setFirstCommissionDate] = useState(defaultFirstCommission)
 
   useEffect(() => {
     if (!isOpen) return
@@ -61,7 +68,8 @@ export default function ConvertDemandToPlacementModal({
     setHandoverLocation('')
     setHandoverDate(initialDate)
     setHandoverTime(getCurrentTimeHHmm())
-  }, [isOpen, initialDate])
+    setFirstCommissionDate(defaultFirstCommission)
+  }, [isOpen, initialDate, defaultFirstCommission])
 
   const isMobileMoney = paymentMode === 'airtel_money' || paymentMode === 'mobicash'
 
@@ -75,6 +83,18 @@ export default function ConvertDemandToPlacementModal({
       handoverLocation: handoverLocation.trim(),
       handoverDate,
       handoverTime,
+      ...(isMonthly && firstCommissionDate ? { firstCommissionDate } : {}),
+    }
+
+    if (isMonthly && firstCommissionBounds) {
+      if (!firstCommissionDate) {
+        toast.error('Indiquez la date de la 1re commission.')
+        return
+      }
+      if (firstCommissionDate < firstCommissionBounds.min || firstCommissionDate > firstCommissionBounds.max) {
+        toast.error('La 1re commission doit tomber après la date de début et au plus tard un mois après.')
+        return
+      }
     }
 
     try {
@@ -192,6 +212,26 @@ export default function ConvertDemandToPlacementModal({
               />
             </div>
           </div>
+
+          {isMonthly && (
+            <div className="space-y-2 rounded-xl bg-gray-50 p-3">
+              <Label htmlFor="first-commission-date">Date de la 1re commission</Label>
+              <Input
+                id="first-commission-date"
+                type="date"
+                value={firstCommissionDate}
+                min={firstCommissionBounds?.min}
+                max={firstCommissionBounds?.max}
+                onChange={(e) => setFirstCommissionDate(e.target.value)}
+                data-testid="first-commission-date"
+              />
+              <p className="text-xs text-gray-500">
+                Le même jour revient chaque mois. Au plus tard un mois après le début du placement
+                {firstCommissionBounds ? ` (le ${firstCommissionBounds.max.split('-').reverse().join('/')})` : ''}. Le
+                capital est rendu avec la dernière commission.
+              </p>
+            </div>
+          )}
         </ModalBody>
 
         <ModalFooter className="flex-col-reverse gap-2 sm:flex-row [&>button]:w-full sm:[&>button]:w-auto">

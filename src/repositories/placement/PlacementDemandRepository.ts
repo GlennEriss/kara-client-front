@@ -238,4 +238,19 @@ export class PlacementDemandRepository implements IPlacementDemandRepository {
             throw error;
         }
     }
+
+    async findDemandByPlacementId(placementId: string): Promise<PlacementDemand | null> {
+        const { collection, db, getDocs, query, where } = await this.firestore();
+        const snap = await getDocs(query(
+            collection(db, firebaseCollectionNames.placementDemands || "placementDemands"),
+            where("placementId", "==", placementId),
+        ));
+        const first = snap.docs[0];
+        return first ? await this.getDemandById(first.id) : null;
+    }
+
+    async deleteDemand(id: string): Promise<void> {
+        const { doc, deleteDoc, db } = await this.firestore();
+        await deleteDoc(doc(db, firebaseCollectionNames.placementDemands || "placementDemands", id));
+    }
 }

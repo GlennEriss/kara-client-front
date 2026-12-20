@@ -8,6 +8,7 @@ import { useMember } from '@/hooks/useMembers'
 import { cn } from '@/lib/utils'
 import type { Placement } from '@/types/types'
 import { roundFcfa, sumCommissionAmounts } from '@/utils/placementMoney'
+import { isPlacementOverdue } from '@/utils/placementRules'
 import { AlertCircle, CheckCircle, DollarSign, Edit, Eye, FileText, Trash2, Upload } from 'lucide-react'
 
 interface PlacementCardProps {
@@ -58,7 +59,7 @@ export default function PlacementCard({
     ? Math.min(100, Math.round((paidCommissions / totalCommissions) * 100))
     : 0
 
-  const isOverdue = Boolean(placement.hasOverdueCommission)
+  const isOverdue = isPlacementOverdue(placement)
   const hasContract = Boolean(placement.contractDocumentId)
   const statusMeta = STATUS_META_PLACEMENT[placement.status] ?? {
     label: placement.status,

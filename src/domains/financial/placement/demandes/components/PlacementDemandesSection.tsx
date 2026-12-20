@@ -29,6 +29,7 @@ import {
   RotateCcw,
   CreditCard,
   MoreVertical,
+  Trash2,
 } from 'lucide-react'
 import {
   DropdownMenu,
@@ -63,6 +64,7 @@ import { PLACEMENT_DEMAND_TERMS } from '@/lib/explanations/finance-terms'
 import AcceptDemandModal from '@/components/placement/AcceptDemandModal'
 import RejectDemandModal from '@/components/placement/RejectDemandModal'
 import ReopenDemandModal from '@/components/placement/ReopenDemandModal'
+import DeletePlacementDemandModal from '@/components/placement/DeletePlacementDemandModal'
 import { useMember } from '@/hooks/useMembers'
 import ConvertDemandToPlacementModal from '@/components/placement/ConvertDemandToPlacementModal'
 import type { ConvertDemandToPlacementInput } from '@/schemas/placement.schema'
@@ -118,6 +120,7 @@ function PlacementDemandTableRow({
   setRejectModalState,
   setReopenModalState,
   setConvertModalState,
+  setDeleteModalState,
 }: {
   demande: PlacementDemand
   getStatusColor: (s: PlacementDemandStatus) => string
@@ -126,6 +129,7 @@ function PlacementDemandTableRow({
   setRejectModalState: (s: { isOpen: boolean; demand: PlacementDemand | null }) => void
   setReopenModalState: (s: { isOpen: boolean; demand: PlacementDemand | null }) => void
   setConvertModalState: (s: { isOpen: boolean; demand: PlacementDemand | null }) => void
+  setDeleteModalState: (s: { isOpen: boolean; demand: PlacementDemand | null }) => void
 }) {
   const { can } = useMyAccess()
   const router = useRouter()
@@ -215,6 +219,15 @@ function PlacementDemandTableRow({
                   Créer le placement
                 </DropdownMenuItem>
               )}
+              {can('placements.delete') && (
+                <DropdownMenuItem
+                  onClick={() => setDeleteModalState({ isOpen: true, demand: demande })}
+                  className="cursor-pointer text-red-600 focus:text-red-600 focus:bg-red-50"
+                >
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Supprimer
+                </DropdownMenuItem>
+              )}
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -232,6 +245,7 @@ function PlacementDemandCard({
   setRejectModalState,
   setReopenModalState,
   setConvertModalState,
+  setDeleteModalState,
   convertPending,
 }: {
   demande: PlacementDemand
@@ -241,6 +255,7 @@ function PlacementDemandCard({
   setRejectModalState: (s: { isOpen: boolean; demand: PlacementDemand | null }) => void
   setReopenModalState: (s: { isOpen: boolean; demand: PlacementDemand | null }) => void
   setConvertModalState: (s: { isOpen: boolean; demand: PlacementDemand | null }) => void
+  setDeleteModalState: (s: { isOpen: boolean; demand: PlacementDemand | null }) => void
   convertPending: boolean
 }) {
   const { can } = useMyAccess()
@@ -354,6 +369,11 @@ function PlacementDemandCard({
           <Button onClick={() => router.push(routes.admin.placementDemandDetails(demande.id))} className="w-full h-9 bg-[#234D65] hover:bg-[#2c5a73] text-white text-sm font-semibold">
             <Eye className="h-4 w-4" /> Voir détails
           </Button>
+          {can('placements.delete') && (
+            <Button size="sm" variant="outline" onClick={() => setDeleteModalState({ isOpen: true, demand: demande })} className="w-full h-9 text-xs border-red-200 text-red-600 hover:bg-red-50">
+              <Trash2 className="h-4 w-4 mr-1" /> Supprimer
+            </Button>
+          )}
         </div>
       </CardContent>
     </Card>
@@ -376,6 +396,7 @@ export function PlacementDemandesSection() {
   const [acceptModalState, setAcceptModalState] = useState<{ isOpen: boolean; demand: PlacementDemand | null }>({ isOpen: false, demand: null })
   const [rejectModalState, setRejectModalState] = useState<{ isOpen: boolean; demand: PlacementDemand | null }>({ isOpen: false, demand: null })
   const [reopenModalState, setReopenModalState] = useState<{ isOpen: boolean; demand: PlacementDemand | null }>({ isOpen: false, demand: null })
+  const [deleteModalState, setDeleteModalState] = useState<{ isOpen: boolean; demand: PlacementDemand | null }>({ isOpen: false, demand: null })
   const [convertModalState, setConvertModalState] = useState<{ isOpen: boolean; demand: PlacementDemand | null }>({ isOpen: false, demand: null })
 
   useEffect(() => {
@@ -642,6 +663,7 @@ export function PlacementDemandesSection() {
                       setRejectModalState={setRejectModalState}
                       setReopenModalState={setReopenModalState}
                       setConvertModalState={setConvertModalState}
+                      setDeleteModalState={setDeleteModalState}
                     />
                   ))}
                 </TableBody>
@@ -660,6 +682,7 @@ export function PlacementDemandesSection() {
                   setRejectModalState={setRejectModalState}
                   setReopenModalState={setReopenModalState}
                   setConvertModalState={setConvertModalState}
+                  setDeleteModalState={setDeleteModalState}
                   convertPending={convert.isPending}
                 />
               ))}
@@ -712,6 +735,7 @@ export function PlacementDemandesSection() {
       <AcceptDemandModal isOpen={acceptModalState.isOpen} onClose={() => setAcceptModalState({ isOpen: false, demand: null })} demand={acceptModalState.demand} onSuccess={() => {}} />
       <RejectDemandModal isOpen={rejectModalState.isOpen} onClose={() => setRejectModalState({ isOpen: false, demand: null })} demand={rejectModalState.demand} onSuccess={() => {}} />
       <ReopenDemandModal isOpen={reopenModalState.isOpen} onClose={() => setReopenModalState({ isOpen: false, demand: null })} demand={reopenModalState.demand} onSuccess={() => {}} />
+      <DeletePlacementDemandModal isOpen={deleteModalState.isOpen} onClose={() => setDeleteModalState({ isOpen: false, demand: null })} demand={deleteModalState.demand} />
       <ConvertDemandToPlacementModal
         isOpen={convertModalState.isOpen}
         demand={convertModalState.demand}
@@ -744,6 +768,10 @@ export function PlacementDemandesSection() {
               handoverLocation: formData.handoverLocation.trim(),
               handoverDate,
               handoverTime: formData.handoverTime,
+              // Même lecture que la date de début (AAAA-MM-JJ) pour comparer les jours.
+              ...(formData.firstCommissionDate
+                ? { firstCommissionDate: new Date(formData.firstCommissionDate) }
+                : {}),
             },
           })
 

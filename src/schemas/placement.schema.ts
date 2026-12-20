@@ -140,6 +140,15 @@ export const convertDemandToPlacementSchema = z.object({
     .string()
     .min(1, "L'heure de remise est requise")
     .regex(/^([0-1][0-9]|2[0-3]):[0-5][0-9]$/, "Format d'heure invalide (HH:mm)"),
+  /**
+   * Versements mensuels : date de la 1re commission (AAAA-MM-JJ). Le même jour
+   * revient chaque mois. Vide : un mois après le début.
+   */
+  firstCommissionDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'Date de 1re commission invalide')
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
 }).superRefine((data, ctx) => {
   const isMobileMoney = data.paymentMode === 'airtel_money' || data.paymentMode === 'mobicash'
 

@@ -38,6 +38,7 @@ export const placementsHelp: HelpTopic = {
           items: [
             'Enregistrez la demande du bienfaiteur : montant, taux, durée (1 à 7 mois), mode de versement, date de début.',
             'Acceptez ou refusez la demande, puis convertissez-la en placement en indiquant la remise des fonds (moyen, lieu, date, heure).',
+            'Pour les versements mensuels, choisissez la date de la 1re commission (au plus tard un mois après le début) : le même jour revient chaque mois, et le capital est rendu avec la dernière commission.',
             'Joignez le contrat signé.',
           ],
         },
@@ -54,16 +55,16 @@ export const placementsHelp: HelpTopic = {
           type: 'steps',
           title: 'Sortie anticipée',
           items: [
-            'À la demande du bienfaiteur, enregistrez la sortie anticipée : date et montant du retrait, moyen de versement, motif, preuve et document signé.',
-            'L’application calcule ce qui est dû : le capital, plus une commission mensuelle si au moins un mois complet s’est écoulé depuis le début.',
+            'À la demande du bienfaiteur, avant la date de fin, enregistrez la sortie anticipée : date et montant du retrait, moyen de versement, motif, preuve et document signé.',
+            'L’application calcule ce qui est dû. Versements mensuels : le capital et les commissions déjà échues mais pas encore payées ; elles passent à « Payée » avec la sortie, les suivantes sont annulées. Tout à la fin : le capital, plus une commission mensuelle si au moins un mois complet s’est écoulé depuis le début.',
           ],
         },
         {
           type: 'steps',
           title: 'Clôturer au terme',
           items: [
-            'Enregistrez la restitution du capital, avec la quittance finale.',
-            'Le placement passe à « Clos ».',
+            'À partir de la date de fin, une fois toutes les commissions payées, enregistrez la restitution du capital avec la quittance finale.',
+            'Le placement passe à « Clos ». Avant la date de fin, seule une sortie anticipée est possible.',
           ],
         },
       ],
@@ -77,9 +78,11 @@ export const placementsHelp: HelpTopic = {
             { term: 'Commission', text: 'Montant placé × taux du placement, chaque mois.' },
             {
               term: 'Échéancier',
-              text: 'Nouveaux placements : 1re commission un mois après le début (terme échu), fin = début + durée. Placements plus anciens : 1re commission le jour du début.',
+              text: 'Nouveaux placements : 1re commission un mois après le début (terme échu), ou à la date choisie à la création pour les versements mensuels (au plus tard un mois après le début) ; le même jour revient chaque mois et la fin tombe avec la dernière commission. Placements plus anciens : 1re commission le jour du début.',
             },
-            { term: 'Sortie anticipée', text: 'Capital + une commission mensuelle, seulement si un mois complet s’est écoulé.' },
+            { term: 'Sortie anticipée', text: 'Avant la date de fin seulement. Versements mensuels : capital + commissions échues non payées. Tout à la fin : capital + une commission mensuelle si un mois complet s’est écoulé.' },
+            { term: 'Clôture', text: 'À partir de la date de fin, toutes les commissions payées.' },
+            { term: 'Suppression', text: 'Supprimer un placement efface aussi ses commissions, ses documents et la demande dont il est issu ; supprimer une demande efface aussi son placement. Impossible dès qu’une commission a été versée ou si le placement est clos : l’argent sorti doit garder sa trace.' },
           ],
         },
         {
@@ -114,11 +117,23 @@ export const placementsHelp: HelpTopic = {
             LIST_EXPLANATIONS_FAQ,
             {
               question: 'Le bienfaiteur sort après trois semaines : touche-t-il une commission ?',
-              answer: 'Non. Sans mois complet écoulé, la sortie anticipée rend le capital seul.',
+              answer: 'Non. Aucune commission n’est encore échue (versements mensuels) et aucun mois complet ne s’est écoulé (tout à la fin) : la sortie anticipée rend le capital seul.',
+            },
+            {
+              question: 'Des commissions n’ont pas été versées avant la sortie anticipée : sont-elles perdues ?',
+              answer: 'Non. Les commissions déjà échues et non payées sont ajoutées au montant versé avec le capital.',
+            },
+            {
+              question: 'Pourquoi le bouton « Clôturer le placement » est-il grisé alors que tout est payé ?',
+              answer: 'La date de fin n’est pas encore atteinte. Attendez le terme, ou enregistrez une sortie anticipée si le bienfaiteur récupère son capital plus tôt.',
             },
             {
               question: 'Pourquoi le capital reçu n’apparaît-il pas comme un bénéfice ?',
               answer: 'Parce qu’il appartient au bienfaiteur et doit lui être rendu. Il entre en trésorerie et dans les fonds à restituer, mais pas dans le résultat.',
+            },
+            {
+              question: 'Une demande indique que son placement n’existe plus : que faire ?',
+              answer: 'Le placement a été supprimé sans sa demande. Si la demande ne doit pas être reprise, supprimez-la depuis sa fiche avec le bouton « Supprimer ».',
             },
             {
               question: 'Une commission est en retard : où la traiter ?',

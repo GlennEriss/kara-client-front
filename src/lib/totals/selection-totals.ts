@@ -17,6 +17,7 @@ import type {
 } from '@/types/types'
 import { isCreditContractOverdue } from '@/utils/credit-contract-overdue'
 import { isCreditContractEnded } from '@/utils/credit-write-off'
+import { isPlacementOverdue } from '@/utils/placementRules'
 
 export type SelectionTotal = {
   label: string
@@ -465,10 +466,10 @@ export function placementTotals(placements: Placement[], now = new Date()): Sele
       hint: 'Prochaine commission des placements mensuels, à verser dans les 30 jours.',
     })
   }
-  if (placements.some((p) => p.hasOverdueCommission)) {
+  if (placements.some((p) => isPlacementOverdue(p, now))) {
     totals.push({
       label: 'Placements avec commission en retard',
-      value: placements.filter((p) => p.hasOverdueCommission).length,
+      value: placements.filter((p) => isPlacementOverdue(p, now)).length,
       unit: 'count',
       tone: 'danger',
       hint: 'Placements dont une commission due n’a pas été versée à temps.',

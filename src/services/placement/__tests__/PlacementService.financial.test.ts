@@ -563,12 +563,12 @@ describe('PlacementService - noyau financier', () => {
     expect(placementRepository.saveEarlyExit).not.toHaveBeenCalled()
   })
 
-  it('annule les commissions dues puis recalcule les échéances après une sortie anticipée', async () => {
+  it('règle les commissions échues avec la sortie anticipée et annule les suivantes', async () => {
     const dueCommission2 = { ...dueCommission, id: 'commission-2', dueDate: new Date('2026-03-01') }
-    const canceledCommissions = [dueCommission, dueCommission2].map(commission => ({
-      ...commission,
-      status: 'Canceled' as const,
-    }))
+    const canceledCommissions = [
+      { ...dueCommission, status: 'Paid' as const, settledByEarlyExit: true },
+      { ...dueCommission2, status: 'Canceled' as const },
+    ]
     const earlyExit = {
       id: 'current',
       placementId: activePlacement.id,
@@ -584,6 +584,7 @@ describe('PlacementService - noyau financier', () => {
     placementRepository.saveEarlyExit.mockResolvedValue(earlyExit)
     placementRepository.update.mockResolvedValue({ ...activePlacement, status: 'EarlyExit' })
     placementRepository.listCommissions
+      .mockResolvedValueOnce([dueCommission, dueCommission2])
       .mockResolvedValueOnce([dueCommission, dueCommission2])
       .mockResolvedValueOnce(canceledCommissions)
     placementRepository.updateCommission.mockImplementation(
@@ -607,10 +608,21 @@ describe('PlacementService - noyau financier', () => {
     )
 
     expect(result.payoutAmount).toBe(1_050_000)
+    expect(placementRepository.saveEarlyExit).toHaveBeenCalledWith(
+      activePlacement.id,
+      expect.objectContaining({ commissionDue: 50_000, payoutAmount: 1_050_000 })
+    )
     expect(placementRepository.updateCommission).toHaveBeenCalledTimes(2)
+    // Échue le jour de la sortie : réglée avec le capital, pas perdue.
     expect(placementRepository.updateCommission).toHaveBeenCalledWith(
       activePlacement.id,
       dueCommission.id,
+      expect.objectContaining({ status: 'Paid', settledByEarlyExit: true, paidAmount: 50_000 })
+    )
+    // Pas encore échue : annulée.
+    expect(placementRepository.updateCommission).toHaveBeenCalledWith(
+      activePlacement.id,
+      dueCommission2.id,
       expect.objectContaining({ status: 'Canceled' })
     )
     expect(placementRepository.update).toHaveBeenLastCalledWith(
@@ -632,5 +644,234 @@ describe('PlacementService - noyau financier', () => {
     expect(stats.totalAmount).toBe(1_000_000)
     expect(stats.totalCommissionsAmount).toBe(100_000)
     expect(stats.paidCommissionsAmount).toBe(50_000)
+  })
+
+  describe('règles corrigées', () => {
+    const arrears = {
+      ...activePlacement,
+      commissionConvention: 'arrears' as const,
+      startDate: new Date('2026-01-01T00:00:00'),
+      endDate: new Date('2026-04-01T00:00:00'),
+    }
+    const commission = (id: string, due: string, status: CommissionPaymentPlacement['status'] = 'Due') => ({
+      ...dueCommission,
+      id,
+      dueDate: new Date(`${due}T00:00:00`),
+      status,
+    })
+    const exitPayload = (date: string) => ({
+      commissionDue: 0,
+      payoutAmount: 0,
+      withdrawalDate: date,
+      withdrawalTime: '10:00',
+    })
+
+    it('verse les commissions échues impayées avec le capital lors d’une sortie anticipée', async () => {
+      const commissions = [
+        commission('c1', '2026-02-01'),
+        commission('c2', '2026-03-01'),
+        commission('c3', '2026-04-01'),
+      ]
+      placementRepository.getById.mockResolvedValue(arrears)
+      placementRepository.listCommissions.mockResolvedValue(commissions)
+      placementRepository.update.mockResolvedValue({ ...arrears, status: 'EarlyExit' })
+      placementRepository.updateCommission.mockResolvedValue({})
+      placementRepository.saveEarlyExit.mockImplementation(async (_id: string, data: any) => ({ ...data, id: 'exit' }))
+      ;(service as any).notifyEarlyExitRequest = vi.fn().mockResolvedValue(undefined)
+      ;(service as any).generateEarlyExitAddendum = vi.fn().mockResolvedValue({ documentId: 'a' })
+
+      await service.requestEarlyExit(arrears.id, exitPayload('2026-03-15'), arrears.benefactorId, 'admin-1')
+
+      // Deux commissions échues (février, mars) non payées : elles sont dues.
+      expect(placementRepository.saveEarlyExit).toHaveBeenCalledWith(
+        arrears.id,
+        expect.objectContaining({ commissionDue: 100_000, payoutAmount: 1_100_000 })
+      )
+      const statuses = Object.fromEntries(
+        placementRepository.updateCommission.mock.calls.map(([, id, data]: any[]) => [id, data.status])
+      )
+      expect(statuses).toEqual({ c1: 'Paid', c2: 'Paid', c3: 'Canceled' })
+    })
+
+    it('n’ajoute pas de commission en plus quand les échues sont déjà payées', async () => {
+      placementRepository.getById.mockResolvedValue(arrears)
+      placementRepository.listCommissions.mockResolvedValue([
+        commission('c1', '2026-02-01', 'Paid'),
+        commission('c2', '2026-03-01'),
+        commission('c3', '2026-04-01'),
+      ])
+
+      const amounts = await service.calculateEarlyExitAmounts(arrears.id, new Date('2026-02-20T10:00:00'))
+
+      expect(amounts).toEqual({ commissionDue: 0, payoutAmount: 1_000_000 })
+    })
+
+    it('refuse une sortie anticipée au terme ou après', async () => {
+      placementRepository.getById.mockResolvedValue(arrears)
+      placementRepository.listCommissions.mockResolvedValue([commission('c3', '2026-04-01')])
+
+      await expect(
+        service.requestEarlyExit(arrears.id, exitPayload('2026-04-01'), arrears.benefactorId, 'admin-1')
+      ).rejects.toThrow('clôturez-le normalement')
+      expect(placementRepository.saveEarlyExit).not.toHaveBeenCalled()
+    })
+
+    it('refuse la clôture avant le terme, même si toutes les commissions sont payées', async () => {
+      const future = { ...arrears, endDate: new Date('2099-04-01T00:00:00') }
+      placementRepository.getById.mockResolvedValue(future)
+      placementRepository.listCommissions.mockResolvedValue([commission('c1', '2026-02-01', 'Paid')])
+
+      await expect(
+        service.closePlacement(
+          future.id,
+          new File(['pdf'], 'quittance.pdf', { type: 'application/pdf' }),
+          'Remboursement intégral du capital',
+          'admin-1'
+        )
+      ).rejects.toThrow('la clôture n’est possible qu’à partir de cette date')
+      expect(documentRepository.uploadDocumentFile).not.toHaveBeenCalled()
+    })
+
+    it('refuse de supprimer un placement dont une commission a été versée', async () => {
+      const deletion = { ...placementRepository, delete: vi.fn() }
+      const localService = new PlacementService(
+        deletion as any, {} as any, documentRepository as any, memberRepository as any, notificationService as any,
+        { findDemandByPlacementId: vi.fn(), deleteDemand: vi.fn() } as any
+      )
+      deletion.getById.mockResolvedValue(arrears)
+      deletion.listCommissions.mockResolvedValue([commission('c1', '2026-02-01', 'Paid')])
+
+      await expect(localService.deletePlacement(arrears.id)).rejects.toThrow('ne peut plus être supprimé')
+      expect(deletion.delete).not.toHaveBeenCalled()
+    })
+
+    it('fixe la 1re commission à la date choisie et répète ce jour chaque mois', async () => {
+      memberRepository.getMemberById.mockResolvedValue({ id: 'member-1', matricule: '0001', roles: ['Bienfaiteur'] })
+      placementRepository.create.mockImplementation(async (data: any) => ({ ...data, id: 'placement-new' }))
+
+      const created = await service.createPlacement({
+        benefactorId: 'member-1',
+        amount: 1_000_000,
+        rate: 5,
+        periodMonths: 3,
+        payoutMode: 'MonthlyCommission_CapitalEnd',
+        startDate: new Date('2026-08-06T00:00:00'),
+        firstCommissionDate: new Date('2026-08-25T00:00:00'),
+        createdBy: 'admin-1',
+      } as any, 'admin-1')
+
+      // 1re le 25/08, puis le 25 de chaque mois ; la fin tombe avec la dernière.
+      expect(created.firstCommissionDate).toEqual(new Date('2026-08-25T00:00:00'))
+      expect(created.nextCommissionDate).toEqual(new Date('2026-08-25T00:00:00'))
+      expect(created.endDate).toEqual(new Date('2026-10-25T00:00:00'))
+
+      placementRepository.createCommissions.mockResolvedValue([])
+      placementRepository.listCommissions.mockResolvedValue([])
+      placementRepository.update.mockResolvedValue(created)
+      await (service as any).generateCommissions({ ...created, status: 'Active' }, 'admin-1')
+      const [, commissions] = placementRepository.createCommissions.mock.calls[0]
+      expect(commissions.map((c: any) => c.dueDate)).toEqual([
+        new Date('2026-08-25T00:00:00'),
+        new Date('2026-09-25T00:00:00'),
+        new Date('2026-10-25T00:00:00'),
+      ])
+    })
+
+    it('refuse une 1re commission plus d’un mois après le début', async () => {
+      memberRepository.getMemberById.mockResolvedValue({ id: 'member-1', matricule: '0001', roles: ['Bienfaiteur'] })
+
+      await expect(
+        service.createPlacement({
+          benefactorId: 'member-1',
+          amount: 1_000_000,
+          rate: 5,
+          periodMonths: 3,
+          payoutMode: 'MonthlyCommission_CapitalEnd',
+          startDate: new Date('2026-08-06T00:00:00'),
+          firstCommissionDate: new Date('2026-09-07T00:00:00'),
+          createdBy: 'admin-1',
+        } as any, 'admin-1')
+      ).rejects.toThrow('au plus tard un mois après le début')
+      expect(placementRepository.create).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('suppression en cascade (comme le crédit spécial)', () => {
+    const draft = { ...activePlacement, status: 'Draft' as const, contractDocumentId: 'doc-contract' }
+    const setup = (demand: any = null) => {
+      const repo = { ...placementRepository, delete: vi.fn().mockResolvedValue(undefined) }
+      const docs = {
+        ...documentRepository,
+        getDocumentsByContractId: vi.fn().mockResolvedValue([
+          { id: 'doc-contract', path: 'placements/contract.pdf' },
+          { id: 'doc-proof', path: 'placements/proof.jpg' },
+        ]),
+        getDocumentById: vi.fn(),
+        deleteFile: vi.fn().mockResolvedValue(undefined),
+        deleteDocument: vi.fn().mockResolvedValue(undefined),
+      }
+      const demands = {
+        getDemandById: vi.fn().mockResolvedValue(demand),
+        findDemandByPlacementId: vi.fn().mockResolvedValue(demand),
+        deleteDemand: vi.fn().mockResolvedValue(undefined),
+      }
+      const local = new PlacementService(repo as any, {} as any, docs as any, memberRepository as any, notificationService as any, demands as any)
+      return { repo, docs, demands, local }
+    }
+    const demand = { id: 'MK_DEMANDE_PL_0001', benefactorId: 'member-1', amount: 1_000_000, placementId: draft.id, status: 'CONVERTED' }
+
+    it('supprime les documents, le placement puis la demande dont il est issu', async () => {
+      const { repo, docs, demands, local } = setup(demand)
+      repo.getById.mockResolvedValue(draft)
+      repo.listCommissions.mockResolvedValue([{ ...dueCommission }])
+
+      await local.deletePlacement(draft.id)
+
+      expect(docs.deleteFile).toHaveBeenCalledWith('placements/contract.pdf')
+      expect(docs.deleteFile).toHaveBeenCalledWith('placements/proof.jpg')
+      expect(docs.deleteDocument).toHaveBeenCalledTimes(2)
+      expect(repo.delete).toHaveBeenCalledWith(draft.id)
+      expect(demands.deleteDemand).toHaveBeenCalledWith(demand.id)
+    })
+
+    it('supprime une demande et son placement', async () => {
+      const { repo, demands, local } = setup(demand)
+      repo.getById.mockResolvedValue(draft)
+      repo.listCommissions.mockResolvedValue([])
+
+      await local.deleteDemand(demand.id)
+
+      expect(repo.delete).toHaveBeenCalledWith(draft.id)
+      expect(demands.deleteDemand).toHaveBeenCalledWith(demand.id)
+    })
+
+    it('supprime une demande dont le placement n’existe plus', async () => {
+      const { repo, demands, local } = setup(demand)
+      repo.getById.mockResolvedValue(null)
+
+      await local.deleteDemand(demand.id)
+
+      expect(repo.delete).not.toHaveBeenCalled()
+      expect(demands.deleteDemand).toHaveBeenCalledWith(demand.id)
+    })
+
+    it('ne supprime rien si une commission du placement a été versée', async () => {
+      const { repo, docs, demands, local } = setup(demand)
+      repo.getById.mockResolvedValue({ ...draft, status: 'Active' })
+      repo.listCommissions.mockResolvedValue([{ ...dueCommission, status: 'Paid' }])
+
+      await expect(local.deleteDemand(demand.id)).rejects.toThrow('ne peut plus être supprimé')
+      expect(docs.deleteDocument).not.toHaveBeenCalled()
+      expect(repo.delete).not.toHaveBeenCalled()
+      expect(demands.deleteDemand).not.toHaveBeenCalled()
+    })
+
+    it('ne supprime pas la demande d’un placement clos', async () => {
+      const { repo, demands, local } = setup(demand)
+      repo.getById.mockResolvedValue({ ...draft, status: 'Closed' })
+
+      await expect(local.deleteDemand(demand.id)).rejects.toThrow()
+      expect(demands.deleteDemand).not.toHaveBeenCalled()
+    })
   })
 })

@@ -1,5 +1,6 @@
 "use client"
 import { isPlacementLocked } from '@/utils/contract-lock'
+import { isPlacementOverdue } from '@/utils/placementRules'
 import dynamic from 'next/dynamic'
 import EmergencyContactMemberSelector from '@/components/shared/EmergencyContactMemberSelector'
 import SelectApp, { SelectOption } from '@/components/forms/SelectApp'
@@ -634,20 +635,8 @@ export default function PlacementList() {
     if (activeTab === 'late') {
       const today = new Date()
       today.setHours(0, 0, 0, 0)
-      return filtered.filter(p => {
-        if (p.status !== 'Active') return false
-        // Vérifier si le placement a des commissions en retard
-        // Soit via le flag hasOverdueCommission, soit en vérifiant directement nextCommissionDate
-        if ((p as any).hasOverdueCommission === true) return true
-        const nextDate = (p as any).nextCommissionDate
-        if (nextDate) {
-          const dueDate = typeof nextDate === 'string' ? new Date(nextDate) : nextDate
-          dueDate.setHours(0, 0, 0, 0)
-          // La commission est en retard si la date d'échéance est passée
-          return dueDate < today
-        }
-        return false
-      })
+      // Même règle que le tableau de bord : plus ancienne commission due passée.
+      return filtered.filter(p => isPlacementOverdue(p, today))
     }
     return filtered
   }, [filtered, activeTab])
@@ -1707,7 +1696,7 @@ export default function PlacementList() {
             icon={Trash2}
             tone="destructive"
             title="Supprimer le placement ?"
-            description="Cette action est définitive. Le placement sera supprimé ainsi que toutes ses commissions."
+            description="Cette action est définitive. Le placement est supprimé avec ses commissions, ses documents (contrat, preuves, quittances) et la demande dont il est issu. Impossible si une commission a déjà été versée."
           />
           <ModalBody>
             {/* Saisie de l'identifiant exigée : la suppression n'est plus
@@ -1740,8 +1729,9 @@ export default function PlacementList() {
                 try {
                   await remove.mutateAsync(deletePlacementId)
                   setDeletePlacementId(null)
-                } catch {
-                  // toast géré côté mutation si besoin
+                } catch (error) {
+                  // Ex. : commissions déjà versées, le serveur refuse la suppression.
+                  toast.error(error instanceof Error ? error.message : 'Suppression impossible.')
                 }
               }}
               disabled={remove.isPending || confirmDeleteId.trim() !== deletePlacementId}
@@ -2034,7 +2024,7 @@ export default function PlacementList() {
             icon={Banknote}
             tone="warning"
             title="Retrait anticipé"
-            description="Les montants sont calculés automatiquement selon la règle : commission d'un mois si au moins 1 mois écoulé, sinon 0 commission."
+            description="Montants calculés automatiquement : versements mensuels, capital + commissions échues non payées ; tout à la fin, capital + une commission si un mois complet s’est écoulé."
           />
           <ModalBody>
             {earlyExitPlacementId && <EarlyExitForm placementId={earlyExitPlacementId} onClose={() => setEarlyExitPlacementId(null)} />}

@@ -22,6 +22,7 @@ import { FirestoreReadScope } from '@/domains/financial/reports/services/Firesto
 import { currentMonthKey } from '@/domains/financial/reports/utils/report-months'
 import { buildDashboardFinancialRankings, buildRecentMembersRanking } from './buildDashboardRankings'
 import { buildVehicleDashboard } from './buildVehicleDashboard'
+import { isPlacementOverdue } from '@/utils/placementRules'
 
 type FirestoreRecord = Record<string, unknown> & { id: string }
 
@@ -1280,7 +1281,7 @@ function buildPlacementsPayload(
   const activePlacements = placementsRaw.filter((placement) => String(placement.status || '').toLowerCase() === 'active')
   const totalAmountActive = activePlacements.reduce((sum, placement) => sum + safeNumber(placement.amount), 0)
 
-  const overdueCommissionCount = activePlacements.filter((placement) => placement.hasOverdueCommission === true).length
+  const overdueCommissionCount = activePlacements.filter((placement) => isPlacementOverdue(placement)).length
   const totalMonthlyCommissionRunRate = activePlacements.reduce((sum, placement) => {
     const amount = safeNumber(placement.amount)
     const rate = safeNumber(placement.rate)
@@ -1296,7 +1297,7 @@ function buildPlacementsPayload(
   const weightedRateNumerator = activePlacements.reduce((sum, placement) => sum + (safeNumber(placement.amount) * safeNumber(placement.rate)), 0)
   const weightedCommissionRate = weightedRateDenominator > 0 ? weightedRateNumerator / weightedRateDenominator : 0
   const lossesAtRisk = activePlacements
-    .filter((placement) => placement.hasOverdueCommission === true)
+    .filter((placement) => isPlacementOverdue(placement))
     .reduce((sum, placement) => {
       const amount = safeNumber(placement.amount)
       const rate = safeNumber(placement.rate)
@@ -1873,7 +1874,7 @@ function buildExecutivePayload(
       family: 'placement' as const,
       pending: pendingPlacement,
       encours: placementEncours,
-      impayes: placements.filter((placement) => placement.hasOverdueCommission === true).length,
+      impayes: placements.filter((placement) => isPlacementOverdue(placement)).length,
     },
   ]
 

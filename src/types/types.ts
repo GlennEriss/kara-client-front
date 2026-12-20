@@ -2660,6 +2660,11 @@ export interface Placement {
   /** Début du placement, convenu à la demande. Distinct de `handoverDate`. */
   startDate?: Date
   endDate?: Date
+  /**
+   * Versements mensuels : date de la 1re commission choisie à la création. Le
+   * même jour revient chaque mois. Absent : un mois après le début.
+   */
+  firstCommissionDate?: Date
   nextCommissionDate?: Date
   hasOverdueCommission?: boolean
   // Informations de remise initiale (création depuis demande)
@@ -2697,6 +2702,8 @@ export interface CommissionPaymentPlacement {
   receiptDocumentId?: string // Reçu / quittance payée
   paidAmount?: number // Montant réellement soumis et contrôlé lors du paiement (FCFA)
   paidAt?: Date
+  /** Commission échue réglée avec le capital lors d'une sortie anticipée (comptée dans la sortie). */
+  settledByEarlyExit?: boolean
   createdAt: Date
   updatedAt: Date
   createdBy: string // User.id (Admin)

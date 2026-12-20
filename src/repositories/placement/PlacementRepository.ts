@@ -72,6 +72,7 @@ export class PlacementRepository implements IRepository {
         periodMonths: Number((d as any).periodMonths) || 0,
         startDate: d.startDate?.toDate ? d.startDate.toDate() : d.startDate,
         endDate: d.endDate?.toDate ? d.endDate.toDate() : d.endDate,
+        firstCommissionDate: d.firstCommissionDate?.toDate ? d.firstCommissionDate.toDate() : d.firstCommissionDate,
         nextCommissionDate: d.nextCommissionDate?.toDate ? d.nextCommissionDate.toDate() : d.nextCommissionDate,
         handoverDate: d.handoverDate?.toDate ? d.handoverDate.toDate() : d.handoverDate,
         capitalRepaidAt: d.capitalRepaidAt?.toDate ? d.capitalRepaidAt.toDate() : d.capitalRepaidAt,
@@ -99,6 +100,7 @@ export class PlacementRepository implements IRepository {
       periodMonths: Number((d as any).periodMonths) || 0,
       startDate: d.startDate?.toDate ? d.startDate.toDate() : d.startDate,
       endDate: d.endDate?.toDate ? d.endDate.toDate() : d.endDate,
+      firstCommissionDate: d.firstCommissionDate?.toDate ? d.firstCommissionDate.toDate() : d.firstCommissionDate,
       nextCommissionDate: d?.nextCommissionDate?.toDate ? d.nextCommissionDate.toDate() : d?.nextCommissionDate,
       handoverDate: d.handoverDate?.toDate ? d.handoverDate.toDate() : d.handoverDate,
       capitalRepaidAt: d.capitalRepaidAt?.toDate ? d.capitalRepaidAt.toDate() : d.capitalRepaidAt,
@@ -134,6 +136,9 @@ export class PlacementRepository implements IRepository {
     const commissionsRef = collection(db, `${this.collectionName}/${id}/commissions`)
     const commissions = await getDocs(commissionsRef)
     await Promise.all(commissions.docs.map((commission) => deleteDoc(commission.ref)))
+    // Sortie anticipée éventuelle (sous-collection, document « current »).
+    const earlyExits = await getDocs(collection(db, `${this.collectionName}/${id}/earlyExit`))
+    await Promise.all(earlyExits.docs.map((exit) => deleteDoc(exit.ref)))
 
     await deleteDoc(doc(db, this.collectionName, id))
   }

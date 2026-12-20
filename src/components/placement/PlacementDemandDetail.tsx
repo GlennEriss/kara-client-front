@@ -21,6 +21,7 @@ import {
     CreditCard,
     DollarSign,
     RotateCcw,
+    Trash2,
     XCircle,
 } from 'lucide-react'
 import { useRouter } from 'next/navigation'
@@ -28,6 +29,8 @@ import { useState } from 'react'
 import AcceptDemandModal from './AcceptDemandModal'
 import RejectDemandModal from './RejectDemandModal'
 import ReopenDemandModal from './ReopenDemandModal'
+import DeletePlacementDemandModal from './DeletePlacementDemandModal'
+import { useMyAccess } from '@/hooks/useMyAccess'
 
 interface PlacementDemandDetailProps {
   demandId: string
@@ -76,7 +79,9 @@ function Quote({ label, value }: { label: string; value: string }) {
 export default function PlacementDemandDetail({ demandId }: PlacementDemandDetailProps) {
   const router = useRouter()
   const { data: demand, isLoading, error } = usePlacementDemand(demandId)
-  const { data: linkedPlacement } = usePlacement(demand?.placementId)
+  const { data: linkedPlacement, isFetched: linkedPlacementFetched } = usePlacement(demand?.placementId)
+  const { can } = useMyAccess()
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false)
   const { convert } = usePlacementDemandMutations()
   usePlacementDemandesRealtimeSync(true)
 
@@ -206,7 +211,7 @@ export default function PlacementDemandDetail({ demandId }: PlacementDemandDetai
             </Button>
           )}
 
-          {demand.placementId && (
+          {demand.placementId && linkedPlacement && (
             <Button
               variant="outline"
               onClick={() => router.push(routes.admin.placementDetails(demand.placementId!))}
@@ -214,6 +219,18 @@ export default function PlacementDemandDetail({ demandId }: PlacementDemandDetai
             >
               <CreditCard className="h-4 w-4" />
               Voir le placement
+            </Button>
+          )}
+
+          {can('placements.delete') && (
+            <Button
+              variant="outline"
+              onClick={() => setDeleteModalOpen(true)}
+              className="gap-2 border-red-300 text-red-700 hover:bg-red-50"
+              data-testid="delete-placement-demand-button"
+            >
+              <Trash2 className="h-4 w-4" />
+              Supprimer
             </Button>
           )}
         </div>
@@ -327,6 +344,19 @@ export default function PlacementDemandDetail({ demandId }: PlacementDemandDetai
         </Card>
       )}
 
+      {demand.placementId && linkedPlacementFetched && !linkedPlacement && (
+        <div
+          className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+          data-testid="orphan-placement-demand"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <p>
+            Le placement issu de cette demande n’existe plus : il a été supprimé.
+            {can('placements.delete') ? ' Vous pouvez supprimer la demande avec le bouton « Supprimer ».' : ''}
+          </p>
+        </div>
+      )}
+
       {demand.placementId && linkedPlacement && (
         <Card className="border-0 shadow-md">
           <CardHeader className="pb-3">
@@ -389,6 +419,13 @@ export default function PlacementDemandDetail({ demandId }: PlacementDemandDetai
         onClose={() => setReopenModalOpen(false)}
         demand={demand}
         onSuccess={() => setReopenModalOpen(false)}
+      />
+
+      <DeletePlacementDemandModal
+        isOpen={deleteModalOpen}
+        onClose={() => setDeleteModalOpen(false)}
+        demand={demand}
+        onSuccess={() => router.push(routes.admin.placementDemandes)}
       />
     </>
   )
