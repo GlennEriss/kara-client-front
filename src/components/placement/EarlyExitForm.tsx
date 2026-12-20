@@ -187,8 +187,12 @@ export default function EarlyExitForm({ placementId, onClose }: EarlyExitFormPro
             <Alert className="border-blue-200 bg-blue-50">
               <Info className="h-4 w-4 text-blue-600" />
               <AlertDescription className="text-blue-700 text-sm">
-                <strong>Règle de calcul :</strong> Si au moins 1 mois s'est écoulé depuis le début du placement, 
-                la commission d'un mois est due. Sinon, aucune commission n'est due.
+                <strong>Règle de calcul :</strong>{' '}
+                {placement?.payoutMode === 'MonthlyCommission_CapitalEnd'
+                  ? 'le capital et les commissions déjà échues mais non payées sont versés. Les commissions pas encore échues sont annulées.'
+                  : 'si au moins un mois complet s’est écoulé depuis le début du placement, une commission mensuelle s’ajoute au capital. Sinon, le capital seul est versé.'}
+                <br />
+                La sortie anticipée n’est possible qu’avant la date de fin du placement.
                 <br />
                 <strong>Capital contractuel verrouillé :</strong> {capitalAmount.toLocaleString('fr-FR')} FCFA.
               </AlertDescription>

@@ -139,6 +139,24 @@ describe('bilan financier', () => {
     expect(at('caisse_imprevue', 'outstanding', 'supports_outstanding', '2026-06')).toBe(0)
   })
 
+  it('placements : une commission réglée avec la sortie anticipée n’est comptée qu’une fois', () => {
+    const exitReport = buildFinancialReport(
+      {
+        ...sources,
+        placements: [{ id: 'pl-x', status: 'EarlyExit', amount: 500_000, handoverDate: noon('2026-01-10') }],
+        placementCommissions: [
+          { id: 'cx-1', parentId: 'pl-x', status: 'Paid', amount: 25_000, paidAt: noon('2026-02-10') },
+          { id: 'cx-2', parentId: 'pl-x', status: 'Paid', amount: 25_000, paidAt: noon('2026-03-20'), settledByEarlyExit: true },
+        ],
+        placementEarlyExits: [{ id: 'current', parentId: 'pl-x', commissionDue: 25_000, payoutAmount: 525_000, paymentDate: noon('2026-03-20') }],
+      } as FinancialReportSources,
+      { from: '2025-09', to: '2026-10', now: noon('2026-10-23') }
+    )
+    // 25 000 versés en février + 25 000 réglés avec la sortie : 50 000, pas 75 000.
+    expect(line('placements', 'result', 'charge_commissions', exitReport).total).toBe(50_000)
+    expect(line('placements', 'treasury', 'out_capital', exitReport).total).toBe(500_000)
+  })
+
   it('placements : capital à restituer et commissions payées seulement', () => {
     expect(at('placements', 'outstanding', 'capital_to_return', '2026-10')).toBe(500_000)
     expect(line('placements', 'result', 'charge_commissions').total).toBe(25_000)

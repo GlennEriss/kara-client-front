@@ -13,6 +13,7 @@ import {
   numberField,
   paymentModes,
   selectField,
+  civilDate,
 } from '@/domains/finance/actions'
 import {
   placementDemandFormSchema,
@@ -56,6 +57,18 @@ const demandFields = [
   textArea('cause', 'Motif', true),
   urgent,
 ]
+/** Versements mensuels : date de la 1re commission (vide = un mois après le début). */
+const firstCommissionField = field(
+  'firstCommissionDate',
+  'Date de la 1re commission (versements mensuels)',
+  'date',
+  civilDate.optional(),
+  {
+    // Vide par défaut : le formulaire mobile proposerait sinon la date du jour.
+    initial: '',
+    help: 'Le même jour revient chaque mois, au plus tard un mois après le début. Laissez vide pour un mois après le début.',
+  },
+)
 const file = (ctx: AdminContext, key: string) => {
   if (!ctx.files[key]) throw Error('Ajoutez le document demandé.')
   return ctx.files[key]
@@ -132,6 +145,7 @@ export function placementActions(
           textField('handoverLocation', 'Lieu de remise'),
           dateField('handoverDate', 'Date de remise'),
           timeField('handoverTime', 'Heure de remise'),
+          firstCommissionField,
         ],
         (ctx, d) => {
           const parsed = convertDemandToPlacementSchema.parse(d)
@@ -141,9 +155,25 @@ export function placementActions(
             {
               ...parsed,
               handoverDate: asDate(parsed.handoverDate, parsed.handoverTime),
+              // Même lecture que la date de début (AAAA-MM-JJ) pour comparer les jours.
+              firstCommissionDate: parsed.firstCommissionDate
+                ? new Date(parsed.firstCommissionDate)
+                : undefined,
             },
           )
         },
+      ),
+      action(
+        'demand.delete',
+        'Supprimer la demande',
+        'delete',
+        [reasonField()],
+        async (ctx) => {
+          // Supprime aussi le placement issu de la demande (mêmes garde-fous).
+          await ctx.services.placementService.deleteDemand(ctx.id)
+          return { deleted: true }
+        },
+        { destructive: true },
       ),
     ]
   return [
@@ -165,6 +195,7 @@ export function placementActions(
           'MonthlyCommission_CapitalEnd',
           'CapitalPlusCommission_End',
         ]),
+        firstCommissionField,
         urgent,
       ],
       (ctx, d) =>

@@ -163,12 +163,35 @@ export function usePlacementDemandMutations() {
         },
     })
 
+    const remove = useMutation({
+        mutationFn: (demandId: string) => service.deleteDemand(demandId),
+        onSuccess: (_, demandId) => {
+            qc.invalidateQueries({ queryKey: ['placementDemands'] })
+            qc.invalidateQueries({ queryKey: ['placementDemandsStats'] })
+            qc.invalidateQueries({ queryKey: ['placementDemand'] })
+            // Le placement issu de la demande est supprimé avec elle.
+            qc.invalidateQueries({ queryKey: ['placements'] })
+            log({
+                action: 'delete',
+                ...PLACEMENT_AUDIT_MODULE,
+                targetType: 'demande',
+                targetId: demandId,
+                description: 'Suppression d\'une demande de placement (et de son placement s\'il existe)',
+            })
+            toast.success('Demande supprimée')
+        },
+        onError: (error: any) => {
+            toast.error(error?.message || 'Erreur lors de la suppression de la demande')
+        },
+    })
+
     return {
         create,
         approve,
         reject,
         reopen,
         convert,
+        remove,
     }
 }
 

@@ -69,7 +69,10 @@ export function usePlacementMutations() {
     mutationFn: (id: string) => service.deletePlacement(id),
     onSuccess: (_, id) => {
       qc.invalidateQueries({ queryKey: ['placements'] })
-      log({ action: 'delete', ...PLACEMENT_AUDIT_MODULE, targetType: 'placement', targetId: id, description: 'Suppression d\'un placement' })
+      // La demande liée est supprimée avec le placement.
+      qc.invalidateQueries({ queryKey: ['placementDemands'] })
+      qc.invalidateQueries({ queryKey: ['placementDemandsStats'] })
+      log({ action: 'delete', ...PLACEMENT_AUDIT_MODULE, targetType: 'placement', targetId: id, description: 'Suppression d\'un placement et de sa demande' })
     },
   })
 

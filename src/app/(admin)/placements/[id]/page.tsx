@@ -44,6 +44,7 @@ import {
 } from '@/services/placement/facturePlacementPdfExport'
 import type { CommissionPaymentPlacement } from '@/types/types'
 import { roundFcfa, sumCommissionAmounts } from '@/utils/placementMoney'
+import { isPlacementTermReached, placementDayLabel, placementTermDate } from '@/utils/placementRules'
 import { useQueryClient } from '@tanstack/react-query'
 import {
     AlertCircle,
@@ -346,7 +347,10 @@ const handleGenerateGlobalFacture = async () => {
   const hasContract = !!placement.contractDocumentId
   const unpaidCommissions = commissions.filter((commission) => commission.status !== 'Paid')
   const allCommissionsPaid = commissions.length > 0 && unpaidCommissions.length === 0
-  const canClosePlacement = placement.status === 'Active' && allCommissionsPaid
+  // Le capital se rend au terme ; avant, c'est une sortie anticipée.
+  const termReached = isPlacementTermReached(placement, commissions)
+  const termDate = placementTermDate(placement, commissions)
+  const canClosePlacement = placement.status === 'Active' && allCommissionsPaid && termReached
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 to-blue-50 p-4 lg:p-8 overflow-x-hidden">
@@ -982,7 +986,9 @@ const handleGenerateGlobalFacture = async () => {
                     ? 'Clôture indisponible : le placement doit être actif.'
                     : commissions.length === 0
                     ? 'Clôture indisponible : aucune commission n’a encore été générée.'
-                    : `Clôture indisponible : ${unpaidCommissions.length} commission${unpaidCommissions.length > 1 ? 's ne sont' : " n’est"} pas encore au statut payé.`}
+                    : unpaidCommissions.length > 0
+                    ? `Clôture indisponible : ${unpaidCommissions.length} commission${unpaidCommissions.length > 1 ? 's ne sont' : " n’est"} pas encore au statut payé.`
+                    : `Clôture possible à partir du terme, le ${placementDayLabel(termDate)}. Avant, enregistrez une sortie anticipée.`}
                 </AlertDescription>
               </Alert>
             )}
@@ -1367,7 +1373,11 @@ const handleGenerateGlobalFacture = async () => {
                 onClick={async () => {
                   if (!user?.uid) return
                   if (!canClosePlacement) {
-                    toast.error('Toutes les commissions doivent être payées avant la clôture')
+                    toast.error(
+                      unpaidCommissions.length > 0
+                        ? 'Toutes les commissions doivent être payées avant la clôture'
+                        : `Clôture possible à partir du terme, le ${placementDayLabel(termDate)}.`
+                    )
                     return
                   }
                   if (!closingReason || closingReason.trim().length < 10) {

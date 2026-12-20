@@ -44,6 +44,8 @@ export function buildPlacementsModule(sources: FinancialReportSources, context: 
 
   for (const commission of sources.placementCommissions) {
     if (!placementIds.has(commission.parentId) || !PAID_COMMISSION_STATUSES.has(String(commission.status))) continue
+    // Réglée avec la sortie anticipée : déjà comptée dans sa commission due.
+    if (commission.settledByEarlyExit === true) continue
     commissionsPaid.push({
       month: monthKeyOf(commission.paidAt ?? commission.paymentRecordedAt ?? commission.dueDate),
       amount: toNumber(commission.paidAmount ?? commission.amount),

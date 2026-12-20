@@ -70,6 +70,7 @@ import {
   normalized,
 } from './read-model'
 import { plannedCallBatchLabel } from '@/utils/call-plan-dates'
+import { isPlacementTermReached } from '@/utils/placementRules'
 export const listSchema = z
   .object({
     directorySort: z.enum(['nameAsc', 'nameDesc', 'recent']).optional(),
@@ -511,6 +512,11 @@ export function visibleActions(
       if (a.id === 'demand.reopen') return row.status === 'REJECTED'
       // Après le contrat signé, capital, taux et durée fondent les commissions.
       if (a.id === 'placement.update') return row.status === 'Draft'
+      // Le capital se rend au terme ; avant, c'est une sortie anticipée.
+      if (a.id === 'placement.close')
+        return row.status === 'Active' && isPlacementTermReached(row)
+      if (a.id === 'placement.early' || a.id === 'placement.early.calculate')
+        return row.status === 'Active' && !isPlacementTermReached(row)
       if (a.id === 'demand.convert')
         return row.status === 'APPROVED' && !row.placementId
       if (a.id === 'insurance.validate' || a.id === 'insurance.reject')

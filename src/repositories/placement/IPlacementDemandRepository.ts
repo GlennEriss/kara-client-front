@@ -8,5 +8,8 @@ export interface IPlacementDemandRepository extends IRepository {
     getDemandsStats(filters?: PlacementDemandFilters): Promise<PlacementDemandStats>;
     updateDemandStatus(id: string, status: PlacementDemand['status'], adminId: string, reason: string, adminName: string): Promise<PlacementDemand | null>;
     updateDemand(id: string, data: Partial<PlacementDemand>): Promise<PlacementDemand | null>;
+    /** Demande dont la conversion a créé ce placement. */
+    findDemandByPlacementId(placementId: string): Promise<PlacementDemand | null>;
+    deleteDemand(id: string): Promise<void>;
 }
 
