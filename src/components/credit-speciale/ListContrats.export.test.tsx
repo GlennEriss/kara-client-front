@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import ListContrats from './ListContrats'
 
@@ -83,5 +83,25 @@ describe('Export des contrats de Crédit spécial', () => {
       expect(pdf).toContain('13 contrat')
       expect(pdf).toContain('Page 2 / ')
     }
+  })
+})
+
+describe('Détails d’un contrat de Crédit spécial', () => {
+  it('ouvre la modale partagée du site avec les montants et le calendrier', async () => {
+    render(<ListContrats forcedCreditType="SPECIALE" />)
+    fireEvent.keyDown(screen.getAllByTitle('Actions')[0], { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Voir toutes les infos' }))
+
+    const modal = await screen.findByTestId('credit-contract-overview')
+    expect(modal).toHaveTextContent('Détails du contrat')
+    expect(modal).toHaveTextContent('CSP-TEST-01')
+    expect(modal).toHaveTextContent('Montant total')
+    expect(modal).toHaveTextContent('Calendrier du contrat')
+    expect(modal.querySelector('[data-slot="modal-header"]')).not.toBeNull()
+    expect(modal.querySelector('[data-slot="modal-footer"]')).not.toBeNull()
+
+    // Le bouton « Fermer » du pied de modale (la croix porte aussi ce nom).
+    fireEvent.click(within(modal.querySelector('[data-slot="modal-footer"]') as HTMLElement).getByRole('button', { name: 'Fermer' }))
+    await waitFor(() => expect(screen.queryByTestId('credit-contract-overview')).not.toBeInTheDocument())
   })
 })

@@ -17,7 +17,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ListPagination } from '@/components/ui/list-pagination'
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal'
 import {
     DropdownMenu,
@@ -2084,7 +2084,7 @@ const ListContrats = ({
       )}
     </div>
 
-      {/* Modal récapitulatif complet du contrat */}
+      {/* Modal récapitulatif complet du contrat (modale partagée du site) */}
       {selectedContractForOverview && (
         <Dialog
           open={!!selectedContractForOverview}
@@ -2092,218 +2092,139 @@ const ListContrats = ({
             if (!open) setSelectedContractForOverview(null)
           }}
         >
-          <DialogContent className="!w-[95vw] !max-w-[1200px] p-0 overflow-hidden border-0 shadow-2xl">
-            {(() => {
-              const contract = selectedContractForOverview
-              const fullName = `${contract.clientFirstName || ''} ${contract.clientLastName || ''}`.trim() || 'Client non renseigné'
-              const initials = `${(contract.clientFirstName || '')[0] || ''}${(contract.clientLastName || '')[0] || ''}`.toUpperCase() || 'CS'
-              const contact1 = contract.clientContacts?.[0] || '—'
-              const contact2 = contract.clientContacts?.[1] || '—'
-              const emergency = contract.emergencyContact
-              const hasSignedContract = Boolean(contract.signedContractUrl)
-              const statusLabel = getStatusLabel(contract.status)
-              const creditTypeLabel = getCreditTypeLabel(contract.creditType)
-              const { startDate, initialStartDate, hasExtension } = getCreditContractStartDates(contract)
-              const remainingMonths = getCreditContractRemainingMonths(contract)
+          {(() => {
+            const contract = selectedContractForOverview
+            const fullName = `${contract.clientFirstName || ''} ${contract.clientLastName || ''}`.trim() || 'Client non renseigné'
+            const initials = `${(contract.clientFirstName || '')[0] || ''}${(contract.clientLastName || '')[0] || ''}`.toUpperCase() || 'CS'
+            const emergency = contract.emergencyContact
+            const hasSignedContract = Boolean(contract.signedContractUrl)
+            const { startDate, initialStartDate, hasExtension } = getCreditContractStartDates(contract)
+            const remainingMonths = getCreditContractRemainingMonths(contract)
+            const amounts = cardAmounts(contract)
+            const fcfa = (value: number) => `${Math.round(value || 0).toLocaleString('fr-FR')} FCFA`
+            const date = (value?: Date | string | null) => (value ? new Date(value).toLocaleDateString('fr-FR') : '—')
 
-              return (
-                <div className="flex max-h-[calc(100dvh-2rem)] flex-col bg-gradient-to-b from-white via-white to-slate-50/80 text-sm">
-                  <DialogHeader className="shrink-0 border-b border-[#234D65]/15 bg-gradient-to-r from-[#234D65] via-[#285773] to-[#234D65] px-6 py-5 text-white">
-                    <div className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
-                      <div>
-                        <DialogTitle className="text-xl font-semibold tracking-tight text-white">Détails complets du contrat</DialogTitle>
-                        <p className="mt-1 text-sm text-white/85">
-                          Informations détaillées du contrat de crédit spéciale
-                        </p>
+            return (
+              <ModalContent size="3xl" data-testid="credit-contract-overview">
+                <ModalHeader>
+                  <div className="flex min-w-0 flex-col gap-2 pr-8 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <div className="shrink-0 rounded-lg bg-[#234D65] p-2">
+                        <FileText className="h-4 w-4 text-white" />
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge className={cn('border text-xs font-semibold', getStatusColor(contract.status))}>
-                          {statusLabel}
-                        </Badge>
-                        <Badge
-                          className={cn(
-                            'border text-xs font-semibold',
-                            hasSignedContract
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                              : 'border-orange-200 bg-orange-50 text-orange-700'
-                          )}
-                        >
-                          {hasSignedContract ? 'Contrat signé disponible' : 'Contrat signé à téléverser'}
-                        </Badge>
+                      <div className="min-w-0">
+                        <DialogTitle className="text-base">Détails du contrat</DialogTitle>
+                        <DialogDescription className="mt-0.5 break-all font-mono text-xs">{contract.id}</DialogDescription>
                       </div>
                     </div>
-                  </DialogHeader>
-
-                  <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_1fr]">
-                      <div className="space-y-4">
-                        <div className="rounded-2xl border border-[#234D65]/15 bg-white p-4 shadow-sm">
-                          <div className="flex items-start gap-4">
-                            <Avatar className="size-14 rounded-xl ring-2 ring-[#234D65]/15">
-                              <AvatarFallback className="rounded-xl bg-gradient-to-br from-[#234D65] to-[#2c5a73] text-white text-base font-semibold">
-                                {initials}
-                              </AvatarFallback>
-                            </Avatar>
-                            <div className="min-w-0 flex-1 space-y-1">
-                              <p className="truncate text-base font-semibold text-slate-900">{fullName}</p>
-                              <p className="font-mono text-xs text-slate-500">{contract.clientId || 'Matricule non renseigné'}</p>
-                              <div className="flex flex-wrap gap-2 pt-1">
-                                <Badge className="border border-[#234D65]/25 bg-[#234D65]/10 text-[#234D65] hover:bg-[#234D65]/15">
-                                  <User className="mr-1 h-3.5 w-3.5" />
-                                  {creditTypeLabel}
-                                </Badge>
-                                <Badge className="border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200">
-                                  ID: {contract.id}
-                                </Badge>
-                              </div>
-                            </div>
-                          </div>
-
-                          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Contact principal</p>
-                              <p className="mt-1 text-sm font-medium text-slate-800">{contact1}</p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                              <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Contact secondaire</p>
-                              <p className="mt-1 text-sm font-medium text-slate-800">{contact2}</p>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="rounded-2xl border border-[#234D65]/15 bg-white p-4 shadow-sm">
-                          <div className="mb-3 flex items-center gap-2">
-                            <Shield className="h-4 w-4 text-[#234D65]" />
-                            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#234D65]">Garant</p>
-                          </div>
-                          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                            <p className="text-[11px] uppercase tracking-wide text-slate-500">Identité</p>
-                            <p className="mt-1 font-medium text-slate-900">
-                              {contract.guarantorId
-                                ? `${contract.guarantorFirstName || ''} ${contract.guarantorLastName || ''}`.trim()
-                                : 'Aucun garant'}
-                            </p>
-                            <p className="mt-1 text-xs text-slate-500">
-                              {contract.guarantorId
-                                ? contract.guarantorIsMember ? 'Garant membre' : 'Garant externe'
-                                : '—'}
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="rounded-2xl border border-[#234D65]/15 bg-white p-4 shadow-sm">
-                          <div className="mb-3 flex items-center gap-2">
-                            <AlertCircle className="h-4 w-4 text-[#234D65]" />
-                            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#234D65]">Contact urgent</p>
-                          </div>
-                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                              <p className="text-[11px] uppercase tracking-wide text-slate-500">Nom complet</p>
-                              <p className="mt-1 font-medium text-slate-900">
-                                {emergency ? `${emergency.lastName || '—'} ${emergency.firstName || ''}`.trim() : '—'}
-                              </p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3">
-                              <p className="text-[11px] uppercase tracking-wide text-slate-500">Téléphone</p>
-                              <p className="mt-1 font-medium text-slate-900">{emergency?.phone1 || '—'}</p>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="space-y-4">
-                        <div className="rounded-2xl border border-[#234D65]/15 bg-white p-4 shadow-sm">
-                          <div className="mb-3 flex items-center gap-2">
-                            <FileText className="h-4 w-4 text-[#234D65]" />
-                            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#234D65]">Montants</p>
-                          </div>
-                          <div className="grid grid-cols-1 gap-3">
-                            <div className="rounded-xl bg-gradient-to-r from-[#234D65]/10 to-[#234D65]/5 px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-wide text-[#234D65]/80">Montant emprunté</p>
-                              <p className="text-lg font-semibold text-[#234D65]">{(contract.amount || 0).toLocaleString('fr-FR')} FCFA</p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-wide text-slate-500">Montant total</p>
-                              <p className="text-base font-semibold text-slate-900">{(contract.totalAmount || 0).toLocaleString('fr-FR')} FCFA</p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-wide text-slate-500">Mensualité</p>
-                              <p className="text-base font-semibold text-slate-900">
-                                {contract.customSchedule?.length ? 'Personnalisée' : `${(contract.monthlyPaymentAmount || 0).toLocaleString('fr-FR')} FCFA`}
-                              </p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-wide text-slate-500">Déjà versé</p>
-                              <p className="text-base font-semibold text-slate-900">{(cardAmounts(contract)?.amountPaid || 0).toLocaleString('fr-FR')} FCFA</p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-wide text-slate-500">Reste à payer</p>
-                              <p className="text-base font-semibold text-slate-900">{Math.round(cardAmounts(contract)?.amountRemaining || 0).toLocaleString('fr-FR')} FCFA</p>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="rounded-2xl border border-[#234D65]/15 bg-white p-4 shadow-sm">
-                          <div className="mb-3 flex items-center gap-2">
-                            <Calendar className="h-4 w-4 text-[#234D65]" />
-                            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#234D65]">Calendrier du contrat</p>
-                          </div>
-                          <div className="space-y-3">
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-wide text-slate-500">Départ du calendrier</p>
-                              <p className="text-base font-semibold text-slate-900">{startDate?.toLocaleDateString('fr-FR') ?? '—'}</p>
-                              {hasExtension && initialStartDate && (
-                                <p className="mt-1 text-xs text-slate-500">Départ initial : {initialStartDate.toLocaleDateString('fr-FR')}</p>
-                              )}
-                            </div>
-                            {remainingMonths !== null && (
-                              <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                                <p className="text-[11px] uppercase tracking-wide text-slate-500">Échéances à venir</p>
-                                <p className="text-base font-semibold text-slate-900">{remainingMonths} sur {contract.duration}</p>
-                                <p className="mt-1 text-xs text-slate-500">Mensualités prévues aujourd&apos;hui ou à venir</p>
-                              </div>
-                            )}
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-wide text-slate-500">Durée prévue</p>
-                              <p className="text-base font-semibold text-slate-900">{contract.duration || 0} mois</p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-wide text-slate-500">Première échéance</p>
-                              <p className="text-base font-semibold text-slate-900">
-                                {contract.firstPaymentDate ? new Date(contract.firstPaymentDate).toLocaleDateString('fr-FR') : '—'}
-                              </p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-wide text-slate-500">Prochaine échéance</p>
-                              <p className="text-base font-semibold text-slate-900">
-                                {contract.nextDueAt ? new Date(contract.nextDueAt).toLocaleDateString('fr-FR') : '—'}
-                              </p>
-                            </div>
-                            <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5">
-                              <p className="text-[11px] uppercase tracking-wide text-slate-500">Date de création initiale</p>
-                              <p className="text-base font-semibold text-slate-900">
-                                {contract.createdAt ? new Date(contract.createdAt).toLocaleDateString('fr-FR') : '—'}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-5 flex justify-end">
-                      <Button
-                        variant="outline"
-                        onClick={() => setSelectedContractForOverview(null)}
-                        className="rounded-xl border-[#234D65]/30 px-5 text-[#234D65] cursor-pointer hover:bg-[#234D65]/10 hover:text-[#234D65]"
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge className={cn('border text-xs font-semibold', getStatusColor(contract.status))}>
+                        {getStatusLabel(contract.status)}
+                      </Badge>
+                      <Badge
+                        className={cn(
+                          'border text-xs font-semibold',
+                          hasSignedContract
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                            : 'border-orange-200 bg-orange-50 text-orange-700'
+                        )}
                       >
-                        Fermer
-                      </Button>
+                        {hasSignedContract ? 'Contrat signé disponible' : 'Contrat signé à téléverser'}
+                      </Badge>
                     </div>
                   </div>
-                </div>
-              )
-            })()}
-          </DialogContent>
+                </ModalHeader>
+
+                <ModalBody className="space-y-5">
+                  <div className="flex items-center gap-3 rounded-xl border border-gray-100 bg-gray-50 p-3">
+                    <Avatar className="size-11 shrink-0 rounded-xl">
+                      <AvatarFallback className="rounded-xl bg-[#234D65] text-sm font-semibold text-white">
+                        {initials}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-semibold text-gray-900">{fullName}</p>
+                      <p className="font-mono text-xs text-gray-500">{contract.clientId || 'Matricule non renseigné'}</p>
+                    </div>
+                    <Badge variant="outline" className="shrink-0 border-[#234D65]/30 text-[#234D65]">
+                      {getCreditTypeLabel(contract.creditType)}
+                    </Badge>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <OverviewStat label="Montant emprunté" value={fcfa(contract.amount)} />
+                    <OverviewStat label="Montant total" value={fcfa(contract.totalAmount)} />
+                    <OverviewStat label="Déjà versé" value={fcfa(amounts?.amountPaid || 0)} tone="success" />
+                    <OverviewStat label="Reste à payer" value={fcfa(amounts?.amountRemaining || 0)} tone="warning" />
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                    <OverviewSection icon={User} title="Client">
+                      <OverviewItem label="Contact principal" value={contract.clientContacts?.[0] || '—'} />
+                      <OverviewItem label="Contact secondaire" value={contract.clientContacts?.[1] || '—'} />
+                    </OverviewSection>
+
+                    <OverviewSection icon={Shield} title="Garant">
+                      <OverviewItem
+                        label="Identité"
+                        value={
+                          contract.guarantorId
+                            ? `${contract.guarantorFirstName || ''} ${contract.guarantorLastName || ''}`.trim()
+                            : 'Aucun garant'
+                        }
+                      />
+                      <OverviewItem
+                        label="Type"
+                        value={contract.guarantorId ? (contract.guarantorIsMember ? 'Garant membre' : 'Garant externe') : '—'}
+                      />
+                    </OverviewSection>
+
+                    <OverviewSection icon={AlertCircle} title="Contact urgent">
+                      <OverviewItem
+                        label="Nom complet"
+                        value={emergency ? `${emergency.lastName || '—'} ${emergency.firstName || ''}`.trim() : '—'}
+                      />
+                      <OverviewItem label="Téléphone" value={emergency?.phone1 || '—'} />
+                    </OverviewSection>
+
+                    <OverviewSection icon={FileText} title="Remboursement">
+                      <OverviewItem
+                        label="Mensualité"
+                        value={contract.customSchedule?.length ? 'Personnalisée' : fcfa(contract.monthlyPaymentAmount)}
+                      />
+                      <OverviewItem label="Durée prévue" value={`${contract.duration || 0} mois`} />
+                    </OverviewSection>
+                  </div>
+
+                  <OverviewSection icon={Calendar} title="Calendrier du contrat">
+                    <div className="grid grid-cols-1 gap-x-6 sm:grid-cols-2">
+                      <OverviewItem
+                        label="Départ du calendrier"
+                        value={date(startDate)}
+                        hint={hasExtension && initialStartDate ? `Départ initial : ${date(initialStartDate)}` : undefined}
+                      />
+                      {remainingMonths !== null && (
+                        <OverviewItem
+                          label="Échéances à venir"
+                          value={`${remainingMonths} sur ${contract.duration}`}
+                          hint="Mensualités prévues aujourd’hui ou à venir"
+                        />
+                      )}
+                      <OverviewItem label="Première échéance" value={date(contract.firstPaymentDate)} />
+                      <OverviewItem label="Prochaine échéance" value={date(contract.nextDueAt)} />
+                      <OverviewItem label="Date de création" value={date(contract.createdAt)} />
+                    </div>
+                  </OverviewSection>
+                </ModalBody>
+
+                <ModalFooter>
+                  <Button variant="outline" onClick={() => setSelectedContractForOverview(null)}>
+                    Fermer
+                  </Button>
+                </ModalFooter>
+              </ModalContent>
+            )
+          })()}
         </Dialog>
       )}
 
@@ -2539,3 +2460,52 @@ const ListContrats = ({
 }
 
 export default ListContrats
+
+/** Chiffre clé de la modale de détails (même style que les cartes de statistiques du site). */
+function OverviewStat({ label, value, tone }: { label: string; value: string; tone?: 'success' | 'warning' }) {
+  return (
+    <div className="rounded-xl border border-gray-100 bg-white p-3">
+      <p className="text-xs text-gray-500">{label}</p>
+      <p
+        className={cn(
+          'mt-1 font-semibold',
+          tone === 'success' ? 'text-emerald-700' : tone === 'warning' ? 'text-amber-700' : 'text-[#234D65]'
+        )}
+      >
+        {value}
+      </p>
+    </div>
+  )
+}
+
+function OverviewSection({
+  icon: Icon,
+  title,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string }>
+  title: string
+  children: React.ReactNode
+}) {
+  return (
+    <section className="space-y-1">
+      <h4 className="flex items-center gap-2 text-sm font-semibold text-[#234D65]">
+        <Icon className="h-4 w-4" />
+        {title}
+      </h4>
+      <div className="divide-y divide-gray-100">{children}</div>
+    </section>
+  )
+}
+
+function OverviewItem({ label, value, hint }: { label: string; value: string; hint?: string }) {
+  return (
+    <div className="flex items-start justify-between gap-4 py-2 text-sm">
+      <span className="text-gray-500">{label}</span>
+      <span className="text-right">
+        <span className="font-medium text-gray-900">{value}</span>
+        {hint && <span className="block text-xs text-gray-500">{hint}</span>}
+      </span>
+    </div>
+  )
+}
