@@ -7,7 +7,8 @@
  * dépendre du fuseau de l'appareil ou du serveur.
  */
 import type { CommissionPaymentPlacement, Placement } from '@/types/types'
-import { calculateMonthlyCommission, roundFcfa } from './placementMoney'
+import { addContractMonths } from './contract-months'
+import { calculateMonthlyCommission, calculateTotalCommissions, roundFcfa } from './placementMoney'
 
 export const PLACEMENT_TIME_ZONE = 'Africa/Libreville'
 
@@ -190,4 +191,38 @@ export function earlyExitSettlement(
   // Tout à la fin, ou échéancier jamais généré : une commission après un mois complet.
   const commissionDue = fullMonthsElapsed(startDate, effectiveDate) >= 1 ? monthly : 0
   return { commissionDue, payoutAmount: roundFcfa(capital + commissionDue), settledCommissionIds: [] }
+}
+
+// ─── Échéancier prévu ──────────────────────────────────────────────────────
+
+type ScheduleSource = Pick<
+  Placement,
+  'amount' | 'rate' | 'periodMonths' | 'payoutMode' | 'commissionConvention' | 'startDate' | 'endDate' | 'firstCommissionDate' | 'createdAt'
+>
+
+/**
+ * Commissions prévues par le contrat, dans l'ordre : celles que le dépôt du
+ * contrat signé crée, et celles d'un brouillon affichées à titre prévisionnel.
+ * - versements mensuels : une par mois, la 1re un mois après le début (terme
+ *   échu) ou à la date choisie ; le jour du début pour les anciens placements ;
+ * - tout à la fin : une seule, du total des commissions, à la date de fin.
+ */
+export function plannedPlacementCommissions(placement: ScheduleSource): Array<{ dueDate: Date; amount: number }> {
+  const startDate = toDate(placement.startDate) ?? toDate(placement.createdAt) ?? new Date()
+  const arrears = (placement.commissionConvention ?? 'advance') === 'arrears'
+  if (placement.payoutMode === 'MonthlyCommission_CapitalEnd') {
+    const amount = calculateMonthlyCommission(placement.amount, placement.rate)
+    const anchor = arrears ? toDate(placement.firstCommissionDate) : null
+    return Array.from({ length: placement.periodMonths }, (_, i) => ({
+      dueDate: anchor ? addContractMonths(anchor, i) : addContractMonths(startDate, i + (arrears ? 1 : 0)),
+      amount,
+    }))
+  }
+  if (placement.payoutMode === 'CapitalPlusCommission_End') {
+    const endDate =
+      toDate(placement.endDate) ??
+      addContractMonths(startDate, arrears ? placement.periodMonths : placement.periodMonths - 1)
+    return [{ dueDate: endDate, amount: calculateTotalCommissions(placement.amount, placement.rate, placement.periodMonths) }]
+  }
+  return []
 }

@@ -136,6 +136,10 @@ export const placementsHelp: HelpTopic = {
               answer: 'Le placement a été supprimé sans sa demande. Si la demande ne doit pas être reprise, supprimez-la depuis sa fiche avec le bouton « Supprimer ».',
             },
             {
+              question: 'Comment remettre au bienfaiteur l’échéancier de ses versements ?',
+              answer: 'Sur la fiche du placement, cliquez sur « Récapitulatif PDF » (sur l’app mobile : onglet Documents, « Récapitulatif et échéancier »). Le PDF reprend les conditions du placement, chaque commission et le remboursement du capital avec leur date, leur montant et ce qui est déjà versé. Pour un brouillon, les dates sont prévisionnelles.',
+            },
+            {
               question: 'Une commission est en retard : où la traiter ?',
               answer: 'Ouvrez le placement depuis la liste ou depuis l’échéance correspondante du calendrier, puis enregistrez le versement et sa preuve.',
             },

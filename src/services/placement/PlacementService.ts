@@ -10,8 +10,6 @@ import { IPlacementDemandRepository } from '@/repositories/placement/IPlacementD
 import { RepositoryFactory } from '@/factories/RepositoryFactory'
 import { IAdminRepository } from '@/repositories/admins/IAdminRepository'
 import {
-  calculateMonthlyCommission,
-  calculateTotalCommissions,
   roundFcfa,
   sumCommissionAmounts,
   sumPaidCommissionAmounts,
@@ -23,6 +21,7 @@ import {
   earlyExitSettlement,
   isPlacementTermReached,
   placementDayKey,
+  plannedPlacementCommissions,
   placementDayLabel,
   placementTermDate,
   validateFirstCommissionDate,
@@ -313,48 +312,19 @@ export class PlacementService {
    * Génère automatiquement les commissions selon le mode de règlement
    */
   private async generateCommissions(placement: Placement, adminId: string): Promise<void> {
-    const startDate = placement.startDate || placement.createdAt
-    const convention = this.conventionOf(placement)
-    const commissions: Omit<CommissionPaymentPlacement, 'id' | 'createdAt' | 'updatedAt'>[] = []
-
-    // Calcul du montant de commission mensuel
-    const monthlyCommissionAmount = calculateMonthlyCommission(placement.amount, placement.rate)
-
-    if (placement.payoutMode === 'MonthlyCommission_CapitalEnd') {
-      // Mode 1 : Commission mensuelle + capital à la fin.
-      // `arrears` : la 1re commission tombe un mois après le début du placement
-      // (aucune commission n'est due pour zéro jour de détention).
-      // `advance` : la date de début est celle du 1er versement (legacy).
-      // Date de 1re commission choisie : le même jour revient chaque mois.
-      const firstOffset = convention === 'arrears' ? 1 : 0
-      const anchor = convention === 'arrears' ? placement.firstCommissionDate : undefined
-      for (let i = 0; i < placement.periodMonths; i++) {
-        commissions.push({
-          placementId: placement.id,
-          dueDate: anchor ? this.addMonths(anchor, i) : this.addMonths(startDate, i + firstOffset),
-          amount: monthlyCommissionAmount,
-          status: 'Due',
-          createdBy: adminId,
-          updatedBy: adminId,
-        })
-      }
-    } else if (placement.payoutMode === 'CapitalPlusCommission_End') {
-      // Mode 2 : Capital + commissions à la fin
-      // Créer une seule commission à la fin avec le total des commissions
-      const endDate = placement.endDate || this.addMonths(
-        startDate,
-        convention === 'arrears' ? placement.periodMonths : placement.periodMonths - 1
-      )
-
-      commissions.push({
+    // Mode 1 (versements mensuels) : une commission par mois, capital à la fin.
+    // Mode 2 (tout à la fin) : une seule commission du total, à la date de fin.
+    // Voir `plannedPlacementCommissions` pour les dates (terme échu, date de
+    // 1re commission choisie, anciens placements).
+    const commissions: Omit<CommissionPaymentPlacement, 'id' | 'createdAt' | 'updatedAt'>[] =
+      plannedPlacementCommissions(placement).map(({ dueDate, amount }) => ({
         placementId: placement.id,
-        dueDate: endDate,
-        amount: calculateTotalCommissions(placement.amount, placement.rate, placement.periodMonths),
+        dueDate,
+        amount,
         status: 'Due',
         createdBy: adminId,
         updatedBy: adminId,
-      })
-    }
+      }))
 
     // Créer toutes les commissions
     if (commissions.length > 0) {

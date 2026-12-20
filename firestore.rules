@@ -1595,8 +1595,14 @@ service cloud.firestore {
         );
         allow write: if isAdmin();
       }
+
+      // Sortie anticipée (document « current ») : enregistrée par l'admin, lue et
+      // effacée avec le placement lors de sa suppression.
+      match /earlyExit/{exitId} {
+        allow read, write: if isAdmin();
+      }
     }
-    
+
     match /placementDemands/{demandId} {
       allow read: if isAdmin() || isAuthenticated();
       allow write: if isAdmin();
