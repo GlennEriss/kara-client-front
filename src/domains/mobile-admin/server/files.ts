@@ -47,6 +47,7 @@ const schema = z
       'early-quittance',
       'refund-template',
       'receipt',
+      'summary',
       'official',
     ]),
     format: z.enum(['pdf', 'excel', 'csv']).optional(),
@@ -305,6 +306,32 @@ export async function getAdminFile(
           Buffer.from(doc.output('arraybuffer')),
           'application/pdf',
           fileName,
+        ),
+      )
+    }
+    // Récapitulatif à remettre au bienfaiteur : conditions et échéancier.
+    if (key === 'placements' && input.type === 'summary') {
+      const placement = await access.services.placementService.getPlacement(id)
+      if (!placement) throw Error('Placement introuvable.')
+      const [member, commissions, earlyExit, summary, server] = await Promise.all([
+        access.services.members.getMemberById(placement.benefactorId),
+        access.services.placementService.listCommissions(id),
+        access.services.placementService.getEarlyExit(id),
+        import('@/services/placement/placementSummaryPdf'),
+        import('@/lib/pdf/brand-pdf-server'),
+      ])
+      const pdf = await summary.buildPlacementSummaryPdf({
+        placement,
+        commissions,
+        earlyExit,
+        member,
+        logo: await server.brandLogoFromFile(),
+      })
+      return mobileJson(
+        payload(
+          Buffer.from(pdf.output('arraybuffer')),
+          'application/pdf',
+          summary.placementSummaryFileName(placement),
         ),
       )
     }

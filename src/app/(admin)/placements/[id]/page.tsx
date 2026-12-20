@@ -42,6 +42,7 @@ import {
   hasRecordedPlacementCommission,
   mapCommissionToPlacementVersement,
 } from '@/services/placement/facturePlacementPdfExport'
+import { downloadPlacementSummaryPdf } from '@/services/placement/placementSummaryPdf'
 import type { CommissionPaymentPlacement } from '@/types/types'
 import { roundFcfa, sumCommissionAmounts } from '@/utils/placementMoney'
 import { isPlacementTermReached, placementDayLabel, placementTermDate } from '@/utils/placementRules'
@@ -55,6 +56,7 @@ import {
     FileDown,
     FileText,
     History,
+    Loader2,
     Receipt,
     Upload,
     X,
@@ -158,6 +160,7 @@ const [closingReason, setClosingReason] = useState('')
   const [commissionViewFormat, setCommissionViewFormat] = useState<'cards' | 'timeline' | 'table'>('cards')
   const [contractTab, setContractTab] = useState<'versements' | 'historique'>('versements')
   const [isGeneratingGlobalFacture, setIsGeneratingGlobalFacture] = useState(false)
+  const [isGeneratingSummary, setIsGeneratingSummary] = useState(false)
   const [isGeneratingSingleFactureId, setIsGeneratingSingleFactureId] = useState<string | null>(null)
   const [showEarlyExitForm, setShowEarlyExitForm] = useState(false)
   const earlyExitPreparation = useRefundSignaturePreparation(
@@ -269,6 +272,19 @@ const handleGenerateSingleFacture = async (commission: CommissionPaymentPlacemen
     toast.error(error?.message || 'Erreur lors de la génération de la facture')
   } finally {
     setIsGeneratingSingleFactureId(null)
+  }
+}
+
+const handleGenerateSummary = async () => {
+  if (!placement) return
+  try {
+    setIsGeneratingSummary(true)
+    await downloadPlacementSummaryPdf({ placement, commissions, earlyExit, member })
+    toast.success('Récapitulatif téléchargé')
+  } catch (error: any) {
+    toast.error(error?.message || 'Erreur lors de la génération du récapitulatif')
+  } finally {
+    setIsGeneratingSummary(false)
   }
 }
 
@@ -388,6 +404,17 @@ const handleGenerateGlobalFacture = async () => {
               Téléverser le contrat
             </Button>
           )}
+
+          <Button
+            variant="outline"
+            onClick={() => void handleGenerateSummary()}
+            disabled={isGeneratingSummary}
+            data-testid="placement-summary-pdf"
+            className="gap-2 border-[#234D65]/40 text-[#234D65] hover:bg-slate-50"
+          >
+            {isGeneratingSummary ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileDown className="h-4 w-4" />}
+            Récapitulatif PDF
+          </Button>
 
           {placement.urgentContact && (
             <Button
