@@ -66,7 +66,7 @@ const firstCommissionField = field(
   {
     // Vide par défaut : le formulaire mobile proposerait sinon la date du jour.
     initial: '',
-    help: 'Le même jour revient chaque mois, au plus tard un mois après le début. Laissez vide pour un mois après le début.',
+    help: 'Après la date de début. Les échéances partent de cette date, le même jour chaque mois. Laissez vide pour un mois après le début.',
   },
 )
 const file = (ctx: AdminContext, key: string) => {

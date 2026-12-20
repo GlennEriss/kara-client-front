@@ -777,7 +777,37 @@ describe('PlacementService - noyau financier', () => {
       ])
     })
 
-    it('refuse une 1re commission plus d’un mois après le début', async () => {
+    it('accepte une 1re commission plusieurs mois après le début et en fait partir les échéances', async () => {
+      memberRepository.getMemberById.mockResolvedValue({ id: 'member-1', matricule: '0001', roles: ['Bienfaiteur'] })
+      placementRepository.create.mockImplementation(async (data: any) => ({ ...data, id: 'placement-new' }))
+
+      const created = await service.createPlacement({
+        benefactorId: 'member-1',
+        amount: 1_000_000,
+        rate: 5,
+        periodMonths: 3,
+        payoutMode: 'MonthlyCommission_CapitalEnd',
+        startDate: new Date('2026-08-06T00:00:00'),
+        firstCommissionDate: new Date('2026-11-15T00:00:00'),
+        createdBy: 'admin-1',
+      } as any, 'admin-1')
+
+      expect(created.nextCommissionDate).toEqual(new Date('2026-11-15T00:00:00'))
+      expect(created.endDate).toEqual(new Date('2027-01-15T00:00:00'))
+
+      placementRepository.createCommissions.mockResolvedValue([])
+      placementRepository.listCommissions.mockResolvedValue([])
+      placementRepository.update.mockResolvedValue(created)
+      await (service as any).generateCommissions({ ...created, status: 'Active' }, 'admin-1')
+      const [, commissions] = placementRepository.createCommissions.mock.calls[0]
+      expect(commissions.map((c: any) => c.dueDate)).toEqual([
+        new Date('2026-11-15T00:00:00'),
+        new Date('2026-12-15T00:00:00'),
+        new Date('2027-01-15T00:00:00'),
+      ])
+    })
+
+    it('refuse une 1re commission le jour du début', async () => {
       memberRepository.getMemberById.mockResolvedValue({ id: 'member-1', matricule: '0001', roles: ['Bienfaiteur'] })
 
       await expect(
@@ -788,10 +818,10 @@ describe('PlacementService - noyau financier', () => {
           periodMonths: 3,
           payoutMode: 'MonthlyCommission_CapitalEnd',
           startDate: new Date('2026-08-06T00:00:00'),
-          firstCommissionDate: new Date('2026-09-07T00:00:00'),
+          firstCommissionDate: new Date('2026-08-06T00:00:00'),
           createdBy: 'admin-1',
         } as any, 'admin-1')
-      ).rejects.toThrow('au plus tard un mois après le début')
+      ).rejects.toThrow('après la date de début')
       expect(placementRepository.create).not.toHaveBeenCalled()
     })
   })

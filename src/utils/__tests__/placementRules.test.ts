@@ -14,22 +14,22 @@ describe('règles des placements', () => {
   describe('date de 1re commission', () => {
     const start = day('2026-01-31')
 
-    it('accepte une date après le début et au plus tard un mois après', () => {
+    it('accepte toute date après le début, même plusieurs mois après', () => {
       expect(validateFirstCommissionDate(start, day('2026-02-01')).getTime()).toBe(day('2026-02-01').getTime())
-      // 31 janvier + 1 mois = 28 février (dernier jour du mois).
-      expect(validateFirstCommissionDate(start, day('2026-02-28')).getTime()).toBe(day('2026-02-28').getTime())
+      expect(validateFirstCommissionDate(start, day('2026-03-01')).getTime()).toBe(day('2026-03-01').getTime())
+      expect(validateFirstCommissionDate(start, day('2026-07-15')).getTime()).toBe(day('2026-07-15').getTime())
     })
 
-    it('refuse le jour du début, une date antérieure ou trop tardive', () => {
+    it('refuse le jour du début ou une date antérieure', () => {
       expect(() => validateFirstCommissionDate(start, day('2026-01-31'))).toThrow('après la date de début')
       expect(() => validateFirstCommissionDate(start, day('2026-01-15'))).toThrow('après la date de début')
-      expect(() => validateFirstCommissionDate(start, day('2026-03-01'))).toThrow('au plus tard un mois')
       expect(() => validateFirstCommissionDate(start, 'pas une date')).toThrow('invalide')
     })
 
     it('propose les bornes du champ de saisie', () => {
-      expect(firstCommissionInputBounds('2026-01-31')).toEqual({ value: '2026-02-28', min: '2026-02-01', max: '2026-02-28' })
-      expect(firstCommissionInputBounds('2026-08-06')).toEqual({ value: '2026-09-06', min: '2026-08-07', max: '2026-09-06' })
+      // 31 janvier + 1 mois = 28 février (dernier jour du mois).
+      expect(firstCommissionInputBounds('2026-01-31')).toEqual({ value: '2026-02-28', min: '2026-02-01' })
+      expect(firstCommissionInputBounds('2026-08-06')).toEqual({ value: '2026-09-06', min: '2026-08-07' })
       expect(firstCommissionInputBounds('')).toBeNull()
     })
   })
