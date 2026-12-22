@@ -1,5 +1,6 @@
 'use client'
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -11,7 +12,7 @@ import { CharityEventFormData, charityEventSchema } from '@/schemas/bienfaiteur.
 import { deleteCharityEventCover, uploadCharityEventCover } from '@/services/bienfaiteur/CharityMediaService'
 import { CHARITY_EVENT_STATUS_LABELS, CharityEvent } from '@/types/types'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { Calendar, Image as ImageIcon, Save, Upload, X, XCircle } from 'lucide-react'
+import { Calendar, Image as ImageIcon, Save, X, XCircle } from 'lucide-react'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
 import React, { useState } from 'react'
@@ -295,12 +296,11 @@ export default function CharityEventSettings({ event }: CharityEventSettingsProp
           )}
 
           <div>
-            <Label htmlFor="coverFile" className="cursor-pointer">
-              <div className="flex items-center gap-2 px-4 py-2 border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors">
-                <Upload className="w-4 h-4" />
-                <span>{coverPreview ? 'Changer l\'image' : 'Téléverser une image'}</span>
-              </div>
-            </Label>
+            <FilePickerButton
+              inputId="coverFile"
+              label={coverPreview ? 'Changer l’image' : 'Choisir une image'}
+              className="mt-0"
+            />
             <Input
               id="coverFile"
               type="file"

@@ -1,5 +1,6 @@
 "use client"
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { AlertCircle, FileImage, FileText, Upload, X } from 'lucide-react'
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
@@ -93,12 +94,13 @@ export default function FileInput({
   const handleDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault()
     setIsDragOver(false)
-    
+    if (disabled) return
+
     const files = Array.from(e.dataTransfer.files)
     if (files.length > 0) {
       handleFileSelect(files[0])
     }
-  }, [handleFileSelect])
+  }, [disabled, handleFileSelect])
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -179,15 +181,6 @@ export default function FileInput({
         onDragLeave={handleDragLeave}
         onClick={handleClick}
       >
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept={accept}
-          onChange={handleInputChange}
-          disabled={disabled}
-          className="hidden"
-        />
-        
         {displayFile ? (
           // Affichage du fichier sélectionné
           <div className="space-y-3">
@@ -245,6 +238,20 @@ export default function FileInput({
         )}
       </div>
       
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept={accept}
+        onChange={handleInputChange}
+        disabled={disabled}
+        className="hidden"
+      />
+      <FilePickerButton
+        onPick={handleClick}
+        disabled={disabled}
+        label={displayFile ? 'Changer de fichier' : 'Choisir un fichier'}
+      />
+
       {error && (
         <div className="mt-2 flex items-center gap-2 text-sm text-red-600">
           <AlertCircle className="w-4 h-4" />

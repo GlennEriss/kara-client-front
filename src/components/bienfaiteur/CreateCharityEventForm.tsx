@@ -1,5 +1,6 @@
 'use client'
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -281,32 +282,35 @@ export default function CreateCharityEventForm() {
         </CardHeader>
         <CardContent className="space-y-4">
           {!coverPreview ? (
-            <label
-              htmlFor="coverPhoto"
-              className="block cursor-pointer border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-gray-400 transition-colors"
-            >
-              <div className="flex flex-col items-center gap-4">
-                <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center">
-                  <ImageIcon className="w-8 h-8 text-gray-400" />
+            <>
+              <label
+                htmlFor="coverPhoto"
+                className="block cursor-pointer border-2 border-dashed border-gray-300 rounded-lg p-8 text-center hover:border-gray-400 transition-colors"
+              >
+                <div className="flex flex-col items-center gap-4">
+                  <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center">
+                    <ImageIcon className="w-8 h-8 text-gray-400" />
+                  </div>
+                  <div>
+                    <span className="cursor-pointer text-[#234D65] hover:text-[#2c5a73] font-medium">
+                      Cliquez pour télécharger une image
+                    </span>
+                    <Input
+                      id="coverPhoto"
+                      type="file"
+                      accept="image/jpeg,image/jpg,image/png,image/webp"
+                      onChange={handleCoverFileChange}
+                      className="hidden"
+                    />
+                    <p className="text-sm text-gray-500 mt-2">
+                      JPG, PNG ou WEBP • Max 5MB • 1200x600px recommandé
+                    </p>
+                  </div>
+                  <Upload className="w-5 h-5 text-gray-400" />
                 </div>
-                <div>
-                  <span className="cursor-pointer text-[#234D65] hover:text-[#2c5a73] font-medium">
-                    Cliquez pour télécharger une image
-                  </span>
-                  <Input
-                    id="coverPhoto"
-                    type="file"
-                    accept="image/jpeg,image/jpg,image/png,image/webp"
-                    onChange={handleCoverFileChange}
-                    className="hidden"
-                  />
-                  <p className="text-sm text-gray-500 mt-2">
-                    JPG, PNG ou WEBP • Max 5MB • 1200x600px recommandé
-                  </p>
-                </div>
-                <Upload className="w-5 h-5 text-gray-400" />
-              </div>
-            </label>
+              </label>
+              <FilePickerButton inputId="coverPhoto" label="Choisir une image" />
+            </>
           ) : (
             <div className="relative">
               <div className="relative w-full h-64 bg-gray-100 rounded-lg overflow-hidden">

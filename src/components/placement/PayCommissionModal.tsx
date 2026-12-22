@@ -1,5 +1,6 @@
 'use client'
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -403,6 +404,7 @@ export default function PayCommissionModal({
                     Formats acceptés: JPG, PNG (max 10MB)
                   </span>
                 </Label>
+                <FilePickerButton inputId="proof-upload" disabled={isLoading || isCompressing} label="Choisir une image" />
               </div>
             ) : (
               <div className="border border-gray-200 rounded-lg p-4 bg-gray-50">

@@ -1,5 +1,6 @@
 'use client'
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Button } from '@/components/ui/button'
 import { validateAgentPhotoFile } from '@/db/upload-image.db'
 import { cn } from '@/lib/utils'
@@ -53,7 +54,7 @@ export function AgentPhotoUpload({ value, previewUrl, onChange, onRemove, onErro
     <div className="space-y-2">
       <div
         className={cn(
-          'flex items-center gap-4 p-4 rounded-lg border-2 border-dashed transition-colors',
+          'flex flex-wrap items-center gap-4 p-4 rounded-lg border-2 border-dashed transition-colors',
           'bg-muted/30 hover:bg-muted/50',
           disabled && 'opacity-50 pointer-events-none'
         )}
@@ -86,6 +87,11 @@ export function AgentPhotoUpload({ value, previewUrl, onChange, onRemove, onErro
             {displayPreview ? 'Cliquer pour remplacer la photo' : 'Cliquer pour ajouter une photo'}
           </p>
           <p className="text-xs text-muted-foreground mt-0.5">jpeg, png, webp - max 5 MB</p>
+          <FilePickerButton
+            onPick={() => inputRef.current?.click()}
+            disabled={disabled}
+            label={displayPreview ? 'Changer la photo' : 'Choisir une photo'}
+          />
           {displayPreview && (
             <Button type="button" variant="ghost" size="sm" className="mt-2 text-destructive hover:text-destructive" onClick={handleRemove}>
               <X className="w-4 h-4 mr-1" />

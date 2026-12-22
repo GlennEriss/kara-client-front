@@ -1,5 +1,6 @@
 'use client'
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useMyAccess } from '@/hooks/useMyAccess'
@@ -397,6 +398,7 @@ export default function CharityMediaSection({ eventId }: CharityMediaSectionProp
                     onChange={handleFileChange}
                     className="hidden"
                   />
+                  <FilePickerButton inputId="file" label={mediaType === 'photo' ? 'Choisir une image' : 'Choisir une vidéo'} />
                 </div>
               ) : (
                 <div className="space-y-2">
