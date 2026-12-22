@@ -27,6 +27,7 @@ import { CalendarContractLink } from './CalendarContractLink'
 import { ScheduleCallBatchDialog } from './ScheduleCallBatchDialog'
 import type { CallPlanTarget } from '@/services/call-logs/callPlan'
 import { CalendarTablePagination, useCalendarPagination } from './CalendarTablePagination'
+import { CalendarPersonSearch, calendarPersonMatcher, NO_CALENDAR_PERSON_FOUND } from './CalendarPersonSearch'
 
 interface OverdueCaissePaymentsListProps {
   /** Produit (caisse) dont on affiche les retards */
@@ -221,7 +222,9 @@ export function OverdueCaissePaymentsList({ product }: OverdueCaissePaymentsList
     [allGroups, activeMonth, isFiltered]
   )
   // Versements des retardataires affichés : totaux et exports suivent le filtre.
-  const pagination = useCalendarPagination(groups, `${product}:${activeMonth}`)
+  const [search, setSearch] = useState('')
+  const matches = groups.filter(calendarPersonMatcher(search))
+  const pagination = useCalendarPagination(matches, JSON.stringify([`${product}:${activeMonth}`, search]))
   const shownItems = useMemo(() => (isFiltered ? groups.flatMap((g) => g.payments) : items), [groups, items, isFiltered])
   const totalAmount = shownItems.reduce((sum, i) => sum + (i.amount || 0), 0)
   const exportTitle = `Versements en retard — ${product}${isFiltered ? ` — échéance la plus ancienne en ${monthLabelOf(activeMonth)}` : ''}`
@@ -539,6 +542,9 @@ export function OverdueCaissePaymentsList({ product }: OverdueCaissePaymentsList
       {/* Tableau */}
       <Card className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
         <CardContent className="p-0">
+          <div className="border-b border-gray-100 p-3">
+            <CalendarPersonSearch label="Rechercher dans les versements en retard" value={search} onChange={(value) => { setSearch(value); setSelectedPeople(new Set()) }} />
+          </div>
           <div className="min-w-0">
             <Table topScroll floatingScroll>
               <TableHeader className="bg-gray-50">
@@ -582,10 +588,10 @@ export function OverdueCaissePaymentsList({ product }: OverdueCaissePaymentsList
                   </TableRow>
                 )}
 
-                {!isLoading && !isError && groups.length === 0 && (
+                {!isLoading && !isError && matches.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={isSuperAdmin ? 11 : 10} className="text-center py-10 text-gray-500">
-                      🎉 Aucun versement en retard.
+                      {search.trim() ? NO_CALENDAR_PERSON_FOUND : '🎉 Aucun versement en retard.'}
                     </TableCell>
                   </TableRow>
                 )}

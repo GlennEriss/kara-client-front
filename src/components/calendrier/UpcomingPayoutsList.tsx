@@ -20,6 +20,7 @@ import { toast } from 'sonner'
 import { useMyAccess } from '@/hooks/useMyAccess'
 import { CalendarContractLink } from './CalendarContractLink'
 import { CalendarTablePagination, useCalendarPagination } from './CalendarTablePagination'
+import { CalendarPersonSearch, calendarPersonMatcher, NO_CALENDAR_PERSON_FOUND } from './CalendarPersonSearch'
 
 function fmtAmount(n: number): string {
   return n.toLocaleString('fr-FR').replace(/\s/g, ' ')
@@ -97,7 +98,9 @@ export function UpcomingPayoutsList() {
   const [horizonMonths, setHorizonMonths] = useState<number>(PAYOUT_HORIZON_MONTHS)
   const { data: payouts = [], isLoading, isError, refetch, isFetching } =
     useUpcomingPayouts(horizonMonths)
-  const pagination = useCalendarPagination(payouts, String(horizonMonths))
+  const [search, setSearch] = useState('')
+  const matches = payouts.filter(calendarPersonMatcher(search))
+  const pagination = useCalendarPagination(matches, JSON.stringify([String(horizonMonths), search]))
 
   const overdue = payouts.filter((p) => p.daysUntil < 0)
   const thisWeek = payouts.filter((p) => p.daysUntil >= 0 && p.daysUntil <= 7)
@@ -222,6 +225,9 @@ export function UpcomingPayoutsList() {
       {/* Tableau */}
       <Card className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
         <CardContent className="p-0">
+          <div className="border-b border-gray-100 p-3">
+            <CalendarPersonSearch label="Rechercher dans les remises d’argent" value={search} onChange={setSearch} />
+          </div>
           <div className="min-w-0">
             <Table topScroll floatingScroll>
               <TableHeader className="bg-gray-50">
@@ -256,10 +262,10 @@ export function UpcomingPayoutsList() {
                   </TableRow>
                 )}
 
-                {!isLoading && !isError && payouts.length === 0 && (
+                {!isLoading && !isError && matches.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={columnCount} className="text-center py-10 text-gray-500">
-                      Aucune remise d&apos;argent en attente.
+                      {search.trim() ? NO_CALENDAR_PERSON_FOUND : 'Aucune remise d’argent en attente.'}
                     </TableCell>
                   </TableRow>
                 )}

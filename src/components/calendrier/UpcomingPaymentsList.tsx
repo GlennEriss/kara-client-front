@@ -27,6 +27,7 @@ import type { OverdueProduct } from '@/hooks/useOverduePayments'
 import { useShownAmount } from './useShownAmount'
 import { CalendarContractLink } from './CalendarContractLink'
 import { CalendarTablePagination, useCalendarPagination } from './CalendarTablePagination'
+import { CalendarPersonSearch, calendarPersonMatcher, NO_CALENDAR_PERSON_FOUND } from './CalendarPersonSearch'
 import { ScheduleCallBatchDialog } from './ScheduleCallBatchDialog'
 import { personKeyOf, upcomingCallTargets } from './upcoming-call-targets'
 
@@ -72,7 +73,9 @@ export function UpcomingPaymentsList({ product }: UpcomingPaymentsListProps) {
   const shownAmount = useShownAmount()
   const [horizonDays, setHorizonDays] = useState(DEFAULT_UPCOMING_PAYMENT_HORIZON)
   const { data: items = [], isLoading, isError, isFetching, refetch } = useUpcomingPayments(product, horizonDays)
-  const pagination = useCalendarPagination(items, `${product}:${horizonDays}`)
+  const [search, setSearch] = useState('')
+  const matches = items.filter(calendarPersonMatcher(search))
+  const pagination = useCalendarPagination(matches, JSON.stringify([`${product}:${horizonDays}`, search]))
   const renderMessage = useRenderMessageTemplate()
   const { record } = useRecordCall()
   const totalAmount = items.reduce((sum, item) => sum + item.amount, 0)
@@ -229,6 +232,9 @@ export function UpcomingPaymentsList({ product }: UpcomingPaymentsListProps) {
 
       <Card className="overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-sm">
         <CardContent className="p-0">
+          <div className="border-b border-gray-100 p-3">
+            <CalendarPersonSearch label="Rechercher dans les versements à venir" value={search} onChange={(value) => { setSearch(value); setSelectedPeople(new Set()) }} />
+          </div>
           <div className="min-w-0">
             <Table topScroll floatingScroll>
               <TableHeader className="bg-gray-50">
@@ -259,8 +265,8 @@ export function UpcomingPaymentsList({ product }: UpcomingPaymentsListProps) {
                 {!isLoading && isError && (
                   <TableRow><TableCell colSpan={columnCount} className="py-10 text-center text-red-600">Erreur lors du chargement des versements à venir.</TableCell></TableRow>
                 )}
-                {!isLoading && !isError && items.length === 0 && (
-                  <TableRow><TableCell colSpan={columnCount} className="py-10 text-center text-gray-500">Aucun versement prévu dans les {horizonDays} prochains jours.</TableCell></TableRow>
+                {!isLoading && !isError && matches.length === 0 && (
+                  <TableRow><TableCell colSpan={columnCount} className="py-10 text-center text-gray-500">{search.trim() ? NO_CALENDAR_PERSON_FOUND : `Aucun versement prévu dans les ${horizonDays} prochains jours.`}</TableCell></TableRow>
                 )}
                 {!isLoading && !isError && pagination.items.map((item) => {
                   const canMessage = !!resolveWhatsappNumber(item.whatsappNumber, [item.phone])

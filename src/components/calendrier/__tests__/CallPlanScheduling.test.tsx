@@ -94,6 +94,28 @@ describe('choix de date et report', () => {
 })
 
 describe('appels de rappel avant échéance', () => {
+  it('recherche une personne sur toutes les pages du tableau des appels', () => {
+    mock.overdue = [
+      ...Array.from({ length: 40 }, (_, index) => ({ ...plan, id: `appel-${index + 2}`, name: `Membre ${index + 1}`, phone: undefined })),
+      { ...plan, name: 'Élodie Mba', matricule: '0123.MK', phone: '+241 77 12 34 56' },
+    ]
+    render(<WeeklyCallPlan initialView="overdue" />)
+    expect(screen.queryByText('Élodie Mba')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Suivant' }))
+    const search = screen.getByRole('searchbox', { name: 'Rechercher dans les appels' })
+
+    for (const value of ['mba elodie', '0123.mk', '77123456']) {
+      fireEvent.change(search, { target: { value } })
+      expect(screen.getByText('Élodie Mba')).toBeInTheDocument()
+      expect(screen.getByText(/1–1 sur 1/)).toBeInTheDocument()
+    }
+
+    fireEvent.change(search, { target: { value: 'Inconnu' } })
+    expect(screen.getByText('Aucune personne ne correspond à la recherche.')).toBeInTheDocument()
+    fireEvent.change(search, { target: { value: '' } })
+    expect(screen.getByText(/1–20 sur 41/)).toBeInTheDocument()
+  })
+
   it('présente le montant à venir au lieu d’un retard nul', () => {
     mock.plans = [{
       ...plan,
