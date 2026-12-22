@@ -1,5 +1,6 @@
 'use client'
 
+import { clientProductLabel, clientProductPossessive } from '@/domains/messaging/utils/clientProduct'
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { format } from 'date-fns'
@@ -59,7 +60,8 @@ function messageFor(item: UpcomingPayment): { key: string; variables: Record<str
   const variables = {
     civilite: messageCivility(item.isGroup ? undefined : item.gender),
     nom: item.name || 'cher membre',
-    produit: item.product,
+    produit: clientProductLabel(item.product),
+    tonProduit: clientProductPossessive(item.product),
     typeVersement: item.typeLabel,
     montant: fmtAmount(item.amount),
     dateEcheance: format(item.dueAt, 'dd/MM/yyyy', { locale: fr }),

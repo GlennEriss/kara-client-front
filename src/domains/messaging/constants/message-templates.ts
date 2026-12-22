@@ -67,14 +67,14 @@ const templates: MessageTemplateDefinition[] = [
   {
     key: 'creditSimulationCalculated', label: 'Simulation — échéancier calculé', category: 'simulation',
     description: 'Partage WhatsApp de l’échéancier calculé dans les simulations de crédit.',
-    variables: [V('produit', 'Nom du service'), V('detail', 'Lignes : échéance, date et montant'), V('montantTotal', 'Total formaté sans devise')],
-    defaultBody: `*ÉCHÉANCIER DE CRÉDIT*\n\nEchéances | Date | Montant\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n{{detail}}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nTotal: | | {{montantTotal}} FCFA`,
+    variables: [V('produit', 'Nom du service (le crédit spécial y est appelé « Accompagnement Exceptionnel »)'), V('detail', 'Lignes : échéance, date et montant'), V('montantTotal', 'Total formaté sans devise')],
+    defaultBody: `*ÉCHÉANCIER — {{produit}}*\n\nEchéances | Date | Montant\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n{{detail}}\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nTotal: | | {{montantTotal}} FCFA`,
   },
   {
     key: 'creditSimulationCustom', label: 'Simulation — échéancier personnalisé', category: 'simulation',
     description: 'Partage WhatsApp d’une simulation personnalisée, avec capital, intérêts et reste dû.',
-    variables: [V('montant', 'Montant emprunté sans devise'), V('duree', 'Durée avec son unité'), V('date', 'Date de préparation'), V('detail', 'Détail de chaque échéance'), V('montantTotal', 'Total à rembourser sans devise'), V('interets', 'Total des intérêts sans devise')],
-    defaultBody: `📊 *ÉCHÉANCIER DE CRÉDIT PERSONNALISÉ*\n\n💰 Montant: {{montant}} FCFA\n📅 Durée: {{duree}}\n📆 Fait le: {{date}}\n\n━━━━━━━━━━━━━━━━━━━━━\n*DÉTAIL DES ÉCHÉANCES*\n━━━━━━━━━━━━━━━━━━━━━\n\n{{detail}}\n\n━━━━━━━━━━━━━━━━━━━━━\n💰 *Total à rembourser: {{montantTotal}} FCFA*\n📈 *Total intérêts: {{interets}} FCFA*`,
+    variables: [V('produit', 'Nom du service (le crédit spécial y est appelé « Accompagnement Exceptionnel »)'), V('montant', 'Montant emprunté sans devise'), V('duree', 'Durée avec son unité'), V('date', 'Date de préparation'), V('detail', 'Détail de chaque échéance'), V('montantTotal', 'Total à rembourser sans devise'), V('interets', 'Total des intérêts sans devise')],
+    defaultBody: `📊 *ÉCHÉANCIER PERSONNALISÉ — {{produit}}*\n\n💰 Montant: {{montant}} FCFA\n📅 Durée: {{duree}}\n📆 Fait le: {{date}}\n\n━━━━━━━━━━━━━━━━━━━━━\n*DÉTAIL DES ÉCHÉANCES*\n━━━━━━━━━━━━━━━━━━━━━\n\n{{detail}}\n\n━━━━━━━━━━━━━━━━━━━━━\n💰 *Total à rembourser: {{montantTotal}} FCFA*\n📈 *Total intérêts: {{interets}} FCFA*`,
   },
   {
     key: 'fixedSimulationSchedule', label: 'Simulation — échéancier fixe / aide', category: 'simulation',
@@ -119,7 +119,8 @@ Avec toute notre affection,
     category: 'relance',
     variables: [
       V('nom', 'Nom du membre'),
-      V('produit', 'Caisse ou service concerné'),
+      V('produit', 'Caisse ou service concerné (le crédit spécial y est appelé « Accompagnement Exceptionnel »)'),
+      V('tonProduit', 'Le même, précédé de « ton » ou « ta » (ex. : ton Accompagnement Exceptionnel)'),
       V('typeVersement', 'Libellé du versement'),
       V('montant', 'Montant dû, formaté'),
       V('dateEcheance', 'Date d’échéance (jj/mm/aaaa)'),
@@ -129,7 +130,7 @@ Avec toute notre affection,
 
 Petit rappel amical de la part de la famille LE KARA 🙏
 
-Un versement {{typeVersement}} de {{montant}} FCFA pour ta {{produit}} est en retard depuis le {{dateEcheance}} ({{joursRetard}}).
+Un versement {{typeVersement}} de {{montant}} FCFA pour {{tonProduit}} est en retard depuis le {{dateEcheance}} ({{joursRetard}}).
 
 Merci de bien vouloir régulariser dès que possible. Pour toute question, nous restons à ta disposition.
 
@@ -143,7 +144,8 @@ Merci de bien vouloir régulariser dès que possible. Pour toute question, nous 
     category: 'relance',
     variables: [
       V('nom', 'Nom du membre'),
-      V('produit', 'Caisse ou service concerné'),
+      V('produit', 'Caisse ou service concerné (le crédit spécial y est appelé « Accompagnement Exceptionnel »)'),
+      V('tonProduit', 'Le même, précédé de « ton » ou « ta » (ex. : ton Accompagnement Exceptionnel)'),
       V('nombre', 'Nombre de versements en retard'),
       V('montantTotal', 'Montant total dû, formaté'),
       V('dateEcheance', 'Échéance la plus ancienne (jj/mm/aaaa)'),
@@ -154,7 +156,7 @@ Merci de bien vouloir régulariser dès que possible. Pour toute question, nous 
 
 Petit rappel amical de la part de la famille LE KARA 🙏
 
-Tu as {{nombre}} versements en retard pour ta {{produit}}, pour un total de {{montantTotal}} FCFA (le plus ancien depuis le {{dateEcheance}}, soit {{joursRetard}}) :
+Tu as {{nombre}} versements en retard pour {{tonProduit}}, pour un total de {{montantTotal}} FCFA (le plus ancien depuis le {{dateEcheance}}, soit {{joursRetard}}) :
 {{detail}}
 
 Merci de bien vouloir régulariser dès que possible. Pour toute question, nous restons à ta disposition.
@@ -169,7 +171,8 @@ Merci de bien vouloir régulariser dès que possible. Pour toute question, nous 
     category: 'relance',
     variables: [
       V('nom', 'Nom du membre'),
-      V('produit', 'Caisse ou crédit concerné'),
+      V('produit', 'Caisse ou crédit concerné (le crédit spécial y est appelé « Accompagnement Exceptionnel »)'),
+      V('tonProduit', 'Le même, précédé de « ton » ou « ta » (ex. : ton Accompagnement Exceptionnel)'),
       V('typeVersement', 'Libellé du versement'),
       V('montant', 'Montant prévu, formaté'),
       V('dateEcheance', 'Date d’échéance (jj/mm/aaaa)'),
@@ -177,7 +180,7 @@ Merci de bien vouloir régulariser dès que possible. Pour toute question, nous 
     ],
     defaultBody: `Bonjour {{civilite}} {{nom}},
 
-Petit message de la famille LE KARA pour te rappeler que ton versement {{typeVersement}} de {{montant}} FCFA pour ta {{produit}} est prévu {{delai}}, le {{dateEcheance}}.
+Petit message de la famille LE KARA pour te rappeler que ton versement {{typeVersement}} de {{montant}} FCFA pour {{tonProduit}} est prévu {{delai}}, le {{dateEcheance}}.
 
 Merci de prendre tes dispositions. Pour toute question, nous restons à ta disposition 🙏
 
