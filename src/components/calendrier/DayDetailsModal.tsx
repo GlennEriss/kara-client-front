@@ -1,6 +1,7 @@
 "use client"
 
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Dialog } from "@/components/ui/dialog"
+import { ModalBody, ModalContent, ModalHeader } from "@/components/ui/modal"
 import { cn } from "@/lib/utils"
 import { format } from "date-fns"
 import { fr } from "date-fns/locale"
@@ -72,64 +73,54 @@ interface DayDetailsModalProps {
 }
 
 /**
- * Modale d'un jour du calendrier. L'en-tête (date, totaux, progression) reste
- * fixe ; la liste occupe toute la hauteur restante et défile, quelle que soit
- * la taille de l'écran : rien n'est coupé sous le bas de la modale.
+ * Modale d'un jour du calendrier, sur la modale partagée du site. L'en-tête
+ * (date, totaux, progression) reste fixe ; la liste occupe toute la hauteur
+ * restante et défile, quelle que soit la taille de l'écran.
  */
-export function DayDetailsModal({ isOpen, onClose, date, icon: Icon, subtitle, totals, showAmounts, children }: DayDetailsModalProps) {
+export function DayDetailsModal({ isOpen, onClose, date, icon, subtitle, totals, showAmounts, children }: DayDetailsModalProps) {
   const progress = totals.total > 0 ? (totals.paid / totals.total) * 100 : 0
   const stats = [
-    { label: "Total", value: totals.total, labelClass: "text-white/60", valueClass: "" },
-    { label: "Payé", value: totals.paid, labelClass: "text-emerald-300", valueClass: "text-emerald-300" },
-    { label: "Reste", value: totals.remaining, labelClass: "text-orange-300", valueClass: "text-orange-300" },
+    { label: "Total", value: totals.total, valueClass: "text-[#234D65]" },
+    { label: "Payé", value: totals.paid, valueClass: "text-emerald-700" },
+    { label: "Reste", value: totals.remaining, valueClass: "text-amber-700" },
   ]
 
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
-      <DialogContent className="flex max-h-[85dvh] w-[95vw] flex-col gap-0 overflow-hidden rounded-2xl p-0 sm:max-w-3xl">
-        <div className="shrink-0 bg-gradient-to-r from-[#234D65] via-[#2c5a73] to-[#1a3a4d] p-6 text-white">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-3 text-white">
-              <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-white/10 backdrop-blur-sm">
-                <Icon className="h-6 w-6" />
-              </div>
-              <div>
-                <div className="text-xl font-bold capitalize">{format(date, "EEEE d MMMM yyyy", { locale: fr })}</div>
-                <div className="mt-0.5 text-sm font-normal text-white/70">{subtitle}</div>
-              </div>
-            </DialogTitle>
-          </DialogHeader>
+      <ModalContent size="xl" data-testid="calendar-day-modal">
+        <ModalHeader
+          icon={icon}
+          title={<span className="capitalize">{format(date, "EEEE d MMMM yyyy", { locale: fr })}</span>}
+          description={subtitle}
+        />
 
+        <div className="shrink-0 space-y-3 border-b border-gray-100 px-4 py-3 sm:px-6 sm:py-4">
           {showAmounts && (
-            <div className="mt-4 grid grid-cols-3 gap-2 sm:mt-6 sm:gap-4">
+            <div className="grid grid-cols-3 gap-2 sm:gap-3">
               {stats.map((stat) => (
-                <div key={stat.label} className="rounded-xl bg-white/10 p-2 backdrop-blur-sm sm:p-4">
-                  <div className={cn("text-xs uppercase tracking-wide", stat.labelClass)}>{stat.label}</div>
-                  <div className={cn("mt-1 break-words text-sm font-bold sm:text-xl", stat.valueClass)}>
-                    {stat.value.toLocaleString("fr-FR")}
-                    <span className="ml-1 text-sm font-normal">F</span>
-                  </div>
+                <div key={stat.label} className="rounded-xl border border-gray-100 bg-white p-2.5 sm:p-3">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-gray-400">{stat.label}</p>
+                  <p className={cn("mt-0.5 break-words text-sm font-bold tabular-nums sm:text-base", stat.valueClass)}>
+                    {stat.value.toLocaleString("fr-FR")}{" "}
+                    <span className="text-[10px] font-normal text-gray-400">FCFA</span>
+                  </p>
                 </div>
               ))}
             </div>
           )}
-
-          <div className="mt-4">
-            <div className="mb-2 flex items-center justify-between text-xs text-white/60">
+          <div>
+            <div className="mb-1.5 flex items-center justify-between text-xs text-gray-500">
               <span>Progression</span>
-              <span>{Math.round(progress)}%</span>
+              <span className="font-semibold tabular-nums text-gray-700">{Math.round(progress)}%</span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-white/20">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-emerald-400 to-green-400 transition-all duration-500"
-                style={{ width: `${progress}%` }}
-              />
+            <div className="h-2 overflow-hidden rounded-full bg-gray-100">
+              <div className="h-full rounded-full bg-emerald-500 transition-all duration-500" style={{ width: `${progress}%` }} />
             </div>
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6">{children}</div>
-      </DialogContent>
+        <ModalBody>{children}</ModalBody>
+      </ModalContent>
     </Dialog>
   )
 }
@@ -161,7 +152,7 @@ export function DayItemGroup({ label, icon: Icon, color, count, children }: DayI
 
 interface DayItemCardProps {
   color: DayItemColor
-  /** Icône de la pastille ; par défaut celle de la couleur. */
+  /** Icône à la place des initiales (capital, commission, échéance refusée…). */
   icon?: LucideIcon
   title: string
   status: ReactNode
@@ -170,36 +161,43 @@ interface DayItemCardProps {
   children?: ReactNode
 }
 
-/** Une échéance du jour ; un clic ouvre son détail. */
-export function DayItemCard({ color, icon, title, status, onClick, children }: DayItemCardProps) {
+const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase() || "?"
+
+/**
+ * Une échéance du jour, au style des cartes du site : fond blanc, bord clair,
+ * avatar à initiales et statut en pastille colorée. Un clic ouvre son détail.
+ */
+export function DayItemCard({ color, icon: Icon, title, status, onClick, children }: DayItemCardProps) {
   const colors = DAY_ITEM_COLORS[color]
-  const Icon = icon ?? colors.icon
   return (
     <button
       type="button"
       onClick={onClick}
       className={cn(
-        "group w-full rounded-xl border-2 p-4 text-left transition-all duration-300 hover:-translate-y-0.5 hover:shadow-lg",
-        colors.bg,
-        colors.border
+        "group w-full rounded-2xl border bg-white p-4 text-left shadow-sm transition-all duration-200 hover:border-gray-200 hover:shadow-md",
+        color === "red" ? "border-red-200" : "border-gray-100"
       )}
     >
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-lg", colors.badge)}>
-            <Icon className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <span className="truncate font-semibold text-gray-900">{title}</span>
-              <span className={cn("inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium text-white", colors.badge)}>
-                {status}
-              </span>
-            </div>
-            {children}
-          </div>
+      <div className="flex items-center gap-3">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#234D65] text-xs font-semibold text-white">
+          {Icon ? <Icon className="h-4 w-4" /> : initialsOf(title)}
         </div>
-        <ChevronRight className="h-5 w-5 shrink-0 text-gray-400 transition-all group-hover:translate-x-1 group-hover:text-gray-600" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-gray-900">{title}</p>
+          <span className={cn("mt-0.5 flex items-center gap-1.5 text-xs font-semibold", colors.text)}>
+            <span className={cn("h-2 w-2 shrink-0 rounded-full", colors.badge)} />
+            {status}
+          </span>
+          {children}
+        </div>
+        <ChevronRight className="h-5 w-5 shrink-0 text-gray-300 transition-all group-hover:translate-x-0.5 group-hover:text-gray-500" />
       </div>
     </button>
   )
