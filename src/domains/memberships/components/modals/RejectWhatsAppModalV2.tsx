@@ -22,13 +22,15 @@ import { Textarea } from '@/components/ui/textarea'
 import { MessageSquare, Loader2, ExternalLink } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { generateWhatsAppUrl } from '../../utils/whatsappUrl'
+import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
 
 interface RejectWhatsAppModalV2Props {
   isOpen: boolean
   onClose: () => void
   phoneNumbers: string[] // Liste des numéros disponibles
-  memberName: string // Nom complet du demandeur
+  memberName: string
+  gender?: string // Nom complet du demandeur
   firstName: string // Prénom du demandeur
   matricule: string // Matricule de la demande
   motifReject: string // Motif de rejet (prérempli dans le template)
@@ -41,6 +43,7 @@ export function RejectWhatsAppModalV2({
   onClose,
   phoneNumbers,
   memberName,
+  gender,
   firstName,
   matricule,
   motifReject,
@@ -52,6 +55,7 @@ export function RejectWhatsAppModalV2({
   // Modèle « Adhésion — demande rejetée » (Système → Modèles de messages).
   const renderMessage = useRenderMessageTemplate()
   const templateMessage = renderMessage('membershipRejected', {
+    civilite: messageCivility(gender),
     prenom: firstName,
     matricule,
     motif: motifReject,

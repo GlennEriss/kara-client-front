@@ -5,7 +5,7 @@ import {
   getInsuranceHolderName,
   insuranceReminderTemplate,
 } from '@/utils/vehicule/insuranceReminder'
-import { renderTemplate } from '@/domains/messaging/utils/renderTemplate'
+import { messageCivility, renderTemplate } from '@/domains/messaging/utils/renderTemplate'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
@@ -736,6 +736,9 @@ export function communityActions(
           if (!phone)
             throw Error('Aucun téléphone disponible pour ce titulaire.')
           const { key, variables } = insuranceReminderTemplate(insurance)
+          const holder = insurance.holderType === 'member' && insurance.memberId
+            ? await ctx.services.members.getMemberById(insurance.memberId).catch(() => null)
+            : null
           const saved =
             (
               await ctx.services.db
@@ -752,7 +755,7 @@ export function communityActions(
                   saved[key] ||
                     MESSAGE_TEMPLATES.find((t) => t.key === key)?.defaultBody ||
                     '',
-                  variables,
+                  { ...variables, civilite: messageCivility(holder?.gender) },
                 ),
               },
             ],

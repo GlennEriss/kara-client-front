@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useOverduePayments, type OverdueProduct, type OverduePayment } from '@/hooks/useOverduePayments'
 import { generateWhatsAppUrl, resolveWhatsappNumber } from '@/domains/memberships/utils/whatsappUrl'
+import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
 import { useLastContactByPerson, useRecordCall } from '@/hooks/useCallLogs'
 import { useCallPlans, useCompleteCallPlan } from '@/hooks/useCallPlans'
@@ -39,6 +40,7 @@ interface OverdueGroup {
   personKey: string
   memberId?: string
   groupId?: string
+  gender?: string
   matricule?: string
   name: string
   isGroup: boolean
@@ -95,6 +97,7 @@ function groupOverdue(items: OverduePayment[]): OverdueGroup[] {
       // Compléter les infos de contact si elles manquaient sur le premier versement.
       if (!existing.phone && item.phone) existing.phone = item.phone
       if (!existing.whatsappNumber && item.whatsappNumber) existing.whatsappNumber = item.whatsappNumber
+      if (!existing.gender && item.gender) existing.gender = item.gender
       if (!existing.matricule && item.matricule) existing.matricule = item.matricule
       if (!existing.memberId && item.memberId) existing.memberId = item.memberId
       if (!existing.groupId && item.groupId) existing.groupId = item.groupId
@@ -103,6 +106,7 @@ function groupOverdue(items: OverduePayment[]): OverdueGroup[] {
         personKey: key,
         memberId: item.memberId,
         groupId: item.groupId,
+        gender: item.gender,
         matricule: item.matricule,
         name: item.name,
         isGroup: item.isGroup,
@@ -148,6 +152,7 @@ function daysLabel(days: number): string {
  */
 function reminderTemplateFor(group: OverdueGroup): { key: string; variables: Record<string, string | number> } {
   const name = group.name?.trim() || 'cher membre'
+  const civilite = messageCivility(group.isGroup ? undefined : group.gender)
   const fmtDue = (d: Date) => format(d, 'dd/MM/yyyy', { locale: fr })
 
   // Placement : c'est LE KARA qui doit la commission au bienfaiteur — le message
@@ -156,7 +161,7 @@ function reminderTemplateFor(group: OverdueGroup): { key: string; variables: Rec
     return {
       key: 'placementCommissionDue',
       variables: {
-        nom: name,
+        nom: name, civilite,
         // `typeLabel` distingue une commission d'une restitution de capital :
         // l'écrire en dur donnerait « Commission de 1 000 000 FCFA ».
         detail: group.payments
@@ -171,7 +176,7 @@ function reminderTemplateFor(group: OverdueGroup): { key: string; variables: Rec
     return {
       key: 'paymentReminderSingle',
       variables: {
-        nom: name,
+        nom: name, civilite,
         produit: group.product,
         typeVersement: p.typeLabel,
         montant: fmtAmount(p.amount),
@@ -184,7 +189,7 @@ function reminderTemplateFor(group: OverdueGroup): { key: string; variables: Rec
   return {
     key: 'paymentReminderMultiple',
     variables: {
-      nom: name,
+      nom: name, civilite,
       produit: group.product,
       nombre: group.count,
       montantTotal: fmtAmount(group.totalAmount),

@@ -6,6 +6,7 @@ export interface BirthdayMember {
   id: string
   matricule: string
   firstName: string
+  gender?: string
   lastName: string
   photoURL?: string
   phone?: string

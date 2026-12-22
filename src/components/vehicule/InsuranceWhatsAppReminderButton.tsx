@@ -6,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { generateWhatsAppUrl } from '@/domains/memberships/utils/whatsappUrl'
 import { getInsuranceHolderPhone, insuranceReminderTemplate } from '@/utils/vehicule/insuranceReminder'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
+import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
+import { getUserById } from '@/db/user.db'
 import { useAuditLogger } from '@/hooks/useAuditLog'
 import { VEHICLE_AUDIT_MODULE } from '@/constantes/audit-modules'
 import type { VehicleInsurance } from '@/types/types'
@@ -29,15 +31,24 @@ export function InsuranceWhatsAppReminderButton({ insurance, iconOnly = false, c
   const renderMessage = useRenderMessageTemplate()
   const { log } = useAuditLogger()
 
-  const handleClick = () => {
+  const handleClick = async () => {
     if (!phone) {
       toast.error('Aucun numéro de téléphone pour ce titulaire')
       return
     }
+    const memberId = insurance.holderType === 'member' ? insurance.memberId : undefined
+    // Ouvrir pendant le clic pour garder la fenêtre autorisée pendant la lecture du membre.
+    const tab = memberId ? window.open('about:blank', '_blank') : null
+    if (tab) tab.opener = null
     try {
+      const member = memberId ? await getUserById(memberId).catch(() => null) : null
       const { key, variables } = insuranceReminderTemplate(insurance)
-      const url = generateWhatsAppUrl(phone, renderMessage(key, variables))
-      window.open(url, '_blank', 'noopener,noreferrer')
+      const url = generateWhatsAppUrl(phone, renderMessage(key, {
+        ...variables,
+        civilite: messageCivility(member?.gender),
+      }))
+      if (tab) tab.location.replace(url)
+      else window.open(url, '_blank', 'noopener,noreferrer')
       log({
         action: 'other',
         ...VEHICLE_AUDIT_MODULE,
@@ -46,6 +57,7 @@ export function InsuranceWhatsAppReminderButton({ insurance, iconOnly = false, c
         description: `Ouverture d'un rappel WhatsApp pour une assurance véhicule${insurance.plateNumber ? ` (${insurance.plateNumber})` : ''}`,
       })
     } catch {
+      tab?.close()
       toast.error('Numéro de téléphone invalide')
     }
   }

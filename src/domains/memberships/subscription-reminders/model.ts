@@ -6,6 +6,7 @@
  * qui a été relancé, quand, par qui et pour quelle échéance. Quand le membre
  * renouvelle, la date de fin change : la relance précédente ne compte plus.
  */
+import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
 import type { MemberWithSubscription } from '@/db/member.db'
 import { isSubscriptionExpiringSoon, subscriptionSituation } from '../services/MembershipsListService'
 
@@ -128,7 +129,7 @@ export function subscriptionReminderTemplate(
   const kind = subscriptionReminderKind(member, now)
   const end = subscriptionEndDate(member)
   if (!kind || !end) return null
-  const common = { nom: memberReminderName(member) || 'cher membre', dateFin: reminderDateLabel(end) }
+  const common = { civilite: messageCivility(member.gender), nom: memberReminderName(member) || 'cher membre', dateFin: reminderDateLabel(end) }
   if (kind === 'expired') return { key: 'subscriptionExpired', kind, variables: common }
   return { key: 'subscriptionExpiring', kind, variables: { ...common, echeance: subscriptionEcheance(end, now) } }
 }

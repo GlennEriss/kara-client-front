@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { generateWhatsAppUrl, resolveWhatsappNumber } from '@/domains/memberships/utils/whatsappUrl'
+import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
 import { useRecordCall } from '@/hooks/useCallLogs'
 import { useMyAccess } from '@/hooks/useMyAccess'
@@ -56,6 +57,7 @@ function DueBadge({ daysUntil }: { daysUntil: number }) {
 
 function messageFor(item: UpcomingPayment): { key: string; variables: Record<string, string | number> } {
   const variables = {
+    civilite: messageCivility(item.isGroup ? undefined : item.gender),
     nom: item.name || 'cher membre',
     produit: item.product,
     typeVersement: item.typeLabel,

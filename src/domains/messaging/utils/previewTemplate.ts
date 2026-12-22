@@ -1,7 +1,9 @@
 import { extractTemplateVariables, renderTemplate } from './renderTemplate'
 import { messageLinkVariables } from './message-template-links'
+import { MESSAGE_TEMPLATES_BY_KEY } from '../constants/message-templates'
 
 export const SAMPLE_VALUES: Record<string, string> = {
+  civilite: 'Madame',
   prenom: 'Awa',
   nom: 'NGUEMA Awa',
   age: '34',
@@ -66,6 +68,10 @@ export function previewOf(
       samples[name] ?? `«${name}»`,
     ]),
   )
+  if (key && MESSAGE_TEMPLATES_BY_KEY[key]?.variables.some(variable => variable.name === 'civilite')) {
+    variables.civilite = samples.civilite
+    if (!variables.nom && !variables.prenom) variables.nom = samples.nom
+  }
   try {
     return renderTemplate(body, messageLinkVariables(variables, baseUrl))
   } catch {
