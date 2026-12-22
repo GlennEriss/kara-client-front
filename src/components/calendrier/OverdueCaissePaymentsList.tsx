@@ -1,5 +1,6 @@
 "use client"
 
+import { clientProductLabel, clientProductPossessive } from '@/domains/messaging/utils/clientProduct'
 import { Button } from '@/components/ui/button'
 import { PermissionGate } from '@/components/auth/PermissionGate'
 import { Card, CardContent } from '@/components/ui/card'
@@ -177,7 +178,8 @@ function reminderTemplateFor(group: OverdueGroup): { key: string; variables: Rec
       key: 'paymentReminderSingle',
       variables: {
         nom: name, civilite,
-        produit: group.product,
+        produit: clientProductLabel(group.product),
+        tonProduit: clientProductPossessive(group.product),
         typeVersement: p.typeLabel,
         montant: fmtAmount(p.amount),
         dateEcheance: fmtDue(p.dueAt),
@@ -190,7 +192,8 @@ function reminderTemplateFor(group: OverdueGroup): { key: string; variables: Rec
     key: 'paymentReminderMultiple',
     variables: {
       nom: name, civilite,
-      produit: group.product,
+      produit: clientProductLabel(group.product),
+      tonProduit: clientProductPossessive(group.product),
       nombre: group.count,
       montantTotal: fmtAmount(group.totalAmount),
       dateEcheance: fmtDue(group.earliestDueAt),

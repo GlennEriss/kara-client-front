@@ -8,6 +8,7 @@ export const SAMPLE_VALUES: Record<string, string> = {
   nom: 'NGUEMA Awa',
   age: '34',
   produit: 'Caisse spéciale',
+  tonProduit: 'ta Caisse spéciale',
   typeVersement: 'mensuel',
   montant: '25 000',
   montantTotal: '75 000',

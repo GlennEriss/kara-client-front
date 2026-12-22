@@ -1,4 +1,5 @@
 'use client'
+import { clientProductLabel } from '@/domains/messaging/utils/clientProduct'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -1213,7 +1214,7 @@ function StandardSimulationResults({
       const dateStr = row.date.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' })
       return `${row.month} | ${dateStr} | ${formatNumberForPDF(row.payment)} FCFA`
     }).join('\n')
-    const message = renderMessage('creditSimulationCalculated', { produit: creditType, detail, montantTotal: formatNumberForPDF(customRound(totalAmount)) })
+    const message = renderMessage('creditSimulationCalculated', { produit: clientProductLabel(creditType), detail, montantTotal: formatNumberForPDF(customRound(totalAmount)) })
     
     // Encoder le message pour l'URL WhatsApp
     const encodedMessage = encodeURIComponent(message)
@@ -1884,7 +1885,7 @@ function CustomSimulationResults({
       detail += `   • Reste dû: ${formatNumberForPDF(customRound(row.remaining))} FCFA\n\n`
     })
     
-    const message = renderMessage('creditSimulationCustom', { montant: formatNumberForPDF(result.amount), duree: `${schedule.length} mois`, date: new Date().toLocaleDateString('fr-FR'), detail: detail.trim(), montantTotal: formatNumberForPDF(customRound(calculatedTotalAmount)), interets: formatNumberForPDF(customRound(calculatedTotalInterest)) })
+    const message = renderMessage('creditSimulationCustom', { produit: clientProductLabel(creditType), montant: formatNumberForPDF(result.amount), duree: `${schedule.length} mois`, date: new Date().toLocaleDateString('fr-FR'), detail: detail.trim(), montantTotal: formatNumberForPDF(customRound(calculatedTotalAmount)), interets: formatNumberForPDF(customRound(calculatedTotalInterest)) })
     
     // Encoder le message pour l'URL WhatsApp
     const encodedMessage = encodeURIComponent(message)
