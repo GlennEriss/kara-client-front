@@ -6,7 +6,7 @@ import {
   invitationRecipient,
 } from '@/domains/community/events/utils/event-invitations'
 import { MESSAGE_TEMPLATES } from '@/domains/messaging/constants/message-templates'
-import { renderTemplate } from '@/domains/messaging/utils/renderTemplate'
+import { messageCivility, renderTemplate } from '@/domains/messaging/utils/renderTemplate'
 import { boolField, idField } from '@/domains/finance/actions'
 import { rows, textArea, type AdminModule } from '../catalog'
 import type { AdminAction, AdminContext } from '../server/registry'
@@ -46,6 +46,7 @@ export function invitationActions(module: AdminModule): AdminAction[] {
                 name: member.name,
                 phone: member.phone,
                 text: render('birthday', {
+                  civilite: messageCivility(member.gender),
                   prenom: ctx.row.firstName?.trim() || 'cher membre',
                   nom: `${ctx.row.lastName || ''} ${ctx.row.firstName || ''}`.trim(),
                   age: ctx.row.age,

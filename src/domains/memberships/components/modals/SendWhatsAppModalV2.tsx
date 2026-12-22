@@ -21,6 +21,7 @@ import {
 import { MessageSquare, Loader2, ExternalLink } from 'lucide-react'
 import { useState, useEffect } from 'react'
 import { generateWhatsAppUrl } from '../../utils/whatsappUrl'
+import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
 
 interface SendWhatsAppModalV2Props {
@@ -31,6 +32,7 @@ interface SendWhatsAppModalV2Props {
   securityCode: string // Code de sécurité (6 chiffres)
   securityCodeExpiry: Date | string // Date d'expiration
   memberName: string
+  gender?: string
   isLoading?: boolean
 }
 
@@ -83,6 +85,7 @@ export function SendWhatsAppModalV2({
   securityCode,
   securityCodeExpiry,
   memberName,
+  gender,
   isLoading = false,
 }: SendWhatsAppModalV2Props) {
   const [selectedPhone, setSelectedPhone] = useState<string>('')
@@ -90,6 +93,7 @@ export function SendWhatsAppModalV2({
   const renderMessage = useRenderMessageTemplate()
   const baseUrl = typeof window !== 'undefined' ? window.location.origin : ''
   const message = renderMessage('membershipCorrections', {
+    civilite: messageCivility(gender),
     prenom: memberName?.trim().split(/\s+/)[0] ?? '',
     // Ce modal n'affiche pas le détail des corrections : le lien y donne accès.
     corrections: 'Vous avez reçu une demande de correction pour votre demande d’adhésion.',

@@ -27,6 +27,7 @@ export interface UpcomingPayment {
   groupId?: string
   matricule?: string
   name: string
+  gender?: string
   isGroup: boolean
   phone?: string
   whatsappNumber?: string
@@ -92,6 +93,7 @@ async function fetchUpcomingCaisseSpeciale(today: Date, until: Date): Promise<Up
 
       let name = '—'
       let phone: string | undefined
+      let gender: string | undefined
       let whatsappNumber: string | undefined
       let matricule: string | undefined
       let memberId: string | undefined
@@ -109,6 +111,7 @@ async function fetchUpcomingCaisseSpeciale(today: Date, until: Date): Promise<Up
         if (member) {
           name = `${member.firstName || ''} ${member.lastName || ''}`.trim() || '—'
           phone = extractPhone(member.contacts)
+          gender = member.gender
           whatsappNumber = member.whatsappNumber || undefined
           matricule = member.matricule
         }
@@ -127,6 +130,7 @@ async function fetchUpcomingCaisseSpeciale(today: Date, until: Date): Promise<Up
           name,
           isGroup,
           phone,
+          gender,
           whatsappNumber,
           typeLabel: CAISSE_TYPE_LABELS[contract.caisseType] || contract.caisseType,
           amount: payment.amount,
@@ -178,6 +182,7 @@ async function fetchUpcomingCaisseImprevue(today: Date, until: Date): Promise<Up
           name,
           isGroup: false,
           phone: extractPhone(contract.memberContacts),
+          gender: member?.gender,
           whatsappNumber: member?.whatsappNumber || undefined,
           typeLabel: contract.paymentFrequency === 'DAILY' ? 'Journalier' : 'Mensuel',
           amount: remaining,
@@ -229,6 +234,7 @@ async function fetchUpcomingCredit(
           name,
           isGroup: false,
           phone: extractPhone(contract.clientContacts),
+          gender: member?.gender,
           whatsappNumber: member?.whatsappNumber || undefined,
           typeLabel: `Mensualité M${installment.installmentNumber}`,
           amount: remaining,
@@ -259,6 +265,7 @@ async function fetchUpcomingPlacement(today: Date, until: Date): Promise<Upcomin
         matricule: member?.matricule,
         name: placement.benefactorName || `${member?.firstName || ''} ${member?.lastName || ''}`.trim() || '—',
         phone: placement.benefactorPhone || extractPhone(member?.contacts),
+        gender: member?.gender,
         whatsappNumber: member?.whatsappNumber || undefined,
       }
       const rows: UpcomingPayment[] = commissions.flatMap((commission): UpcomingPayment[] => {

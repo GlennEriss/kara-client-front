@@ -1255,6 +1255,7 @@ export function MembershipRequestsPageV2() {
               }}
               phoneNumbers={whatsappFirstContacts(selectedRequest.identity.whatsappNumber, selectedRequest.identity.contacts)}
               memberName={selectedMemberName}
+              gender={selectedRequest.identity.gender}
               firstName={selectedRequest.identity.firstName || ''}
               matricule={selectedRequest.matricule}
               motifReject={selectedRequest.motifReject || ''}
@@ -1286,6 +1287,7 @@ export function MembershipRequestsPageV2() {
               }}
               phoneNumbers={whatsappFirstContacts(selectedRequest.identity.whatsappNumber, selectedRequest.identity.contacts)}
               correctionLink={`/register?requestId=${selectedRequest.id}&code=${selectedRequest.securityCode}`}
+              gender={selectedRequest.identity.gender}
               securityCode={selectedRequest.securityCode}
               securityCodeExpiry={selectedRequest.securityCodeExpiry || new Date()}
               memberName={selectedMemberName}

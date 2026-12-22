@@ -20,6 +20,7 @@ import { CallPlanScheduleStatus } from './CallPlanScheduleStatus'
 import { RescheduleCallPlanModal, type RescheduleTarget } from './RescheduleCallPlanModal'
 import { callPlanToday, upcomingCallSituation } from '@/utils/call-plan-dates'
 import { CalendarTablePagination, useCalendarPagination } from './CalendarTablePagination'
+import { CalendarPersonSearch, calendarPersonMatcher, NO_CALENDAR_PERSON_FOUND } from './CalendarPersonSearch'
 
 const dateKey = (date: Date) => format(date, 'yyyy-MM-dd')
 
@@ -65,6 +66,9 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
   const [rescheduleTarget, setRescheduleTarget] = useState<RescheduleTarget | null>(null)
   const [activeCall, setActiveCall] = useState<CallPlanItem | null>(null)
   const [selectedBatchId, setSelectedBatchId] = useState<string | null>(null)
+  const [planSearch, setPlanSearch] = useState('')
+  const [batchListSearch, setBatchListSearch] = useState('')
+  const [batchSearch, setBatchSearch] = useState('')
   const { data: plans = [], isLoading } = useCallPlans(dateKey(weekDays[0]), dateKey(weekDays[6]))
   const { data: overduePlans = [], isLoading: isLoadingOverdue } = useOverdueCallPlans()
   const completePlan = useCompleteCallPlan()
@@ -119,9 +123,13 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
   const selectedBatch = batches.find((batch) => batch.id === selectedBatchId)
 
   const selectedPlans = viewMode === 'overdue' ? visiblePlans : visiblePlans.filter((plan) => plan.scheduledDate === selectedDate)
-  const plansPagination = useCalendarPagination(selectedPlans, `${viewMode}:${selectedDate}:${weekOffset}`)
-  const batchesPagination = useCalendarPagination(batches, String(weekOffset))
-  const batchPagination = useCalendarPagination(selectedBatch?.items ?? [], selectedBatchId ?? '')
+  const matchingPlans = selectedPlans.filter(calendarPersonMatcher(planSearch))
+  const matchesBatchPerson = calendarPersonMatcher(batchListSearch)
+  const matchingBatches = batches.filter((batch) => batch.items.some(matchesBatchPerson))
+  const matchingBatchItems = (selectedBatch?.items ?? []).filter(calendarPersonMatcher(batchSearch))
+  const plansPagination = useCalendarPagination(matchingPlans, JSON.stringify([viewMode, selectedDate, weekOffset, planSearch]))
+  const batchesPagination = useCalendarPagination(matchingBatches, JSON.stringify([weekOffset, batchListSearch]))
+  const batchPagination = useCalendarPagination(matchingBatchItems, JSON.stringify([selectedBatchId, batchSearch]))
   const plannedCount = selectedPlans.filter((plan) => plan.status === 'planned').length
   const completedCount = selectedPlans.length - plannedCount
   const loadingPlans = viewMode === 'overdue' ? isLoadingOverdue : isLoading
@@ -221,6 +229,9 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
           </div>}
 
           <div className="min-w-0 rounded-xl border border-gray-100">
+          <div className="border-b border-gray-100 p-3">
+            <CalendarPersonSearch label="Rechercher dans les appels" value={planSearch} onChange={setPlanSearch} />
+          </div>
           <Table topScroll floatingScroll>
             <TableHeader className="bg-gray-50">
               <TableRow>
@@ -240,10 +251,12 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
                   </TableCell>
                 </TableRow>
               )}
-              {!loadingPlans && selectedPlans.length === 0 && (
+              {!loadingPlans && matchingPlans.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} className="py-8 text-center text-sm text-gray-500">
-                    {viewMode === 'overdue' ? 'Aucun appel à replanifier.' : 'Aucun appel planifié pour ce jour.'}
+                    {planSearch.trim() ? NO_CALENDAR_PERSON_FOUND : (
+                      viewMode === 'overdue' ? 'Aucun appel à replanifier.' : 'Aucun appel planifié pour ce jour.'
+                    )}
                   </TableCell>
                 </TableRow>
               )}
@@ -327,6 +340,9 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
 
         {viewMode === 'batches' && isSuperAdmin && (
           <div className="min-w-0 rounded-xl border border-gray-100">
+            <div className="border-b border-gray-100 p-3">
+              <CalendarPersonSearch label="Rechercher une personne dans les lots d’appels" value={batchListSearch} onChange={setBatchListSearch} />
+            </div>
             <Table topScroll floatingScroll>
               <TableHeader className="bg-gray-50">
                 <TableRow>
@@ -342,8 +358,10 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
                 {isLoading && (
                   <TableRow><TableCell colSpan={6} className="py-8 text-center"><Loader2 className="mx-auto h-5 w-5 animate-spin" /></TableCell></TableRow>
                 )}
-                {!isLoading && batches.length === 0 && (
-                  <TableRow><TableCell colSpan={6} className="py-8 text-center text-sm text-gray-500">Aucun lot planifié pour cette semaine.</TableCell></TableRow>
+                {!isLoading && matchingBatches.length === 0 && (
+                  <TableRow><TableCell colSpan={6} className="py-8 text-center text-sm text-gray-500">
+                    {batchListSearch.trim() ? NO_CALENDAR_PERSON_FOUND : 'Aucun lot planifié pour cette semaine.'}
+                  </TableCell></TableRow>
                 )}
                 {!isLoading && batchesPagination.items.map((batch) => {
                   const percent = batch.items.length > 0 ? Math.round((batch.completed / batch.items.length) * 100) : 0
@@ -366,7 +384,10 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
                         </div>
                       </TableCell>
                       <TableCell className="text-right">
-                        <Button size="sm" variant="outline" onClick={() => setSelectedBatchId(batch.id)}>
+                        <Button size="sm" variant="outline" onClick={() => {
+                          setBatchSearch(batchListSearch)
+                          setSelectedBatchId(batch.id)
+                        }}>
                           <Eye className="h-3.5 w-3.5" /> Voir
                         </Button>
                         {batch.completed < batch.items.length && (
@@ -405,6 +426,9 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
               </DialogDescription>
             </DialogHeader>
             <div className="min-w-0 rounded-xl border">
+              <div className="border-b border-gray-100 p-3">
+                <CalendarPersonSearch label="Rechercher dans ce lot d’appels" value={batchSearch} onChange={setBatchSearch} />
+              </div>
               <Table topScroll floatingScroll>
                 <TableHeader className="bg-gray-50">
                   <TableRow>
@@ -417,6 +441,11 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
                   </TableRow>
                 </TableHeader>
                 <TableBody>
+                  {matchingBatchItems.length === 0 && (
+                    <TableRow><TableCell colSpan={6} className="py-8 text-center text-sm text-gray-500">
+                      {NO_CALENDAR_PERSON_FOUND}
+                    </TableCell></TableRow>
+                  )}
                   {batchPagination.items.map((item) => (
                     <TableRow key={item.id}>
                       <TableCell>

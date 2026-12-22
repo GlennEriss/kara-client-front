@@ -43,6 +43,7 @@ export interface OverduePayment {
   groupId?: string
   matricule?: string
   name: string
+  gender?: string
   isGroup: boolean
   phone?: string
   /** Numéro WhatsApp saisi (facultatif). Si absent, on retombe sur `phone`. */
@@ -110,6 +111,7 @@ async function fetchOverdueCaisseSpeciale(today: Date): Promise<OverduePayment[]
 
         let name = '—'
         let phone: string | undefined
+        let gender: string | undefined
         let whatsappNumber: string | undefined
         let matricule: string | undefined
         let isGroup = false
@@ -130,6 +132,7 @@ async function fetchOverdueCaisseSpeciale(today: Date): Promise<OverduePayment[]
             if (member) {
               name = `${member.firstName || ''} ${member.lastName || ''}`.trim() || '—'
               phone = extractPhone(member.contacts)
+              gender = member.gender
               whatsappNumber = member.whatsappNumber || undefined
               matricule = member.matricule
             }
@@ -149,6 +152,7 @@ async function fetchOverdueCaisseSpeciale(today: Date): Promise<OverduePayment[]
             name,
             isGroup,
             phone,
+            gender,
             whatsappNumber,
             typeLabel: CAISSE_TYPE_LABELS[contract.caisseType] || contract.caisseType,
             amount: p.amount,
@@ -208,10 +212,12 @@ async function fetchOverdueCaisseImprevue(today: Date): Promise<OverduePayment[]
 
         // Matricule : pas présent sur le contrat CI → récupéré via le membre
         let matricule: string | undefined
+        let gender: string | undefined
         let whatsappNumber: string | undefined
         try {
           const member = await getUser(contract.memberId)
           matricule = member?.matricule
+          gender = member?.gender
           whatsappNumber = member?.whatsappNumber || undefined
         } catch { /* ignore */ }
 
@@ -228,6 +234,7 @@ async function fetchOverdueCaisseImprevue(today: Date): Promise<OverduePayment[]
           name,
           isGroup: false,
           phone,
+          gender,
           whatsappNumber,
           typeLabel,
           amount: remaining,
@@ -287,10 +294,12 @@ async function fetchOverdueCredit(product: OverdueProduct, today: Date): Promise
 
         // Matricule : member?.matricule sinon clientId (même logique que les factures crédit)
         let matricule: string | undefined = contract.clientId
+        let gender: string | undefined
         let whatsappNumber: string | undefined
         try {
           const member = await getUser(contract.clientId)
           matricule = member?.matricule || contract.clientId
+          gender = member?.gender
           whatsappNumber = member?.whatsappNumber || undefined
         } catch { /* ignore */ }
 
@@ -312,6 +321,7 @@ async function fetchOverdueCredit(product: OverdueProduct, today: Date): Promise
             name,
             isGroup: false,
             phone,
+            gender,
             whatsappNumber,
             typeLabel: 'Mensualité',
             amount: remaining,
@@ -365,6 +375,7 @@ export async function fetchOverduePlacement(today: Date): Promise<OverduePayment
         if (overdue.length === 0 && !isCapitalOverdue) return []
 
         let matricule: string | undefined
+        let gender: string | undefined
         let whatsappNumber: string | undefined
         let name = pl.benefactorName || '—'
         let phone: string | undefined = pl.benefactorPhone || undefined
@@ -372,13 +383,14 @@ export async function fetchOverduePlacement(today: Date): Promise<OverduePayment
           const member = await getUser(pl.benefactorId)
           if (member) {
             matricule = member.matricule
+            gender = member.gender
             whatsappNumber = member.whatsappNumber || undefined
             if (!pl.benefactorName) name = `${member.firstName || ''} ${member.lastName || ''}`.trim() || name
             phone = phone ?? extractPhone(member.contacts)
           }
         } catch { /* ignore */ }
 
-        const identity = { memberId: pl.benefactorId || undefined, matricule, name, phone, whatsappNumber }
+        const identity = { memberId: pl.benefactorId || undefined, matricule, name, gender, phone, whatsappNumber }
 
         const overdueItems: OverduePayment[] = overdue.map((c) => {
           const due = c.dueDate instanceof Date ? c.dueDate : new Date(c.dueDate)

@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { useOverduePayments, type OverdueProduct, type OverduePayment } from '@/hooks/useOverduePayments'
 import { generateWhatsAppUrl, resolveWhatsappNumber } from '@/domains/memberships/utils/whatsappUrl'
+import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
 import { useLastContactByPerson, useRecordCall } from '@/hooks/useCallLogs'
 import { useCallPlans, useCompleteCallPlan } from '@/hooks/useCallPlans'
@@ -27,6 +28,7 @@ import { CalendarContractLink } from './CalendarContractLink'
 import { ScheduleCallBatchDialog } from './ScheduleCallBatchDialog'
 import type { CallPlanTarget } from '@/services/call-logs/callPlan'
 import { CalendarTablePagination, useCalendarPagination } from './CalendarTablePagination'
+import { CalendarPersonSearch, calendarPersonMatcher, NO_CALENDAR_PERSON_FOUND } from './CalendarPersonSearch'
 
 interface OverdueCaissePaymentsListProps {
   /** Produit (caisse) dont on affiche les retards */
@@ -38,6 +40,7 @@ interface OverdueGroup {
   personKey: string
   memberId?: string
   groupId?: string
+  gender?: string
   matricule?: string
   name: string
   isGroup: boolean
@@ -94,6 +97,7 @@ function groupOverdue(items: OverduePayment[]): OverdueGroup[] {
       // Compléter les infos de contact si elles manquaient sur le premier versement.
       if (!existing.phone && item.phone) existing.phone = item.phone
       if (!existing.whatsappNumber && item.whatsappNumber) existing.whatsappNumber = item.whatsappNumber
+      if (!existing.gender && item.gender) existing.gender = item.gender
       if (!existing.matricule && item.matricule) existing.matricule = item.matricule
       if (!existing.memberId && item.memberId) existing.memberId = item.memberId
       if (!existing.groupId && item.groupId) existing.groupId = item.groupId
@@ -102,6 +106,7 @@ function groupOverdue(items: OverduePayment[]): OverdueGroup[] {
         personKey: key,
         memberId: item.memberId,
         groupId: item.groupId,
+        gender: item.gender,
         matricule: item.matricule,
         name: item.name,
         isGroup: item.isGroup,
@@ -147,6 +152,7 @@ function daysLabel(days: number): string {
  */
 function reminderTemplateFor(group: OverdueGroup): { key: string; variables: Record<string, string | number> } {
   const name = group.name?.trim() || 'cher membre'
+  const civilite = messageCivility(group.isGroup ? undefined : group.gender)
   const fmtDue = (d: Date) => format(d, 'dd/MM/yyyy', { locale: fr })
 
   // Placement : c'est LE KARA qui doit la commission au bienfaiteur — le message
@@ -155,7 +161,7 @@ function reminderTemplateFor(group: OverdueGroup): { key: string; variables: Rec
     return {
       key: 'placementCommissionDue',
       variables: {
-        nom: name,
+        nom: name, civilite,
         // `typeLabel` distingue une commission d'une restitution de capital :
         // l'écrire en dur donnerait « Commission de 1 000 000 FCFA ».
         detail: group.payments
@@ -170,7 +176,7 @@ function reminderTemplateFor(group: OverdueGroup): { key: string; variables: Rec
     return {
       key: 'paymentReminderSingle',
       variables: {
-        nom: name,
+        nom: name, civilite,
         produit: group.product,
         typeVersement: p.typeLabel,
         montant: fmtAmount(p.amount),
@@ -183,7 +189,7 @@ function reminderTemplateFor(group: OverdueGroup): { key: string; variables: Rec
   return {
     key: 'paymentReminderMultiple',
     variables: {
-      nom: name,
+      nom: name, civilite,
       produit: group.product,
       nombre: group.count,
       montantTotal: fmtAmount(group.totalAmount),
@@ -221,7 +227,9 @@ export function OverdueCaissePaymentsList({ product }: OverdueCaissePaymentsList
     [allGroups, activeMonth, isFiltered]
   )
   // Versements des retardataires affichés : totaux et exports suivent le filtre.
-  const pagination = useCalendarPagination(groups, `${product}:${activeMonth}`)
+  const [search, setSearch] = useState('')
+  const matches = groups.filter(calendarPersonMatcher(search))
+  const pagination = useCalendarPagination(matches, JSON.stringify([`${product}:${activeMonth}`, search]))
   const shownItems = useMemo(() => (isFiltered ? groups.flatMap((g) => g.payments) : items), [groups, items, isFiltered])
   const totalAmount = shownItems.reduce((sum, i) => sum + (i.amount || 0), 0)
   const exportTitle = `Versements en retard — ${product}${isFiltered ? ` — échéance la plus ancienne en ${monthLabelOf(activeMonth)}` : ''}`
@@ -539,6 +547,9 @@ export function OverdueCaissePaymentsList({ product }: OverdueCaissePaymentsList
       {/* Tableau */}
       <Card className="rounded-2xl border border-gray-100 bg-white shadow-sm overflow-hidden">
         <CardContent className="p-0">
+          <div className="border-b border-gray-100 p-3">
+            <CalendarPersonSearch label="Rechercher dans les versements en retard" value={search} onChange={(value) => { setSearch(value); setSelectedPeople(new Set()) }} />
+          </div>
           <div className="min-w-0">
             <Table topScroll floatingScroll>
               <TableHeader className="bg-gray-50">
@@ -582,10 +593,10 @@ export function OverdueCaissePaymentsList({ product }: OverdueCaissePaymentsList
                   </TableRow>
                 )}
 
-                {!isLoading && !isError && groups.length === 0 && (
+                {!isLoading && !isError && matches.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={isSuperAdmin ? 11 : 10} className="text-center py-10 text-gray-500">
-                      🎉 Aucun versement en retard.
+                      {search.trim() ? NO_CALENDAR_PERSON_FOUND : '🎉 Aucun versement en retard.'}
                     </TableCell>
                   </TableRow>
                 )}

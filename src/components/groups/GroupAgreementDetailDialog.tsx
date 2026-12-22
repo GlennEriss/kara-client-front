@@ -27,6 +27,7 @@ import {
 } from '@/domains/groups/agreements/agreement-service'
 import { generateWhatsAppUrl, resolveWhatsappNumber } from '@/domains/memberships/utils/whatsappUrl'
 import { GroupAgreementMoneyDialog } from './GroupAgreementMoneyDialog'
+import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
 
 export const agreementMoney = (amount: number) => `${amount.toLocaleString('fr-FR')} FCFA`
@@ -114,7 +115,7 @@ export function GroupAgreementDetailDialog({
   }
   const whatsapp = () => {
     if (!phone) return
-    const message = renderMessage('groupAgreementReminder', { nom: agreement.debtorName, beneficiaire: agreement.creditorName, objet: agreement.title, reference: agreement.id, montant: agreementMoney(balance.remaining), echeance: balance.nextDue ? ` Échéance : ${agreementDateLabel(balance.nextDue.dueDate)}, ${agreementMoney(balance.nextDue.remaining)}.` : '' })
+    const message = renderMessage('groupAgreementReminder', { civilite: messageCivility(debtor?.gender), nom: agreement.debtorName, beneficiaire: agreement.creditorName, objet: agreement.title, reference: agreement.id, montant: agreementMoney(balance.remaining), echeance: balance.nextDue ? ` Échéance : ${agreementDateLabel(balance.nextDue.dueDate)}, ${agreementMoney(balance.nextDue.remaining)}.` : '' })
     const opened = window.open(generateWhatsAppUrl(phone, message), '_blank', 'noopener,noreferrer')
     // Browsers may return null with noopener even when the draft opens. We record
     // an opening attempt, never a sent or delivered message.

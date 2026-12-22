@@ -5,6 +5,7 @@ import {
   useRenderMessageTemplate,
   useSaveMessageTemplates,
 } from '../hooks/useMessageTemplates'
+import { messageCivility } from '../utils/renderTemplate'
 const mock = vi.hoisted(() => ({ load: vi.fn(), save: vi.fn() }))
 vi.mock('../db/messageTemplates.db', () => ({
   fetchMessageTemplateSettings: mock.load,
@@ -54,6 +55,23 @@ describe('personnalisation des nouveaux modèles', () => {
     expect(
       result.current.render('groupAgreementReminder', { objet: 'Ventilateur', nom: 'Alice' }),
     ).toBe('Suivi de Ventilateur pour Alice')
+  })
+  it('ajoute la civilité à la lecture des modèles Firestore et conserve une formule neutre si elle est inconnue', async () => {
+    mock.load.mockResolvedValue({ overrides: {
+      paymentReminderSingle: 'Bonjour {{nom}}, il reste {{montant}} FCFA à régler.',
+      paymentReminderMultiple: 'Bonsoir Madame {{nom}}, merci de votre retour.',
+    }, urls: {} })
+    const { result } = renderHook(() => useRenderMessageTemplate())
+    const variables = { nom: 'Awa Nguema', montant: '5000' }
+    await waitFor(() => expect(
+      result.current('paymentReminderSingle', { ...variables, civilite: messageCivility('FÉMININ') }),
+    ).toBe('Bonjour Madame Awa Nguema, il reste 5000 FCFA à régler.'))
+    expect(result.current('paymentReminderSingle', { ...variables, civilite: messageCivility('') }))
+      .toBe('Bonjour Awa Nguema, il reste 5000 FCFA à régler.')
+    expect(result.current('paymentReminderMultiple', { nom: 'Jean Mba', civilite: messageCivility('M') }))
+      .toBe('Bonsoir Monsieur Jean Mba, merci de votre retour.')
+    expect(result.current('birthday', { prenom: 'Jean' })).toMatch(/^Joyeux anniversaire Jean !/)
+    expect(mock.save).not.toHaveBeenCalled()
   })
   it('charge et modifie l’adresse des liens sans perdre le dossier ni ses paramètres', async () => {
     mock.load.mockResolvedValue({ overrides: {}, urls: { membershipCorrections: 'https://membres.example.com' } })

@@ -156,6 +156,7 @@ export async function readRows(
             id: r.id,
             matricule: r.matricule,
             firstName: r.firstName,
+            gender: r.gender,
             lastName: r.lastName,
             birthDate: r.birthDate,
             photoURL: r.photoURL,

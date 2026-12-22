@@ -136,6 +136,7 @@ export class BirthdaysService {
       id: user.id,
       matricule: user.matricule,
       firstName: user.firstName,
+      gender: user.gender,
       lastName: user.lastName,
       photoURL: user.photoURL || undefined, // Convertir null en undefined
       phone,

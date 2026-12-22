@@ -39,18 +39,18 @@ export const MESSAGE_TEMPLATE_CATEGORY_LABELS: Record<MessageTemplateCategory, s
 
 const V = (name: string, description: string): MessageTemplateVariable => ({ name, description })
 
-export const MESSAGE_TEMPLATES: MessageTemplateDefinition[] = [
+const templates: MessageTemplateDefinition[] = [
   {
     key: 'communityEventInvitation', label: 'Événement — invitation aux membres', category: 'evenement',
     description: 'Invitation depuis un événement publié, avec une contribution facultative à sa collecte associée.',
     variables: [V('nom', 'Nom du destinataire'), V('introduction', 'Introduction saisie dans la fenêtre d’invitation'), V('evenement', 'Titre de l’événement'), V('description', 'Description publique'), V('dateDebut', 'Date et heure au Gabon'), V('fin', 'Ligne de fin, vide si aucune date de fin'), V('lieu', 'Lieu ou consigne de choix'), V('lien', 'Lien de la fiche membre'), V('lienEvenement', 'Ligne complète avec le lien, vide si indisponible'), V('contribution', 'Bloc de contribution, uniquement si l’option est cochée et une collecte est disponible')],
-    defaultBody: `Bonjour {{nom}},\n\n{{introduction}}\n\n*{{evenement}}*\n{{description}}\nDébut : {{dateDebut}}\n{{fin}}\nLieu : {{lieu}}\n{{lienEvenement}}\n\n{{contribution}}\n\nPour toute information, vous pouvez répondre à ce message.\n\nLE KARA`,
+    defaultBody: `Bonjour {{civilite}} {{nom}},\n\n{{introduction}}\n\n*{{evenement}}*\n{{description}}\nDébut : {{dateDebut}}\n{{fin}}\nLieu : {{lieu}}\n{{lienEvenement}}\n\n{{contribution}}\n\nPour toute information, vous pouvez répondre à ce message.\n\nLE KARA`,
   },
   {
     key: 'charityEventInvitation', label: 'Bienfaiteur — invitation à une collecte', category: 'evenement',
     description: 'Invitation depuis une collecte publique à venir ou en cours.',
     variables: [V('nom', 'Nom du destinataire'), V('introduction', 'Introduction saisie pour l’invitation'), V('evenement', 'Titre de la collecte'), V('description', 'Description publique'), V('dateDebut', 'Date de début au Gabon'), V('fin', 'Ligne complète de fin, facultative'), V('lieu', 'Lieu de la collecte'), V('lien', 'Lien de la collecte dans l’espace membre'), V('lienEvenement', 'Ligne complète avec le lien, facultative'), V('contribution', 'Bloc de contribution si l’option est cochée')],
-    defaultBody: `Bonjour {{nom}},\n\n{{introduction}}\n\n*{{evenement}}*\n{{description}}\nDébut : {{dateDebut}}\n{{fin}}\nLieu : {{lieu}}\n{{lienEvenement}}\n\n{{contribution}}\n\nPour toute information, vous pouvez répondre à ce message.\n\nLE KARA`,
+    defaultBody: `Bonjour {{civilite}} {{nom}},\n\n{{introduction}}\n\n*{{evenement}}*\n{{description}}\nDébut : {{dateDebut}}\n{{fin}}\nLieu : {{lieu}}\n{{lienEvenement}}\n\n{{contribution}}\n\nPour toute information, vous pouvez répondre à ce message.\n\nLE KARA`,
   },
   {
     key: 'eventContributionNotice', label: 'Événement / collecte — possibilité de contribuer', category: 'evenement',
@@ -62,7 +62,7 @@ export const MESSAGE_TEMPLATES: MessageTemplateDefinition[] = [
     key: 'groupAgreementReminder', label: 'Groupe — relance d’un accord entre membres', category: 'groupe',
     description: 'Brouillon ouvert depuis le suivi d’un accord. Le message n’est pas envoyé automatiquement.',
     variables: [V('nom', 'Nom du membre qui paie'), V('beneficiaire', 'Nom du bénéficiaire'), V('objet', 'Objet de l’accord'), V('reference', 'Référence de l’accord'), V('montant', 'Solde à régler, avec la devise'), V('echeance', 'Phrase avec la prochaine échéance et son montant, vide si aucune')],
-    defaultBody: `Bonjour {{nom}}, LE KARA vous contacte pour le suivi de votre accord « {{objet}} » avec {{beneficiaire}}. Solde à régler : {{montant}}.{{echeance}} Merci de nous indiquer la date prévue de votre règlement.`,
+    defaultBody: `Bonjour {{civilite}} {{nom}}, LE KARA vous contacte pour le suivi de votre accord « {{objet}} » avec {{beneficiaire}}. Solde à régler : {{montant}}.{{echeance}} Merci de nous indiquer la date prévue de votre règlement.`,
   },
   {
     key: 'creditSimulationCalculated', label: 'Simulation — échéancier calculé', category: 'simulation',
@@ -100,7 +100,7 @@ export const MESSAGE_TEMPLATES: MessageTemplateDefinition[] = [
       V('nom', 'Nom du membre'),
       V('age', 'Âge atteint'),
     ],
-    defaultBody: `Joyeux anniversaire {{prenom}} ! 🎉🎂
+    defaultBody: `Joyeux anniversaire {{civilite}} {{prenom}} ! 🎉🎂
 
 En ce jour si spécial, toute la famille LE KARA pense à toi et te souhaite une merveilleuse journée entourée de tes proches.
 
@@ -125,7 +125,7 @@ Avec toute notre affection,
       V('dateEcheance', 'Date d’échéance (jj/mm/aaaa)'),
       V('joursRetard', 'Nombre de jours de retard'),
     ],
-    defaultBody: `Bonjour {{nom}},
+    defaultBody: `Bonjour {{civilite}} {{nom}},
 
 Petit rappel amical de la part de la famille LE KARA 🙏
 
@@ -150,7 +150,7 @@ Merci de bien vouloir régulariser dès que possible. Pour toute question, nous 
       V('joursRetard', 'Retard le plus élevé'),
       V('detail', 'Liste détaillée des versements (une ligne par échéance)'),
     ],
-    defaultBody: `Bonjour {{nom}},
+    defaultBody: `Bonjour {{civilite}} {{nom}},
 
 Petit rappel amical de la part de la famille LE KARA 🙏
 
@@ -175,7 +175,7 @@ Merci de bien vouloir régulariser dès que possible. Pour toute question, nous 
       V('dateEcheance', 'Date d’échéance (jj/mm/aaaa)'),
       V('delai', 'Délai naturel : aujourd’hui, demain ou dans N jours'),
     ],
-    defaultBody: `Bonjour {{nom}},
+    defaultBody: `Bonjour {{civilite}} {{nom}},
 
 Petit message de la famille LE KARA pour te rappeler que ton versement {{typeVersement}} de {{montant}} FCFA pour ta {{produit}} est prévu {{delai}}, le {{dateEcheance}}.
 
@@ -193,7 +193,7 @@ Merci de prendre tes dispositions. Pour toute question, nous restons à ta dispo
       V('nom', 'Nom du bienfaiteur'),
       V('detail', 'Liste des échéances échues — commissions et restitution du capital (une ligne chacune)'),
     ],
-    defaultBody: `Bonjour {{nom}},
+    defaultBody: `Bonjour {{civilite}} {{nom}},
 
 L'équipe LE KARA vous informe qu'une ou plusieurs échéances de votre placement sont arrivées à terme :
 {{detail}}
@@ -215,7 +215,7 @@ Nous vous contactons pour organiser la remise dans les meilleurs délais. Merci 
       V('dateEcheance', 'Date d’échéance (jj/mm/aaaa)'),
       V('delai', 'Délai naturel : aujourd’hui, demain ou dans N jours'),
     ],
-    defaultBody: `Bonjour {{nom}},
+    defaultBody: `Bonjour {{civilite}} {{nom}},
 
 L'équipe LE KARA vous informe que votre {{typeVersement}} de {{montant}} FCFA arrive à échéance {{delai}}, le {{dateEcheance}}.
 
@@ -237,7 +237,7 @@ Nous reviendrons vers vous pour organiser la remise. Merci de votre confiance �
       V('echeance', 'Formulation de l’échéance : « aujourd’hui », « demain », « dans N jours (le jj/mm/aaaa) »'),
       V('dateFin', 'Date de fin de couverture (jj/mm/aaaa)'),
     ],
-    defaultBody: `Bonjour {{nom}}, votre assurance véhicule{{plaque}}{{compagnie}} arrive à expiration {{echeance}}. Pensez à la renouveler à temps pour rester couvert. — Association LE KARA`,
+    defaultBody: `Bonjour {{civilite}} {{nom}}, votre assurance véhicule{{plaque}}{{compagnie}} arrive à expiration {{echeance}}. Pensez à la renouveler à temps pour rester couvert. — Association LE KARA`,
   },
   {
     key: 'insuranceExpired',
@@ -250,7 +250,7 @@ Nous reviendrons vers vous pour organiser la remise. Merci de votre confiance �
       V('compagnie', 'Compagnie d’assurance (précédée d’une virgule, vide si inconnue)'),
       V('dateFin', 'Date d’expiration (jj/mm/aaaa)'),
     ],
-    defaultBody: `Bonjour {{nom}}, nous vous informons que votre assurance véhicule{{plaque}}{{compagnie}} a expiré le {{dateFin}}. Merci de la renouveler dans les meilleurs délais. — Association LE KARA`,
+    defaultBody: `Bonjour {{civilite}} {{nom}}, nous vous informons que votre assurance véhicule{{plaque}}{{compagnie}} a expiré le {{dateFin}}. Merci de la renouveler dans les meilleurs délais. — Association LE KARA`,
   },
 
   // ── Abonnements des membres ─────────────────────────────────────────────
@@ -264,7 +264,7 @@ Nous reviendrons vers vous pour organiser la remise. Merci de votre confiance �
       V('echeance', 'Formulation de l’échéance : « aujourd’hui », « demain », « dans N jours (le jj/mm/aaaa) »'),
       V('dateFin', 'Date de fin de l’abonnement (jj/mm/aaaa)'),
     ],
-    defaultBody: `Bonjour {{nom}}, votre abonnement à l'association LE KARA arrive à expiration {{echeance}}. Pensez à le renouveler pour rester membre actif et garder vos avantages. — Association LE KARA`,
+    defaultBody: `Bonjour {{civilite}} {{nom}}, votre abonnement à l'association LE KARA arrive à expiration {{echeance}}. Pensez à le renouveler pour rester membre actif et garder vos avantages. — Association LE KARA`,
   },
   {
     key: 'subscriptionExpired',
@@ -275,7 +275,7 @@ Nous reviendrons vers vous pour organiser la remise. Merci de votre confiance �
       V('nom', 'Nom du membre'),
       V('dateFin', 'Date d’expiration de l’abonnement (jj/mm/aaaa)'),
     ],
-    defaultBody: `Bonjour {{nom}}, votre abonnement à l'association LE KARA a expiré le {{dateFin}}. Pensez à le renouveler pour redevenir membre actif. — Association LE KARA`,
+    defaultBody: `Bonjour {{civilite}} {{nom}}, votre abonnement à l'association LE KARA a expiré le {{dateFin}}. Pensez à le renouveler pour redevenir membre actif. — Association LE KARA`,
   },
   // ── Demandes d'adhésion ─────────────────────────────────────────────────
   {
@@ -288,7 +288,7 @@ Nous reviendrons vers vous pour organiser la remise. Merci de votre confiance �
       V('matricule', 'Matricule de la demande'),
       V('motif', 'Motif du rejet saisi par l’administrateur'),
     ],
-    defaultBody: `Bonjour {{prenom}},
+    defaultBody: `Bonjour {{civilite}} {{prenom}},
 
 Votre demande d'adhésion LE KARA (matricule: {{matricule}}) a été rejetée.
 
@@ -314,7 +314,7 @@ LE KARA Association`,
       V('dateExpiration', 'Date et heure d’expiration du code'),
       V('tempsRestant', 'Temps restant avant expiration'),
     ],
-    defaultBody: `Bonjour {{prenom}},
+    defaultBody: `Bonjour {{civilite}} {{prenom}},
 
 Votre demande d'adhésion nécessite des corrections :
 
@@ -330,6 +330,11 @@ Cordialement,
 LE KARA Association`,
   },
 ]
+
+export const MESSAGE_TEMPLATES = templates.map(template => template.defaultBody.includes('{{civilite}}')
+  ? { ...template, variables: [V('civilite', 'Monsieur ou Madame selon le sexe du destinataire, vide si inconnu'), ...template.variables] }
+  : template
+)
 
 /** Modèles indexés par clé, pour un accès direct. */
 export const MESSAGE_TEMPLATES_BY_KEY: Record<string, MessageTemplateDefinition> =

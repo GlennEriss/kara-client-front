@@ -16,6 +16,7 @@ import { fr } from 'date-fns/locale'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { generateWhatsAppUrl, resolveWhatsappNumber } from '../../utils/whatsappUrl'
+import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
 import type { BirthdayMember } from '../../types/birthdays'
 
@@ -44,6 +45,7 @@ export function BirthdayCard({ member, isHighlighted }: BirthdayCardProps) {
     }
     try {
       const message = renderTemplate('birthday', {
+        civilite: messageCivility(member.gender),
         prenom: member.firstName?.trim() || 'cher membre',
         nom: `${member.lastName ?? ''} ${member.firstName ?? ''}`.trim(),
         age: member.age,

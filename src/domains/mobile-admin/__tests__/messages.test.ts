@@ -123,7 +123,7 @@ describe('lot 8 modèles de messages', () => {
       baseUrl: 'https://membres.example.test',
     })) as any
     expect(result.message).toContain(
-      'Bonjour Awa, https://membres.example.test/corrections/MK-2026-0142',
+      'Bonjour Madame Awa, https://membres.example.test/corrections/MK-2026-0142',
     )
     expect(result.unknownVariables).toContain('inconnue')
     expect(result.message).not.toContain('{{')

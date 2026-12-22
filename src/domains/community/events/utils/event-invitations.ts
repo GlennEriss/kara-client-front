@@ -1,3 +1,4 @@
+import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
 import type { CharityEvent, User } from '@/types/types'
 import type { Event } from '../entities/event.types'
 import { normalizePhoneNumber, resolveWhatsappNumber } from '@/domains/memberships/utils/whatsappUrl'
@@ -23,6 +24,7 @@ export interface InvitationRecipient {
   id: string
   name: string
   matricule: string
+  gender?: string
   phone?: string
   unavailableReason?: string
 }
@@ -71,10 +73,11 @@ export function communityEventInvitation(event: Event, charity?: CharityEvent | 
   }
 }
 
-export function invitationRecipient(member: Pick<User, 'id' | 'matricule' | 'firstName' | 'lastName' | 'whatsappNumber' | 'contacts'>): InvitationRecipient {
+export function invitationRecipient(member: Pick<User, 'id' | 'matricule' | 'firstName' | 'lastName' | 'whatsappNumber' | 'contacts'> & Partial<Pick<User, 'gender'>>): InvitationRecipient {
   const recipient: InvitationRecipient = {
     id: member.id,
     matricule: member.matricule || member.id,
+    ...(member.gender ? { gender: member.gender } : {}),
     name: [member.firstName, member.lastName].filter(Boolean).join(' ').trim() || member.matricule || member.id,
   }
   const phone = resolveWhatsappNumber(member.whatsappNumber, member.contacts)
@@ -119,5 +122,5 @@ export function buildEventInvitationMessage({ event, recipient, introduction, in
       minimum: contribution.minimum && contribution.minimum > 0 ? `Contribution minimale indiquée : ${contribution.minimum.toLocaleString('fr-FR')} ${contribution.currency}.` : '', lien: link,
       instructions: link ? `Pour contribuer : ${link}\nChoisissez « Je veux contribuer ». Votre déclaration sera vérifiée par l’association ; elle ne vaut pas confirmation de réception.` : 'Pour contribuer, répondez à ce message en indiquant le montant que vous souhaitez remettre ou la nature du don proposé.\nL’association vous indiquera les modalités de remise. Une intention de don ne confirme pas la réception du versement ou du don en nature.' })
   }
-  return renderMessage(event.templateKey || 'communityEventInvitation', { nom: recipient.name, introduction: introduction.trim(), evenement: event.title, description: event.description?.trim() || '', dateDebut: date(event.startDate), fin: event.endDate ? `Fin : ${date(event.endDate)}` : '', lieu: event.location, lien: eventLink, lienEvenement: eventLink ? `Voir l’événement : ${eventLink}` : '', contribution: contributionText }).replace(/\n{3,}/g, '\n\n')
+  return renderMessage(event.templateKey || 'communityEventInvitation', { civilite: messageCivility(recipient.gender), nom: recipient.name, introduction: introduction.trim(), evenement: event.title, description: event.description?.trim() || '', dateDebut: date(event.startDate), fin: event.endDate ? `Fin : ${date(event.endDate)}` : '', lieu: event.location, lien: eventLink, lienEvenement: eventLink ? `Voir l’événement : ${eventLink}` : '', contribution: contributionText }).replace(/\n{3,}/g, '\n\n')
 }
