@@ -1,3 +1,4 @@
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
@@ -78,6 +79,10 @@ export default function PhotoIdentityForm() {
                 </div>
               </FormControl>
 
+              <FilePickerButton
+                onPick={() => fileInputRef.current?.click()}
+                label={photoValue ? 'Changer la photo' : 'Choisir une photo'}
+              />
               {/* Texte d'aide */}
               <div className="space-y-1">
                 <p className="text-sm text-gray-600 font-medium">

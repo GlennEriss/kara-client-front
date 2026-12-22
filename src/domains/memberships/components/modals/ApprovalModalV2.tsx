@@ -10,6 +10,7 @@
 
 'use client'
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Dialog } from '@/components/ui/responsive-dialog'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
@@ -360,7 +361,7 @@ export function ApprovalModalV2({
                       <>
                         <Upload className="w-8 h-8 text-kara-neutral-400" />
                         <span className="text-sm text-kara-neutral-700 break-words px-2">
-                          Glissez-déposez ou cliquez pour choisir
+                          Fiche d’adhésion signée
                         </span>
                         <span className="text-xs text-kara-neutral-500 break-words px-2">
                           Format: PDF uniquement, Max: 10 MB
@@ -368,6 +369,7 @@ export function ApprovalModalV2({
                       </>
                     )}
                   </label>
+                  <FilePickerButton inputId="pdf-upload-input" disabled={isLoading || isUploading} label="Choisir un PDF" />
                   {errors.pdf && (
                     <p className="text-xs text-red-500 mt-2 break-words" data-testid="approval-modal-pdf-error">
                       {errors.pdf}

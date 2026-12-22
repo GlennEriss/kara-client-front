@@ -1,5 +1,6 @@
 'use client'
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import {
     AlertCircle,
     AlertTriangle,
@@ -286,9 +287,6 @@ export default function DocumentsStepV2() {
               <p className="text-base font-semibold text-slate-700">
                 Photo {isBack ? 'verso' : 'recto'} {required && <span className="text-red-500">*</span>}
               </p>
-              <p className="text-xs text-slate-400 mt-1">
-                Cliquez ou déposez une image
-              </p>
               <p className="text-xs text-purple-500 mt-1">
                 PNG, JPG, WebP (max 5MB)
               </p>
@@ -297,11 +295,18 @@ export default function DocumentsStepV2() {
         )}
       </div>
 
+      <div className="px-3 pb-3 text-center">
+        <FilePickerButton
+          onPick={() => (isBack ? backInputRef : frontInputRef).current?.click()}
+          disabled={isCompressing}
+          label={isBack ? 'Choisir la photo verso' : 'Choisir la photo recto'}
+          className="mt-0"
+        />
+      </div>
       <input
         ref={isBack ? backInputRef : frontInputRef}
         type="file"
         accept="image/jpeg,image/png,image/webp"
-        capture="environment"
         className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0]

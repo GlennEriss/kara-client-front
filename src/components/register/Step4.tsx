@@ -1,5 +1,6 @@
 'use client'
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -214,6 +215,11 @@ export default function Step4({ form }: Step4Props) {
                 className="hidden"
               />
             </div>
+            <FilePickerButton
+              onPick={frontUpload.openFileSelector}
+              disabled={frontUpload.isCompressing}
+              label="Choisir la photo recto"
+            />
             {errors?.documents?.documentPhotoFront && (
               <div className="flex items-center space-x-1 text-red-500 text-xs animate-in slide-in-from-top-2 duration-300">
                 <AlertCircle className="w-4 h-4" />
@@ -309,6 +315,11 @@ export default function Step4({ form }: Step4Props) {
                 className="hidden"
               />
             </div>
+            <FilePickerButton
+              onPick={backUpload.openFileSelector}
+              disabled={backUpload.isCompressing}
+              label="Choisir la photo verso"
+            />
           </CardContent>
         </Card>
       </div>

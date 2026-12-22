@@ -1,5 +1,6 @@
 "use client"
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
@@ -360,6 +361,7 @@ export default function PdfDocumentModal({
                     PDF uniquement, max 10MB
                   </span>
                 </label>
+                <FilePickerButton inputId="pdf-upload" disabled={isUploading || isDeleting} label="Choisir un PDF" />
               </div>
             ) : (
               <div className="border border-gray-200 rounded-lg p-4">

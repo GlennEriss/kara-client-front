@@ -1,5 +1,6 @@
 'use client'
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -507,6 +508,7 @@ export default function AddContributionForm({ eventId, isOpen, onClose }: AddCon
                       onChange={handleProofFileChange}
                       className="hidden"
                     />
+                    <FilePickerButton inputId="proof" label="Choisir une preuve" />
                   </div>
                 ) : (
                   <div className="relative">

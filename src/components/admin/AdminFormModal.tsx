@@ -1,4 +1,5 @@
 "use client"
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import GabonPhoneInput from '@/components/shared/GabonPhoneInput'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -356,6 +357,14 @@ export default function AdminFormModal({ isOpen, onClose, onSubmit, mode = 'crea
             )}
             <input ref={fileInputRef} type="file" accept="image/jpeg,image/png,image/webp" onChange={onSelectFile} className="hidden" disabled={isUploading || isSubmitting} />
           </div>
+        </div>
+        <div className="mb-4 text-center">
+          <FilePickerButton
+            onPick={() => fileInputRef.current?.click()}
+            disabled={isUploading || isSubmitting}
+            label={photoPreview ? 'Changer la photo' : 'Choisir une photo'}
+            className="mt-0"
+          />
         </div>
         {compressionInfo && (
           <p className="text-center text-xs text-[#224D62] mb-4">{compressionInfo}</p>

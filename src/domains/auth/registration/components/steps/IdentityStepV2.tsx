@@ -1,5 +1,6 @@
 'use client'
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import {
     Calendar,
     Camera,
@@ -240,12 +241,14 @@ export default function IdentityStepV2() {
                 )}
               </div>
               <input 
+                id="registration-profile-photo"
                 type="file" 
                 accept="image/jpeg,image/png,image/webp"
                 className="hidden" 
                 onChange={handlePhotoUpload}
               />
             </label>
+            <FilePickerButton inputId="registration-profile-photo" label={photoPreview ? "Changer la photo" : "Choisir une photo"} />
             <p className={cn(
               "text-xs mt-3 text-center",
               errors.identity?.photo ? "text-red-500" : "text-slate-400"

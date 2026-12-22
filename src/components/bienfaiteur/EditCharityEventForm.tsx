@@ -1,5 +1,6 @@
 'use client'
 
+import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -348,6 +349,7 @@ export default function EditCharityEventForm({ event }: EditCharityEventFormProp
                     onChange={handleCoverFileChange}
                     className="hidden"
                   />
+                  <FilePickerButton inputId="coverPhoto" label="Choisir une image" />
                   <p className="text-sm text-gray-500 mt-2">
                     JPG, PNG ou WEBP • Max 5MB • 1200x600px recommandé
                   </p>
