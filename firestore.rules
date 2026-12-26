@@ -474,8 +474,17 @@ service cloud.firestore {
           validActivitySection(sections, 'recommendations', false) &&
           validActivitySection(sections, 'nextSteps', false);
       }
-      allow read: if isSuperAdmin() || (isAdmin() && resource.data.authorId == request.auth.uid);
-      allow create: if isAdmin() &&
+      // Tout compte d'administration rédige ses rapports, rôles restreints compris
+      // (la page leur est ouverte) : isAdmin() exclut les gestionnaires
+      // véhicules et les agents de prospection.
+      function isReportWriter() {
+        return isAdmin() || isInsuranceManager() || isProspectingStaff();
+      }
+      // resource == null : lecture d'un rapport pas encore écrit. La publication
+      // vérifie d'abord s'il existe ; sans ce cas, seul le super admin publiait.
+      allow read: if isSuperAdmin() ||
+        (isReportWriter() && (resource == null || resource.data.authorId == request.auth.uid));
+      allow create: if isReportWriter() &&
         request.resource.data.keys().hasOnly([
           'authorId', 'authorEmail', 'authorName', 'periodType', 'periodStart', 'periodEnd',
           'sections', 'writtenOn', 'createdAt', 'updatedAt', 'editableUntil'
@@ -496,7 +505,7 @@ service cloud.firestore {
         request.resource.data.editableUntil is timestamp &&
         request.resource.data.editableUntil > request.time &&
         request.resource.data.editableUntil < request.time + duration.value(25, 'h');
-      allow update: if isAdmin() &&
+      allow update: if isReportWriter() &&
         resource.data.authorId == request.auth.uid &&
         request.time < resource.data.editableUntil &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sections', 'updatedAt']) &&
