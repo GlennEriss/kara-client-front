@@ -1589,9 +1589,32 @@ service cloud.firestore {
     // ==========================================
     // Utilisé par MemberActivitySummary sur /credit-speciale/demandes/[id]
     
+    // Chargé de relance : rôle restreint. Dans l'interface, il ne voit les
+    // placements qu'au calendrier, en lecture ; il ne les modifie pas.
+    function isRecoveryAgent() {
+      return isAuthenticated() && !isSuperAdmin() && (
+        request.auth.token.get('role', '') == 'AgentRecouvrement' ||
+        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+         (get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('roles', []).hasAny(['AgentRecouvrement']) ||
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('role', '') == 'AgentRecouvrement'))
+      );
+    }
+
+    function isPlacementManager() {
+      return isAdmin() && !isRecoveryAgent();
+    }
+
+    // Placements et demandes : lus par les admins et par le bienfaiteur, pour
+    // ses seuls dossiers (requête filtrée sur benefactorId dans l'espace
+    // membre) ; jamais par un autre membre. Un identifiant absent se lit vide.
+    function canReadPlacementFile() {
+      return isAdmin() || (isAuthenticated() &&
+        (resource == null || isCaisseImprevueMember(resource.data.benefactorId)));
+    }
+
     match /placements/{placementId} {
-      allow read: if isAdmin() || isAuthenticated();
-      allow write: if isAdmin();
+      allow read: if canReadPlacementFile();
+      allow write: if isPlacementManager();
       
       // Commissions : lisibles par le bienfaiteur concerné (historique de ses
       // reversements dans l'espace membre) et par les admins.
@@ -1602,19 +1625,20 @@ service cloud.firestore {
             get(/databases/$(database)/documents/placements/$(placementId)).data.benefactorId
           )
         );
-        allow write: if isAdmin();
+        allow write: if isPlacementManager();
       }
 
       // Sortie anticipée (document « current ») : enregistrée par l'admin, lue et
       // effacée avec le placement lors de sa suppression.
       match /earlyExit/{exitId} {
-        allow read, write: if isAdmin();
+        allow read: if isAdmin();
+        allow write: if isPlacementManager();
       }
     }
 
     match /placementDemands/{demandId} {
-      allow read: if isAdmin() || isAuthenticated();
-      allow write: if isAdmin();
+      allow read: if canReadPlacementFile();
+      allow write: if isPlacementManager();
     }
     
     // ==========================================
