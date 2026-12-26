@@ -1,0 +1,40 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { Firestore } from 'firebase/firestore'
+import { createWithFreeId } from '../createWithFreeId'
+
+/** SDK factice : `taken` liste les identifiants déjà présents. */
+function fakeSdk(taken: string[]) {
+  const written: Array<{ id: string; data: unknown }> = []
+  const sdk = {
+    doc: vi.fn((_db: unknown, _collection: string, id: string) => ({ id }) as never),
+    runTransaction: vi.fn(async (_db: unknown, update: (t: never) => Promise<unknown>) =>
+      update({
+        get: async (ref: { id: string }) => ({ exists: () => taken.includes(ref.id) }),
+        set: (ref: { id: string }, data: unknown) => written.push({ id: ref.id, data }),
+      } as never),
+    ),
+  }
+  return { sdk: sdk as never, written }
+}
+
+const db = {} as Firestore
+
+describe('createWithFreeId', () => {
+  it('garde l’identifiant prévu quand il est libre', async () => {
+    const { sdk, written } = fakeSdk([])
+    await expect(createWithFreeId(sdk, db, 'placementDemands', 'MK_DEMANDE_PL_0001_261226_1652', { a: 1 })).resolves.toBe('MK_DEMANDE_PL_0001_261226_1652')
+    expect(written).toEqual([{ id: 'MK_DEMANDE_PL_0001_261226_1652', data: { a: 1 } }])
+  })
+
+  it('ne remplace jamais un dossier créé la même minute : suffixe _2, _3…', async () => {
+    const { sdk, written } = fakeSdk(['MK_BF_0001_261226_1652', 'MK_BF_0001_261226_1652_2'])
+    await expect(createWithFreeId(sdk, db, 'placements', 'MK_BF_0001_261226_1652', { a: 2 })).resolves.toBe('MK_BF_0001_261226_1652_3')
+    expect(written.map((w) => w.id)).toEqual(['MK_BF_0001_261226_1652_3'])
+  })
+
+  it('abandonne après le nombre d’essais prévu', async () => {
+    const { sdk, written } = fakeSdk(['X', 'X_2'])
+    await expect(createWithFreeId(sdk, db, 'placements', 'X', {}, 2)).rejects.toThrow('Aucun identifiant libre pour X')
+    expect(written).toEqual([])
+  })
+})
