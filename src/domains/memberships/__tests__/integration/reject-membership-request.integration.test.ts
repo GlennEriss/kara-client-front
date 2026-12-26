@@ -27,6 +27,7 @@ vi.mock('@/repositories/admins/AdminRepository')
 vi.mock('@/services/notifications/NotificationService', () => ({
   NotificationService: vi.fn().mockImplementation(() => ({
     createNotification: vi.fn().mockResolvedValue(undefined),
+    notifyMember: vi.fn().mockResolvedValue(undefined),
     createRejectionNotification: vi.fn().mockResolvedValue({
       id: 'notification-123',
       module: 'memberships',
@@ -65,6 +66,7 @@ vi.mock('@/factories/ServiceFactory', () => ({
       createRejectionNotification: vi.fn().mockResolvedValue(undefined),
       createReopeningNotification: vi.fn().mockResolvedValue(undefined),
       createDeletionNotification: vi.fn().mockResolvedValue(undefined),
+      notifyMember: vi.fn().mockResolvedValue(undefined),
     })),
   },
 }))
@@ -96,6 +98,7 @@ describe('Integration: Reject Membership Request Flow', () => {
     
     // Mock de NotificationService
     mockNotificationService = {
+      notifyMember: vi.fn().mockResolvedValue(undefined),
       createRejectionNotification: vi.fn().mockResolvedValue({
         id: 'notification-123',
         module: 'memberships',

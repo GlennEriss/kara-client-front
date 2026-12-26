@@ -2,26 +2,49 @@ import { defineConfig, devices } from '@playwright/test';
 
 /**
  * Configuration Playwright pour les tests E2E KARA
- * 
- * Configuration simplifiée : uniquement Chromium (desktop + mobile)
- * Les autres navigateurs peuvent être ajoutés après `npx playwright install`
- * 
+ *
+ * Les parcours tournent sur le site local branché sur le projet Firebase de
+ * DEV (kara-gabon-dev), avec les comptes de test par rôle (`pnpm test:accounts`).
+ * e2e/global-setup.ts refuse tout autre projet et connecte chaque rôle une fois.
+ *
+ * Par défaut : Chrome desktop seulement. E2E_ALL_DEVICES=1 ajoute mobile et tablette.
+ *
  * @see https://playwright.dev/docs/test-configuration
  */
 
 export default defineConfig({
   testDir: './e2e',
+
+  globalSetup: './e2e/global-setup.ts',
+
+  /*
+   * Anciens scénarios (janvier-mars 2026) : ils écrivent dans la base (approbations,
+   * rejets, géographie) avec un ancien compte fictif. Mis de côté jusqu'à leur
+   * reprise section par section ; E2E_LEGACY=1 les relance.
+   */
+  testIgnore: process.env.E2E_LEGACY
+    ? []
+    : [
+        'auth.spec.ts',
+        'geographie.spec.ts',
+        'references.spec.ts',
+        'registration.spec.ts',
+        'registration/**',
+        'membership-requests-v2/**',
+        'memberships/**',
+      ],
   
   /* Timeout par test */
   timeout: 60 * 1000,
   
   /* Timeout pour les assertions */
+  /* La base de dev répond plus lentement qu'une base locale. */
   expect: {
-    timeout: 5000
+    timeout: 15000
   },
   
-  /* Exécution en parallèle */
-  fullyParallel: true,
+  /* Les parcours partagent la base de dev et les comptes de test : un à la fois. */
+  fullyParallel: false,
   
   /* Échec du build si CI, sinon continuer */
   forbidOnly: !!process.env.CI,
@@ -62,28 +85,19 @@ export default defineConfig({
       },
     },
 
-    // Tests Mobile Chrome
-    {
-      name: 'mobile',
-      use: { 
-        ...devices['Pixel 5'],
-      },
-    },
-
-    // Tests Tablette (iPad)
-    {
-      name: 'tablet',
-      use: { 
-        ...devices['iPad Pro'],
-      },
-    },
+    ...(process.env.E2E_ALL_DEVICES
+      ? [
+          { name: 'mobile', use: { ...devices['Pixel 5'] } },
+          { name: 'tablet', use: { ...devices['iPad Pro'] } },
+        ]
+      : []),
   ],
 
   /* Serveur de développement pour les tests 
    * Le serveur sera démarré automatiquement avant les tests
    */
   webServer: {
-    command: 'npm run dev',
+    command: 'pnpm dev',
     url: 'http://localhost:3000',
     reuseExistingServer: !process.env.CI, // Réutiliser le serveur existant en local si disponible
     timeout: 120 * 1000,

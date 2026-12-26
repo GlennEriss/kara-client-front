@@ -245,6 +245,8 @@ describe('Integration: MembershipRequestDetails', () => {
       })
 
       // Vérifier que le bouton retour fonctionne
+      // backOr revient en arrière seulement s'il existe une page précédente dans l'application.
+      window.history.replaceState({ idx: 1 }, '')
       const backButton = screen.getByTestId('details-error-back-button')
       backButton.click()
       expect(mockRouter.back).toHaveBeenCalled()

@@ -125,3 +125,42 @@ pnpm test:e2e --reporter=json --output=tests/results/e2e-tests.json
 3. **Fixtures** : Utiliser les fixtures JSON pour les données de test
 4. **Nommage** : `should [action] when [condition]`
 5. **Couverture** : Viser les branches, pas seulement les lignes
+
+## Tests contre le projet de dev (intégration et E2E)
+
+Trois commandes séparées :
+
+| Commande | Contenu | Base |
+|---|---|---|
+| `pnpm test:unit` | Tests unitaires et de composants (`src/**`), lancés par le CI à chaque push | Aucune, Firebase simulé |
+| `pnpm test:integration` | Services et règles réelles (`tests/integration/**`) | kara-gabon-dev |
+| `pnpm test:e2e` | Parcours dans le navigateur (`e2e/**`) | kara-gabon-dev, site local |
+
+### Prérequis
+
+1. `.env.local` configuré sur **kara-gabon-dev** (site et SDK Admin).
+2. `.env.test.local` (ignoré par Git) avec `E2E_FIREBASE_PROJECT_ID=kara-gabon-dev` et les identifiants `E2E_SUPERADMIN_*`.
+3. Le site lancé en local : `pnpm dev`.
+4. Les comptes de test par rôle : `pnpm test:accounts`. Le script passe par le vrai formulaire « Nouvel Admin » en super admin, puis choisit le mot de passe de chaque compte ; il ajoute leurs identifiants à `.env.test.local`. Il ne recrée pas un compte existant.
+
+Rôles disponibles (`tests/support/accounts.ts`) : `superadmin`, `admin`, `secretary`, `relance`, `assurances`.
+
+### Garde anti-prod
+
+`tests/support/env.ts` arrête les tests si le site, le SDK Admin ou les comptes de test visent un autre projet que kara-gabon-dev. Les parcours E2E refusent aussi toute adresse autre que le site local.
+
+### Données de test
+
+La base de dev est partagée :
+- tout ce qu'un test crée porte le marqueur `TEST-AUTO` (`tests/support/test-data.ts`) ;
+- un test ne modifie jamais une donnée qu'il n'a pas créée ;
+- chaque test supprime ce qu'il a créé (`deleteTestDocs`, qui vérifie qu'il ne reste rien).
+
+### Écrire un test
+
+- Intégration : `signInAs('relance')` connecte un compte avec le SDK client, comme le site ; les règles Firestore s'appliquent.
+- E2E : `test.use(asRole('relance'))` réutilise la session du rôle préparée par `e2e/global-setup.ts`.
+
+### Anciens scénarios E2E
+
+Les scénarios écrits entre janvier et mars 2026 (adhésions, géographie, références, inscription) écrivent dans la base avec un ancien compte fictif. Ils sont mis de côté (`testIgnore` dans `playwright.config.ts`) et seront repris section par section. `E2E_LEGACY=1 pnpm test:e2e` les relance.

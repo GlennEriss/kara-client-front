@@ -5,13 +5,16 @@ import React from 'react'
 import type { User, Subscription, UserRole } from '@/types/types'
 
 // Mock des dépendances AVANT les imports
-vi.mock('@/db/user.db', () => ({
+vi.mock('@/db/user.db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/db/user.db')>()),
   getUserById: vi.fn(),
 }))
-vi.mock('@/db/member.db', () => ({
+vi.mock('@/db/member.db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/db/member.db')>()),
   getMemberSubscriptions: vi.fn(),
 }))
-vi.mock('@/db/caisse/contracts.db', () => ({
+vi.mock('@/db/caisse/contracts.db', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/db/caisse/contracts.db')>()),
   listContractsByMember: vi.fn(),
 }))
 vi.mock('@/hooks/filleuls', () => ({

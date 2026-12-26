@@ -24,7 +24,7 @@ describe('diffVehicleDeclaration', () => {
       endDate: new Date('2027-09-30T00:00:00Z'),
       vehicleType: 'truck',
     })
-    expect(corrections.map((c) => c.label)).toEqual(['Type de véhicule', 'N° de police', 'Prime', 'Date de fin'])
+    expect(corrections.map((c) => c.label)).toEqual(['Type de bien', 'N° de police', 'Prime', 'Date de fin'])
     expect(corrections[0]).toMatchObject({ declared: 'Voiture', retained: 'Camion' })
     expect(corrections[2].retained).toContain('175')
   })

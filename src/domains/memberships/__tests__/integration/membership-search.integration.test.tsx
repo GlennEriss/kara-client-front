@@ -45,7 +45,10 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({
     push: vi.fn(),
     back: vi.fn(),
+    replace: vi.fn(),
   }),
+  usePathname: () => '/memberships',
+  useSearchParams: () => new URLSearchParams(),
 }))
 vi.mock('sonner', () => ({
   toast: {
@@ -218,13 +221,13 @@ describe('MembershipsListPage - Tests d\'intégration Recherche', () => {
 
       await waitFor(() => {
         expect(screen.getByTestId('memberships-list-page')).toBeInTheDocument()
-        expect(screen.getByText('Jean')).toBeInTheDocument()
-        expect(screen.getByText('Marie')).toBeInTheDocument()
+        expect(screen.getByText('Jean Dupont')).toBeInTheDocument()
+        expect(screen.getByText('Marie Martin')).toBeInTheDocument()
       })
 
       // Vérifier que la page se charge correctement avec tous les membres
-      expect(screen.getByText('Jean')).toBeInTheDocument()
-      expect(screen.getByText('Marie')).toBeInTheDocument()
+      expect(screen.getByText('Jean Dupont')).toBeInTheDocument()
+      expect(screen.getByText('Marie Martin')).toBeInTheDocument()
 
       // Note: Pour tester la recherche réelle, il faudrait interagir avec le composant MemberFilters
       // qui gère la recherche. Pour l'instant, on vérifie que la page se charge correctement.

@@ -47,6 +47,13 @@ vi.mock('@/firebase/firestore', async () => ({
 
 vi.mock('@/domains/memberships/hooks/useMembershipsListV2')
 vi.mock('@/domains/memberships/repositories/MembersRepositoryV2')
+// Les statistiques globales viennent de leur propre hook (toute la base, pas la page).
+vi.mock('@/domains/memberships/hooks/useMembershipStats', () => ({
+  useMembershipStats: () => ({
+    stats: { total: 20, active: 13, expired: 4, noSub: 3, activePercentage: 65, expiredPercentage: 20, noSubPercentage: 15, men: 12, women: 8, menPercentage: 60, womenPercentage: 40 },
+    members: [],
+  }),
+}))
 const mockPush = vi.fn()
 const mockBack = vi.fn()
 
@@ -54,7 +61,10 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({
     push: mockPush,
     back: mockBack,
+    replace: vi.fn(),
   }),
+  usePathname: () => '/memberships',
+  useSearchParams: () => new URLSearchParams(),
 }))
 vi.mock('sonner', () => ({
   toast: {
@@ -268,8 +278,7 @@ describe('MembershipsListPage - Tests d\'intégration', () => {
 
       // Vérifier que la liste est affichée
       await waitFor(() => {
-        expect(screen.getByText('Jean')).toBeInTheDocument()
-        expect(screen.getByText('Dupont')).toBeInTheDocument()
+        expect(screen.getByText('Jean Dupont')).toBeInTheDocument()
       })
 
       // Vérifier que la pagination est affichée (chercher un texte de pagination)
@@ -597,7 +606,7 @@ describe('MembershipsListPage - Tests d\'intégration', () => {
       await waitFor(() => {
         expect(screen.getByTestId('memberships-list-page')).toBeInTheDocument()
         expect(screen.getByTestId('memberships-list-layout')).toBeInTheDocument()
-        expect(screen.getByText('Jean')).toBeInTheDocument()
+        expect(screen.getByText('Jean Dupont')).toBeInTheDocument()
       })
 
       // Chercher le bouton "Voir détails" avec data-testid (premier membre)
