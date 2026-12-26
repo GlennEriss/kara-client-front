@@ -1375,6 +1375,30 @@ service cloud.firestore {
       }
     }
     
+    // Chargé de relance : rôle restreint. Dans l'interface, il ne voit les
+    // placements et les crédits qu'au calendrier, en lecture ; il ne les
+    // modifie pas.
+    function isRecoveryAgent() {
+      return isAuthenticated() && !isSuperAdmin() && (
+        request.auth.token.get('role', '') == 'AgentRecouvrement' ||
+        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+         (get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('roles', []).hasAny(['AgentRecouvrement']) ||
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('role', '') == 'AgentRecouvrement'))
+      );
+    }
+
+    function isFinanceWriter() {
+      return isAdmin() && !isRecoveryAgent();
+    }
+
+    // Placements et demandes : lus par les admins et par le bienfaiteur, pour
+    // ses seuls dossiers (requête filtrée sur benefactorId dans l'espace
+    // membre) ; jamais par un autre membre. Un identifiant absent se lit vide.
+    function canReadPlacementFile() {
+      return isAdmin() || (isAuthenticated() &&
+        (resource == null || isCaisseImprevueMember(resource.data.benefactorId)));
+    }
+
     // ==========================================
     // CRÉDIT SPÉCIALE - DEMANDES (CREDIT DEMANDS)
     // ==========================================
@@ -1388,7 +1412,7 @@ service cloud.firestore {
       // CRÉATION : Admin OU membre authentifié créant sa propre demande
       allow create: if (
         // Cas 1 : Admin avec validation stricte
-        isAdmin() &&
+        isFinanceWriter() &&
         request.resource.data.clientId is string &&
         request.resource.data.clientId.size() > 0 &&
         request.resource.data.clientFirstName is string &&
@@ -1432,7 +1456,7 @@ service cloud.firestore {
       );
 
       // MISE À JOUR : Admin, ou membre annulant sa propre demande PENDING
-      allow update: if isAdmin() || (
+      allow update: if isFinanceWriter() || (
         isAuthenticated() &&
         isCaisseImprevueMember(resource.data.clientId) &&
         resource.data.status == 'PENDING' &&
@@ -1440,10 +1464,15 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
       );
 
-      // SUPPRESSION : Admin (demandes PENDING sans contrat lié) ; le superAdmin peut supprimer quel que soit le statut
-      allow delete: if (isAdmin() &&
+      // SUPPRESSION : Admin (demandes PENDING sans contrat lié, ou demande dont le
+      // contrat vient d'être supprimé : la suppression d'un contrat emporte sa
+      // demande) ; le superAdmin peut supprimer quel que soit le statut
+      allow delete: if (isFinanceWriter() &&
         resource.data.status == 'PENDING' &&
         (!('contractId' in resource.data) || resource.data.get('contractId', null) == null))
+        || (isFinanceWriter() &&
+          resource.data.get('contractId', null) is string &&
+          !exists(/databases/$(database)/documents/creditContracts/$(resource.data.contractId)))
         || isSuperAdmin();
     }
     
@@ -1455,8 +1484,8 @@ service cloud.firestore {
     match /creditContracts/{contractId} {
       allow read: if isAdmin() ||
         (isAuthenticated() && isCaisseImprevueMember(resource.data.clientId));
-      allow create: if isAdmin();
-      allow update: if isAdmin() && (
+      allow create: if isFinanceWriter();
+      allow update: if isFinanceWriter() && (
         // Transition vers DISCHARGED : motif obligatoire (10-500 car.), dischargedBy = admin, dischargedAt timestamp
         // Ou : contrat déjà DISCHARGED (mise à jour partielle ex. signedQuittanceUrl)
         (request.resource.data.status != 'DISCHARGED' ||
@@ -1483,7 +1512,7 @@ service cloud.firestore {
           request.resource.data.closedAt is timestamp))
       );
       // Suppression : admin uniquement (supprimer contrat crédit spéciale V2 — éligibilité PENDING/DRAFT + amountPaid=0 côté service)
-      allow delete: if isAdmin();
+      allow delete: if isFinanceWriter();
     }
     
     // ==========================================
@@ -1491,7 +1520,8 @@ service cloud.firestore {
     // ==========================================
     
     match /creditInstallments/{installmentId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if isFinanceWriter();
     }
 
     // ==========================================
@@ -1508,7 +1538,7 @@ service cloud.firestore {
           get(/databases/$(database)/documents/creditContracts/$(resource.data.creditId)).data.clientId
         )
       );
-      allow write: if isAdmin();
+      allow write: if isFinanceWriter();
     }
     
     // ==========================================
@@ -1516,7 +1546,8 @@ service cloud.firestore {
     // ==========================================
     
     match /creditPenalties/{penaltyId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if isFinanceWriter();
     }
     
     // ==========================================
@@ -1524,7 +1555,8 @@ service cloud.firestore {
     // ==========================================
     
     match /guarantorRemunerations/{remunerationId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if isFinanceWriter();
     }
 
     // ==========================================
@@ -1532,7 +1564,8 @@ service cloud.firestore {
     // ==========================================
     
     match /guarantorPayments/{paymentId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if isFinanceWriter();
     }
     
     // ==========================================
@@ -1589,32 +1622,9 @@ service cloud.firestore {
     // ==========================================
     // Utilisé par MemberActivitySummary sur /credit-speciale/demandes/[id]
     
-    // Chargé de relance : rôle restreint. Dans l'interface, il ne voit les
-    // placements qu'au calendrier, en lecture ; il ne les modifie pas.
-    function isRecoveryAgent() {
-      return isAuthenticated() && !isSuperAdmin() && (
-        request.auth.token.get('role', '') == 'AgentRecouvrement' ||
-        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
-         (get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('roles', []).hasAny(['AgentRecouvrement']) ||
-          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('role', '') == 'AgentRecouvrement'))
-      );
-    }
-
-    function isPlacementManager() {
-      return isAdmin() && !isRecoveryAgent();
-    }
-
-    // Placements et demandes : lus par les admins et par le bienfaiteur, pour
-    // ses seuls dossiers (requête filtrée sur benefactorId dans l'espace
-    // membre) ; jamais par un autre membre. Un identifiant absent se lit vide.
-    function canReadPlacementFile() {
-      return isAdmin() || (isAuthenticated() &&
-        (resource == null || isCaisseImprevueMember(resource.data.benefactorId)));
-    }
-
     match /placements/{placementId} {
       allow read: if canReadPlacementFile();
-      allow write: if isPlacementManager();
+      allow write: if isFinanceWriter();
       
       // Commissions : lisibles par le bienfaiteur concerné (historique de ses
       // reversements dans l'espace membre) et par les admins.
@@ -1625,20 +1635,20 @@ service cloud.firestore {
             get(/databases/$(database)/documents/placements/$(placementId)).data.benefactorId
           )
         );
-        allow write: if isPlacementManager();
+        allow write: if isFinanceWriter();
       }
 
       // Sortie anticipée (document « current ») : enregistrée par l'admin, lue et
       // effacée avec le placement lors de sa suppression.
       match /earlyExit/{exitId} {
         allow read: if isAdmin();
-        allow write: if isPlacementManager();
+        allow write: if isFinanceWriter();
       }
     }
 
     match /placementDemands/{demandId} {
       allow read: if canReadPlacementFile();
-      allow write: if isPlacementManager();
+      allow write: if isFinanceWriter();
     }
     
     // ==========================================
