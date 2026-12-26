@@ -1,6 +1,7 @@
 /**
  * Avant les parcours E2E : garde anti-prod, puis une connexion par rôle de
- * test. La session de chaque rôle est enregistrée dans playwright/.auth/
+ * test. La session de chaque rôle (cookie serveur et connexion Firebase du
+ * navigateur, dans IndexedDB) est enregistrée dans playwright/.auth/
  * (ignoré par Git) et réutilisée par les tests via `asRole()`.
  */
 import { chromium, type FullConfig } from '@playwright/test'
@@ -31,7 +32,13 @@ export default async function globalSetup(config: FullConfig) {
       await page.locator('#login-password').fill(password)
       await page.locator('button[type="submit"]').click()
       await page.waitForURL((url) => !url.pathname.startsWith('/login'), { timeout: 120_000 })
-      await context.storageState({ path: storageStatePath(role) })
+      // La connexion Firebase du navigateur vit dans IndexedDB : sans elle, la
+      // page n'a que le cookie serveur et se croit sans utilisateur ni droits.
+      await page.waitForFunction(async () => {
+        const dbs = await indexedDB.databases()
+        return dbs.some((db) => db.name === 'firebaseLocalStorageDb')
+      }, undefined, { timeout: 60_000 })
+      await context.storageState({ path: storageStatePath(role), indexedDB: true })
       await context.close()
     }
   } finally {
