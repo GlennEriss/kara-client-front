@@ -1760,7 +1760,9 @@ export class CreditSpecialeService implements ICreditSpecialeService {
             amountPaid: totalPaid,
             amountRemaining: Math.round(totalRemaining),
             status: newStatus,
-            nextDueAt: shouldTransformAideToSpeciale ? undefined : nextDueAt,
+            // Plus d'échéance (soldé, ou aide transformée) : null efface l'ancienne date,
+            // undefined serait ignoré par Firestore et la laisserait en place.
+            nextDueAt: (shouldTransformAideToSpeciale ? null : nextDueAt ?? null) as Date | undefined,
             ...(isAutoDischargeTransition
                 ? {
                     dischargeMotif: 'Contrat soldé automatiquement après remboursement complet',

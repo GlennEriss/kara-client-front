@@ -75,3 +75,6 @@ next-env.d.ts
 
 # cursor
 .cursor/debug.log.pnpm-store
+
+# Sauvegardes locales des scripts de migration (données réelles, jamais commitées)
+scripts/backups/
