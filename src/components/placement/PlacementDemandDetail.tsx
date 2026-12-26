@@ -30,6 +30,9 @@ import AcceptDemandModal from './AcceptDemandModal'
 import RejectDemandModal from './RejectDemandModal'
 import ReopenDemandModal from './ReopenDemandModal'
 import DeletePlacementDemandModal from './DeletePlacementDemandModal'
+import ConvertDemandToPlacementModal from './ConvertDemandToPlacementModal'
+import { placementDataFromConvertForm } from './convertDemandPayload'
+import type { ConvertDemandToPlacementInput } from '@/schemas/placement.schema'
 import { useMyAccess } from '@/hooks/useMyAccess'
 
 interface PlacementDemandDetailProps {
@@ -88,6 +91,7 @@ export default function PlacementDemandDetail({ demandId }: PlacementDemandDetai
   const [acceptModalOpen, setAcceptModalOpen] = useState(false)
   const [rejectModalOpen, setRejectModalOpen] = useState(false)
   const [reopenModalOpen, setReopenModalOpen] = useState(false)
+  const [convertModalOpen, setConvertModalOpen] = useState(false)
 
   const getPayoutModeLabel = (mode: string) =>
     mode === 'MonthlyCommission_CapitalEnd'
@@ -103,10 +107,13 @@ export default function PlacementDemandDetail({ demandId }: PlacementDemandDetai
     return '—'
   }
 
-  const handleConvertToPlacement = async () => {
+  // Même fenêtre que la liste : moyen de paiement, lieu et date de remise, et
+  // date de la 1re commission sont demandés avant de créer le placement.
+  const handleConvertToPlacement = async (formData: ConvertDemandToPlacementInput) => {
     if (!demand) return
     try {
-      const result = await convert.mutateAsync({ demandId: demand.id })
+      const result = await convert.mutateAsync({ demandId: demand.id, placementData: placementDataFromConvertForm(formData) })
+      setConvertModalOpen(false)
       if (result?.placement) {
         router.push(routes.admin.placementDetails(result.placement.id))
       }
@@ -193,7 +200,7 @@ export default function PlacementDemandDetail({ demandId }: PlacementDemandDetai
 
           {demand.status === 'APPROVED' && !demand.placementId && (
             <Button
-              onClick={handleConvertToPlacement}
+              onClick={() => setConvertModalOpen(true)}
               disabled={convert.isPending}
               className="gap-2 bg-gradient-to-r from-[#234D65] to-[#2c5a73] text-white"
             >
@@ -419,6 +426,14 @@ export default function PlacementDemandDetail({ demandId }: PlacementDemandDetai
         onClose={() => setReopenModalOpen(false)}
         demand={demand}
         onSuccess={() => setReopenModalOpen(false)}
+      />
+
+      <ConvertDemandToPlacementModal
+        isOpen={convertModalOpen}
+        demand={demand}
+        isSubmitting={convert.isPending}
+        onClose={() => setConvertModalOpen(false)}
+        onConfirm={handleConvertToPlacement}
       />
 
       <DeletePlacementDemandModal
