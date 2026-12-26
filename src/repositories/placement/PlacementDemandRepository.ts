@@ -1,7 +1,7 @@
 import { IPlacementDemandRepository } from "./IPlacementDemandRepository";
 import { PlacementDemand, PlacementDemandFilters, PlacementDemandStats } from "@/types/types";
 import { firebaseCollectionNames } from "@/constantes/firebase-collection-names";
-import { createWithFreeId } from "./createWithFreeId";
+import { createWithFreeId } from "../shared/createWithFreeId";
 
 const getFirestore = () => import("@/firebase/firestore");
 
