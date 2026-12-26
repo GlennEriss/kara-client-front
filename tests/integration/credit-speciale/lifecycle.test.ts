@@ -8,47 +8,17 @@
  * suppression du versement → suppression du contrat en cascade.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { ServiceFactory } from '@/factories/ServiceFactory'
 import type { CreditDemand } from '@/types/types'
 import { testName } from '../../support/test-data'
 import { devAdminFirestore } from '../support/admin'
-import { TEST_CREDIT_CLIENT, ensureTestCreditClient, purgeTestCreditClient } from '../support/fixtures'
+import { creditService, dayFromNow, newCreditDemand, payInstallment, signedContract, waitForReceipt } from '../support/credit'
+import { TEST_CREDIT_CLIENT, purgeTestCreditClient } from '../support/fixtures'
 import { signInAs, signOutTestUser } from '../support/session'
 
-const service = ServiceFactory.getCreditSpecialeService()
+const service = creditService()
 let adminId = ''
 
-/** Date civile décalée de `days` jours, à midi (pas de bascule de jour). */
-const dayFromNow = (days: number) => {
-  const date = new Date()
-  date.setDate(date.getDate() + days)
-  date.setHours(12, 0, 0, 0)
-  return date
-}
-
-const signedContract = () => new File(['%PDF-1.4\n% TEST-AUTO contrat signé\n%%EOF'], 'contrat-credit-test-auto.pdf', { type: 'application/pdf' })
-
-async function newDemand(overrides: Partial<CreditDemand> = {}) {
-  const client = await ensureTestCreditClient()
-  return service.createDemand({
-    clientId: client.id,
-    clientFirstName: client.firstName,
-    clientLastName: client.lastName,
-    clientContacts: [...client.contacts],
-    creditType: 'SPECIALE',
-    amount: 100_000,
-    monthlyPaymentAmount: 40_000,
-    desiredDate: dayFromNow(0).toISOString().slice(0, 10),
-    cause: testName('demande de crédit spécial'),
-    status: 'PENDING',
-    guarantorIsMember: false,
-    guarantorFirstName: 'Garant',
-    guarantorLastName: 'TEST-AUTO',
-    guarantorRelation: 'Ami',
-    createdBy: adminId,
-    ...overrides,
-  } as Omit<CreditDemand, 'id' | 'createdAt' | 'updatedAt'>)
-}
+const newDemand = (overrides: Partial<CreditDemand> = {}) => newCreditDemand(adminId, overrides)
 
 /** Demande approuvée puis contrat créé depuis la simulation standard : en attente de signature. */
 async function newPendingContract() {
@@ -76,37 +46,7 @@ async function newActiveContract() {
   return { ...created, contract }
 }
 
-const payFirstInstallment = (creditId: string, amount: number) =>
-  service.createPayment(
-    {
-      creditId,
-      amount,
-      principalAmount: 0,
-      interestAmount: 0,
-      penaltyAmount: 0,
-      paymentDate: dayFromNow(0),
-      paymentTime: '10:00',
-      mode: 'cash',
-      note: 10,
-      comment: testName('versement'),
-      createdBy: adminId,
-    },
-    undefined,
-    undefined,
-    1,
-  )
-
-/**
- * Le versement lance en arrière-plan pénalités, score et reçu PDF. On attend le
- * reçu pour que rien ne s'écrive encore après les vérifications et le ménage.
- */
-async function waitForReceipt(paymentId: string) {
-  const ref = devAdminFirestore().collection('creditPayments').doc(paymentId)
-  for (let attempt = 0; attempt < 40; attempt++) {
-    if ((await ref.get()).get('receiptUrl')) return
-    await new Promise((resolve) => setTimeout(resolve, 500))
-  }
-}
+const payFirstInstallment = (creditId: string, amount: number) => payInstallment(adminId, creditId, 1, amount)
 
 describe('Crédit spécial : parcours complet sur la base de dev', () => {
   beforeAll(async () => {
