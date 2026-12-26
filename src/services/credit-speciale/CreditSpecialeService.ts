@@ -35,6 +35,7 @@ import {
 import { getCreditPaymentDeletionBlocker } from "@/utils/credit-payment-deletion";
 import { buildWriteOffAmounts, canWriteOffContract, computeWriteOffLoss, isCreditContractEnded } from "@/utils/credit-write-off";
 import { computeMissedEarningsBalance, computePostTermPenaltyBalance, simpleCreditPlannedInstallments, simpleCreditRemainingAmount } from "@/utils/credit-losses";
+import { simpleCreditTermsError } from "@/utils/simple-credit-terms";
 import { getMonthPenaltyReferenceDate } from "@/utils/credit-penalty-due-date";
 import { WEEKLY_CREDIT_MAX_WEEKS, applyShopPartnerTerms, clampShopCreditInstallments, getWeeklyCreditStartDate, isFlatCredit, isWeeklyCredit, splitFlatInstallments } from "@/utils/credit-weekly";
 import { getCreditPeriodDueDate, getCreditPeriodIndex } from '@/utils/credit-periods';
@@ -538,6 +539,10 @@ export class CreditSpecialeService implements ICreditSpecialeService {
         if (demand.contractId) {
             throw new Error('Un contrat a déjà été créé pour cette demande');
         }
+
+        // Fixe / aide : le total saisi devient le reste dû, il doit suivre le taux et les limites du type.
+        const simpleTermsError = simpleCreditTermsError(demand.creditType, simulationData);
+        if (simpleTermsError) throw new Error(simpleTermsError);
 
         // Reprise d'un crédit aide transformé : même montant que le reste dû, pas de décaissement.
         const takeover = demand.takeover;

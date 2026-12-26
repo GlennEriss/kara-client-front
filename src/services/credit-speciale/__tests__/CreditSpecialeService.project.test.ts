@@ -96,7 +96,7 @@ describe("validation d’une demande de financement collectif", () => {
         monthlyPaymentAmount: 30000,
         duration: 4,
         firstPaymentDate: new Date("2026-12-01"),
-        totalAmount: 140000,
+        totalAmount: 110000,
       });
       const payload = mock.create.mock.calls[0][0];
       expect(payload).toMatchObject({
