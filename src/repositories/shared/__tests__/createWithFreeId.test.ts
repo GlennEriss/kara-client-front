@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Firestore } from 'firebase/firestore'
-import { createWithFreeId } from '../createWithFreeId'
+import { createIfMissing, createWithFreeId } from '../createWithFreeId'
 
 /** SDK factice : `taken` liste les identifiants déjà présents. */
 function fakeSdk(taken: string[]) {
@@ -35,6 +35,26 @@ describe('createWithFreeId', () => {
   it('abandonne après le nombre d’essais prévu', async () => {
     const { sdk, written } = fakeSdk(['X', 'X_2'])
     await expect(createWithFreeId(sdk, db, 'placements', 'X', {}, 2)).rejects.toThrow('Aucun identifiant libre pour X')
+    expect(written).toEqual([])
+  })
+
+  it('recopie l’identifiant retenu dans les champs quand data est une fonction', async () => {
+    const { sdk, written } = fakeSdk(['MK_CI_CONTRACT_X'])
+    await expect(createWithFreeId(sdk, db, 'contractsCI', 'MK_CI_CONTRACT_X', (id) => ({ id, a: 3 }))).resolves.toBe('MK_CI_CONTRACT_X_2')
+    expect(written).toEqual([{ id: 'MK_CI_CONTRACT_X_2', data: { id: 'MK_CI_CONTRACT_X_2', a: 3 } }])
+  })
+})
+
+describe('createIfMissing', () => {
+  it('crée le document absent', async () => {
+    const { sdk, written } = fakeSdk([])
+    await expect(createIfMissing(sdk, db, 'contractsCI/C1/payments', 'month-0', { a: 1 })).resolves.toBe(true)
+    expect(written).toEqual([{ id: 'month-0', data: { a: 1 } }])
+  })
+
+  it('laisse intact un document déjà créé', async () => {
+    const { sdk, written } = fakeSdk(['month-0'])
+    await expect(createIfMissing(sdk, db, 'contractsCI/C1/payments', 'month-0', { a: 2 })).resolves.toBe(false)
     expect(written).toEqual([])
   })
 })

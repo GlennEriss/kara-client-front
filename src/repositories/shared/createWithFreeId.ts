@@ -13,14 +13,15 @@ type FirestoreSdk = {
  * demandes : matricule et date à la minute) se répètent quand deux dossiers du
  * même membre sont créés la même minute : un simple setDoc remplaçait alors le
  * premier sans le dire. La lecture et l'écriture se font dans une même
- * transaction.
+ * transaction. `data` peut être une fonction de l'identifiant retenu, pour les
+ * documents qui le recopient dans leurs champs.
  */
 export async function createWithFreeId(
   sdk: FirestoreSdk,
   db: Firestore,
   collectionName: string,
   baseId: string,
-  data: DocumentData,
+  data: DocumentData | ((id: string) => DocumentData),
   maxAttempts = 50,
 ): Promise<string> {
   return sdk.runTransaction(db, async (transaction) => {
@@ -28,7 +29,7 @@ export async function createWithFreeId(
       const id = attempt === 1 ? baseId : `${baseId}_${attempt}`
       const ref = sdk.doc(db, collectionName, id)
       if (!(await transaction.get(ref)).exists()) {
-        transaction.set(ref, data)
+        transaction.set(ref, typeof data === 'function' ? data(id) : data)
         return id
       }
     }
@@ -53,5 +54,25 @@ export async function createIfAbsent(
     const ref = sdk.doc(db, collectionName, id)
     if ((await transaction.get(ref)).exists()) throw new Error(message)
     transaction.set(ref, data)
+  })
+}
+
+/**
+ * Crée le document `id` s'il n'existe pas encore et renvoie true ; s'il existe
+ * déjà, n'écrit rien et renvoie false. Pour un document partagé que deux saisies
+ * simultanées pourraient créer chacune (le mois d'un contrat, par exemple).
+ */
+export async function createIfMissing(
+  sdk: FirestoreSdk,
+  db: Firestore,
+  collectionName: string,
+  id: string,
+  data: DocumentData,
+): Promise<boolean> {
+  return sdk.runTransaction(db, async (transaction) => {
+    const ref = sdk.doc(db, collectionName, id)
+    if ((await transaction.get(ref)).exists()) return false
+    transaction.set(ref, data)
+    return true
   })
 }

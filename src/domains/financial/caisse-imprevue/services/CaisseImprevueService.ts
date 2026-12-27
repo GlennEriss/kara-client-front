@@ -438,7 +438,12 @@ export class CaisseImprevueService {
       }
     }
 
-    // 3) Demande liée : supprimée (et ses versements centralisés), plus de remise en attente.
+    // 3) Le contrat lui-même.
+    await this.contractRepository.deleteContract(contractId)
+
+    // 4) Demande liée : supprimée (et ses versements centralisés), plus de remise en attente.
+    //    Après le contrat : les règles n'autorisent la suppression d'une demande convertie
+    //    que lorsque son contrat n'existe plus.
     if (contract.demandId) {
       try {
         await this.deleteAllWhere(firebaseCollectionNames.payments || 'payments', 'beneficiaryId', contract.demandId)
@@ -447,9 +452,6 @@ export class CaisseImprevueService {
         console.error('Erreur suppression demande liée', contract.demandId, err)
       }
     }
-
-    // 4) Le contrat lui-même.
-    await this.contractRepository.deleteContract(contractId)
   }
 
   /**

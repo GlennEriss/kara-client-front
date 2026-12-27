@@ -244,6 +244,14 @@ export class CaisseSpecialeService implements ICaisseSpecialeService {
 
     async rejectDemand(demandId: string, adminId: string, reason: string): Promise<CaisseSpecialeDemand | null> {
         // Récupérer le nom de l'admin
+        // Une demande acceptée ou déjà convertie en contrat ne se refuse plus.
+        const current = await this.getDemandById(demandId);
+        if (!current) {
+            throw new Error('Demande introuvable');
+        }
+        if (current.status !== 'PENDING') {
+            throw new Error('Seules les demandes en attente peuvent être refusées');
+        }
         const admin = await this.adminRepository.getAdminById(adminId);
         const adminName = admin ? `${admin.firstName || ''} ${admin.lastName || ''}`.trim() : adminId;
 

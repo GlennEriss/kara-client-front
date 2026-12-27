@@ -1,6 +1,7 @@
 import { ICaisseSpecialeDemandRepository } from "./ICaisseSpecialeDemandRepository";
 import { CaisseSpecialeDemand, CaisseSpecialeDemandFilters, CaisseSpecialeDemandStats, CaisseSpecialeDemandsPaginated } from "@/types/types";
 import { firebaseCollectionNames } from "@/constantes/firebase-collection-names";
+import { createWithFreeId } from "../shared/createWithFreeId";
 
 const getFirestore = () => import("@/firebase/firestore");
 
@@ -147,7 +148,9 @@ export class CaisseSpecialeDemandRepository implements ICaisseSpecialeDemandRepo
 
     async createDemand(data: Omit<CaisseSpecialeDemand, 'id' | 'createdAt' | 'updatedAt'>, customId?: string): Promise<CaisseSpecialeDemand> {
         try {
-            const { collection, doc, setDoc, db, serverTimestamp } = await this.firestore();
+            const sdk = await this.firestore();
+            const { collection, doc, setDoc, db, serverTimestamp } = sdk;
+            const collectionName = firebaseCollectionNames.caisseSpecialeDemands || "caisseSpecialeDemands";
 
             const cleanData: any = { ...data };
             Object.keys(cleanData).forEach((key) => {
@@ -155,16 +158,13 @@ export class CaisseSpecialeDemandRepository implements ICaisseSpecialeDemandRepo
                     delete cleanData[key];
                 }
             });
+            const payload = { ...cleanData, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
 
-            // Utiliser l'ID personnalisé si fourni, sinon générer un ID automatique
-            const demandId = customId || doc(collection(db, firebaseCollectionNames.caisseSpecialeDemands || "caisseSpecialeDemands")).id;
-            const demandRef = doc(db, firebaseCollectionNames.caisseSpecialeDemands || "caisseSpecialeDemands", demandId);
-
-            await setDoc(demandRef, {
-                ...cleanData,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-            });
+            // Identifiant lisible (matricule, minute) : deux demandes du même membre
+            // la même minute prennent un identifiant libre au lieu de s'écraser.
+            let demandId = customId || doc(collection(db, collectionName)).id;
+            if (customId) demandId = await createWithFreeId(sdk, db, collectionName, customId, payload);
+            else await setDoc(doc(db, collectionName, demandId), payload);
 
             const created = await this.getDemandById(demandId);
             if (!created) {

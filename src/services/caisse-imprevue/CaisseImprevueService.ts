@@ -243,7 +243,7 @@ export class CaisseImprevueService implements ICaisseImprevueService {
             assertContractUnlocked(isCaisseImprevueContractLocked(contract.status))
 
             const idDate = new Date()
-            const versementId = this.newVersementId?.() ?? `v_${String(idDate.getDate()).padStart(2, '0')}${String(idDate.getMonth() + 1).padStart(2, '0')}${String(idDate.getFullYear()).slice(-2)}_${String(idDate.getHours()).padStart(2, '0')}${String(idDate.getMinutes()).padStart(2, '0')}`
+            const baseVersementId = this.newVersementId?.() ?? `v_${String(idDate.getDate()).padStart(2, '0')}${String(idDate.getMonth() + 1).padStart(2, '0')}${String(idDate.getFullYear()).slice(-2)}_${String(idDate.getHours()).padStart(2, '0')}${String(idDate.getMinutes()).padStart(2, '0')}`
 
             // 2. Vérifier s'il y a un support actif
             const activeSupport = await this.getActiveSupport(contractId)
@@ -255,6 +255,12 @@ export class CaisseImprevueService implements ICaisseImprevueService {
             // sont irréversibles, il ne faut pas les déclencher pour échouer
             // ensuite sur un montant trop élevé.
             const existingPayments = await this.paymentCIRepository.getPaymentsByContractId(contractId)
+            // L'identifiant (date à la minute) se répète pour deux versements saisis
+            // la même minute : modifier ou supprimer l'un toucherait alors l'autre.
+            const usedVersementIds = new Set(existingPayments.flatMap((p) => (p.versements ?? []).map((v) => v.id)))
+            const isTaken = (id: string) => [...usedVersementIds].some((used) => used === id || used.startsWith(`${id}_`))
+            let versementId = baseVersementId
+            for (let suffix = 2; isTaken(versementId); suffix++) versementId = `${baseVersementId}-${suffix}`
             const supportDeduction =
                 activeSupport && activeSupport.status === 'ACTIVE' && versementData.amount >= activeSupport.amountRemaining
                     ? activeSupport.amountRemaining
@@ -1325,6 +1331,14 @@ export class CaisseImprevueService implements ICaisseImprevueService {
 
     async rejectDemand(demandId: string, adminId: string, reason: string): Promise<CaisseImprevueDemand | null> {
         // Récupérer le nom de l'admin
+        // Une demande acceptée ou déjà convertie en contrat ne se refuse plus.
+        const current = await this.getDemandById(demandId);
+        if (!current) {
+            throw new Error('Demande introuvable');
+        }
+        if (current.status !== 'PENDING') {
+            throw new Error('Seules les demandes en attente peuvent être refusées');
+        }
         const admin = await this.adminRepository.getAdminById(adminId);
         const adminName = admin ? `${admin.firstName || ''} ${admin.lastName || ''}`.trim() : adminId;
 

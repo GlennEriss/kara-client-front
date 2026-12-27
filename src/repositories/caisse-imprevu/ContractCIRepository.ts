@@ -4,6 +4,7 @@ import { firebaseCollectionNames } from "@/constantes/firebase-collection-names"
 import { getPaymentDueDate } from "@/utils/caisse-imprevue-utils";
 import { findOverdueMonths, summarizeOverdue, type OverduePaymentInput } from "@/services/caisse-imprevue/overdueDetection";
 import { getEarlyWithdrawalContractIds } from '@/domains/financial/refunds/earlyWithdrawalFilter'
+import { createWithFreeId } from '../shared/createWithFreeId'
 
 const getFirestore = () => import("@/firebase/firestore");
 
@@ -222,10 +223,8 @@ export class ContractCIRepository implements IContractCIRepository {
      */
     async createContract(data: Omit<ContractCI, 'createdAt' | 'updatedAt'>): Promise<ContractCI> {
         try {
-            const { doc, setDoc, db, serverTimestamp } = await this.firestore();
-
-            // Utiliser l'ID fourni dans data
-            const contractRef = doc(db, firebaseCollectionNames.contractsCI || "contractsCI", data.id);
+            const sdk = await this.firestore();
+            const { db, serverTimestamp } = sdk;
 
             // Nettoyer les valeurs undefined pour éviter les erreurs Firestore
             const cleanData: any = { ...data }
@@ -235,14 +234,19 @@ export class ContractCIRepository implements IContractCIRepository {
                 }
             })
 
-            await setDoc(contractRef, {
-                ...cleanData,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-            });
+            // Identifiant lisible (membre, minute) : deux contrats créés la même
+            // minute prennent un identifiant libre au lieu de s'écraser ; le
+            // champ `id` suit l'identifiant retenu.
+            const contractId = await createWithFreeId(
+                sdk,
+                db,
+                firebaseCollectionNames.contractsCI || "contractsCI",
+                data.id,
+                (id) => ({ ...cleanData, id, createdAt: serverTimestamp(), updatedAt: serverTimestamp() }),
+            );
 
             // Récupérer le contrat créé
-            const createdContract = await this.getContractById(data.id);
+            const createdContract = await this.getContractById(contractId);
 
             if (!createdContract) {
                 throw new Error("Erreur lors de la récupération du contrat créé");

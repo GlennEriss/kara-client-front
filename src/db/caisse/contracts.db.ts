@@ -1,6 +1,7 @@
 import { firebaseCollectionNames } from '@/constantes/firebase-collection-names'
 
 import { addContractMonths } from '@/services/caisse/contractDates'
+import { createWithFreeId } from '@/repositories/shared/createWithFreeId'
 
 import { listRefunds, updateRefund } from './refunds.db'
 const getFirestore = () => import('@/firebase/firestore')
@@ -66,7 +67,8 @@ function computeNextDueAtFallback(data: any): Date | undefined {
 
 
 async function createContract(input: any) {
-  const { db, collection, doc, setDoc, serverTimestamp } = await firestore() as any
+  const sdk = await firestore() as any
+  const { serverTimestamp } = sdk
   const now = serverTimestamp()
 
   // Nettoyer les valeurs undefined pour éviter les erreurs Firestore
@@ -88,9 +90,10 @@ async function createContract(input: any) {
 
   console.log('🆔 ID de contrat généré:', customId)
 
-  // Créer le document avec l'ID personnalisé
-  const docRef = doc(db, firebaseCollectionNames.caisseContracts, customId)
-  await setDoc(docRef, {
+  // Identifiant lisible (type, matricule, minute) : deux contrats du même membre
+  // la même minute prennent un identifiant libre au lieu de s'écraser (leurs
+  // échéanciers se seraient aussi mélangés dans la même sous-collection).
+  return createWithFreeId(sdk, sdk.db, firebaseCollectionNames.caisseContracts, customId, {
     ...cleanInput,
     status: 'DRAFT',
     nominalPaid: 0,
@@ -101,8 +104,6 @@ async function createContract(input: any) {
     createdAt: now,
     updatedAt: now,
   })
-
-  return customId
 }
 
 
