@@ -37,6 +37,13 @@ import { createFile } from '@/db/upload-image.db'
 
 import { MEMBERSHIP_REQUEST_VALIDATION, type PaymentMode } from '@/constantes/membership-requests'
 
+/** Seule une demande encore ouverte (en attente ou en correction) peut changer de décision. */
+function assertOpenRequest(status: string | undefined, action: string): void {
+  if (status !== 'pending' && status !== 'under_review') {
+    throw new Error(`Seules les demandes en attente ou en correction peuvent être ${action} (statut actuel : ${status}).`)
+  }
+}
+
 const createMembershipServiceV2Defaults = { MembershipRepositoryV2, getFunctions, httpsCallable, downloadPDF, createFile };
 export function createMembershipServiceV2(overrides: Partial<typeof createMembershipServiceV2Defaults> = {}, options: { awaitEffects?: boolean } = {}) {
 const { MembershipRepositoryV2, getFunctions, httpsCallable, downloadPDF, createFile } = { ...createMembershipServiceV2Defaults, ...overrides };
@@ -193,6 +200,9 @@ class MembershipServiceV2 implements IMembershipService {
     if (!request) {
       throw new Error(`Demande d'adhésion ${requestId} introuvable`)
     }
+    // Une demande approuvée a déjà créé le membre : la refuser permettrait de
+    // la rouvrir puis de l'approuver une seconde fois.
+    assertOpenRequest(request.status, 'refusées')
 
     // ==================== FLUX PRINCIPAL ====================
     
@@ -409,6 +419,7 @@ class MembershipServiceV2 implements IMembershipService {
     if (!request) {
       throw new Error(`Demande d'adhésion ${requestId} introuvable`)
     }
+    assertOpenRequest(request.status, 'renvoyées en correction')
 
     // ==================== FLUX PRINCIPAL ====================
     

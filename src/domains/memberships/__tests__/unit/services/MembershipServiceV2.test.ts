@@ -323,6 +323,24 @@ describe('MembershipServiceV2', () => {
     })
   })
 
+  describe('décisions sur une demande déjà tranchée', () => {
+    it.each([['approuvée', approvedRequest], ['refusée', rejectedRequest]])('refuse de rejeter une demande %s', async (_label, fixture) => {
+      mockRepository.getById.mockResolvedValue(fixture())
+      await expect(
+        service.rejectMembershipRequest({ requestId: 'req', adminId: 'admin-123', reason: 'Documents incomplets et informations manquantes.' })
+      ).rejects.toThrow('en attente ou en correction')
+      expect(mockRepository.updateStatus).not.toHaveBeenCalled()
+    })
+
+    it.each([['approuvée', approvedRequest], ['refusée', rejectedRequest]])('refuse de renvoyer en correction une demande %s', async (_label, fixture) => {
+      mockRepository.getById.mockResolvedValue(fixture())
+      await expect(
+        service.requestCorrections({ requestId: 'req', adminId: 'admin-123', corrections: ['Photo floue'] })
+      ).rejects.toThrow('en attente ou en correction')
+      expect(mockRepository.updateStatus).not.toHaveBeenCalled()
+    })
+  })
+
   describe('rejectMembershipRequest', () => {
     it('devrait throw si la demande n\'existe pas', async () => {
       // Arrange
