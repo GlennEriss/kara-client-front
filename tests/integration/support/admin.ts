@@ -5,6 +5,7 @@
  * aussi bien sous Vitest que sous Playwright.
  */
 import { cert, getApp, getApps, initializeApp, type App } from 'firebase-admin/app'
+import { getAuth } from 'firebase-admin/auth'
 import { getFirestore } from 'firebase-admin/firestore'
 import { getStorage } from 'firebase-admin/storage'
 import { DEV_PROJECT_ID } from '../../support/env'
@@ -28,6 +29,11 @@ function devAdminApp(): App {
 
 export function devAdminFirestore() {
   return getFirestore(devAdminApp())
+}
+
+/** Comptes de connexion du projet de dev (membres créés par une approbation testée). */
+export function devAdminAuth() {
+  return getAuth(devAdminApp())
 }
 
 /** Bucket Storage du projet de dev, pour retirer les fichiers déposés par les tests. */
