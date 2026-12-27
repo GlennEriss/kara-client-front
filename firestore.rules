@@ -1955,8 +1955,11 @@ service cloud.firestore {
     // MODÈLES DE MESSAGES (rappels, anniversaire, adhésion, assurance)
     // ==========================================
     // Réservés au back-office : les messages sont composés côté admin.
+    // Le chargé de relance les utilise mais ne les modifie pas : un modèle
+    // (et l'adresse de ses liens) part chez tous les membres.
     match /settings/messageTemplates {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if isFinanceWriter();
     }
 
     // ==========================================
