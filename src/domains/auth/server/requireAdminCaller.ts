@@ -2,6 +2,8 @@ import { adminFirestore } from '@/firebase/adminFirestore'
 import { RESTRICTED_ROLE_TEMPLATES } from '@/constantes/permissions'
 import { NextResponse, type NextRequest } from 'next/server'
 import { verifyAdminSessionFromRequest, type SessionClaims } from './session'
+import { loadAdminAccess } from './admin-access'
+import { canWithAccess } from '../access-policy'
 
 export type AdminCaller = {
   claims: SessionClaims
@@ -54,12 +56,14 @@ export async function getAdminCaller(req: NextRequest): Promise<AdminCaller | nu
  * Garde des routes d'API sensibles : le middleware ne couvre pas `/api`, chaque
  * route doit donc vérifier elle-même son appelant.
  * - `superAdmin` : réservé au SuperAdmin (gestion des comptes administrateurs) ;
- * - sinon tout admin, hors rôles restreints sauf `allowRestricted`.
+ * - sinon tout admin, hors rôles restreints sauf `allowRestricted` ;
+ * - `permission` : l'admin doit aussi détenir cette permission de module
+ *   (ex. `imports.use`), comme pour ouvrir la page correspondante.
  * Renvoie l'appelant, ou la réponse d'erreur à retourner telle quelle.
  */
 export async function requireAdminCaller(
   req: NextRequest,
-  opts: { superAdmin?: boolean; allowRestricted?: boolean } = {},
+  opts: { superAdmin?: boolean; allowRestricted?: boolean; permission?: string } = {},
 ): Promise<AdminCaller | NextResponse> {
   const caller = await getAdminCaller(req)
   if (!caller) return NextResponse.json({ error: 'Authentification requise' }, { status: 401 })
@@ -68,6 +72,16 @@ export async function requireAdminCaller(
   }
   if (!opts.allowRestricted && caller.restrictedRole) {
     return NextResponse.json({ error: 'Action non autorisée pour ce rôle' }, { status: 403 })
+  }
+  if (opts.permission && !caller.isSuperAdmin) {
+    let allowed = false
+    try {
+      const access = await loadAdminAccess(caller.claims)
+      allowed = !!access && canWithAccess(access, opts.permission)
+    } catch {
+      return NextResponse.json({ error: 'Permissions temporairement indisponibles' }, { status: 503 })
+    }
+    if (!allowed) return NextResponse.json({ error: 'Vos permissions ne permettent pas cette action' }, { status: 403 })
   }
   return caller
 }
