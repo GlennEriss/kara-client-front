@@ -3,26 +3,15 @@ import {
   buildEventInvitationMessage,
   charityEventInvitation,
   communityEventInvitation,
+  DEFAULT_MEMBERS_APP_URL,
   invitationRecipient,
 } from '@/domains/community/events/utils/event-invitations'
-import { MESSAGE_TEMPLATES } from '@/domains/messaging/constants/message-templates'
-import { messageCivility, renderTemplate } from '@/domains/messaging/utils/renderTemplate'
+import { readMessageRenderer } from '@/domains/messaging/server/readMessageRenderer'
+import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
 import { boolField, idField } from '@/domains/finance/actions'
 import { rows, textArea, type AdminModule } from '../catalog'
 import type { AdminAction, AdminContext } from '../server/registry'
-async function renderer(ctx: AdminContext) {
-  const saved =
-    (
-      await ctx.services.db.collection('settings').doc('messageTemplates').get()
-    ).data()?.templates || {}
-  return (key: string, variables: Record<string, any> = {}) =>
-    renderTemplate(
-      saved[key] ||
-        MESSAGE_TEMPLATES.find((t) => t.key === key)?.defaultBody ||
-        '',
-      variables,
-    )
-}
+const renderer = (ctx: AdminContext) => readMessageRenderer(ctx.services.db)
 export function invitationActions(module: AdminModule): AdminAction[] {
   if (module.key === 'birthdays')
     return [
@@ -123,7 +112,8 @@ export function invitationActions(module: AdminModule): AdminAction[] {
                 recipient,
                 introduction: d.introduction,
                 includeContribution: !!d.includeContribution,
-                memberAppUrl: '',
+                // Même lien vers l'espace membre que les invitations du site.
+                memberAppUrl: process.env.NEXT_PUBLIC_MEMBERS_APP_URL || DEFAULT_MEMBERS_APP_URL,
                 renderMessage: render,
               }),
             })),
