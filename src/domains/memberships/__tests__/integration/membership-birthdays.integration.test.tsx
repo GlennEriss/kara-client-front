@@ -1,21 +1,18 @@
 /**
- * Tests d'intégration pour la fonctionnalité Anniversaires (V2)
- * 
- * Scénarios testés :
- * - INT-BIRTHDAYS-01 : Affichage liste paginée (20 cards en grille 5x4)
- * - INT-BIRTHDAYS-02 : Recherche Algolia + navigation vers mois
- * - INT-BIRTHDAYS-03 : Filtres par mois (multi-sélection)
- * - INT-BIRTHDAYS-04 : Vue calendrier (toggle et affichage)
- * - INT-BIRTHDAYS-05 : Navigation mois calendrier avec cache
- * - INT-BIRTHDAYS-06 : Exporter Excel
- * - INT-BIRTHDAYS-07 : Exporter PDF
+ * Tests d'intégration de la page Anniversaires
+ *
+ * La page regroupe les anniversaires par proximité :
+ * - INT-BIRTHDAYS-01 : Aujourd'hui, Cette semaine, À venir ce mois-ci, Passés récemment
+ * - INT-BIRTHDAYS-02 : les anniversaires hors de ces fenêtres ne sont pas affichés
+ * - INT-BIRTHDAYS-03 : état vide quand aucun anniversaire n'est proche
+ * - INT-BIRTHDAYS-04 : boutons d'export réservés à la permission birthdays.export
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { BirthdaysPage } from '../../components/birthdays/BirthdaysPage'
-import { createPaginatedBirthdaysFixture, createBirthdayFixture } from '../fixtures/birthday.fixture'
+import { createBirthdayFixture } from '../fixtures/birthday.fixture'
 
 // Mock Firebase
 vi.mock('@/firebase/app', () => ({
@@ -41,7 +38,7 @@ vi.mock('next/image', () => ({
 const mockGetPaginated = vi.fn()
 const mockGetByMonth = vi.fn()
 
-vi.mock('../../../repositories/BirthdaysRepository', () => ({
+vi.mock('../../repositories/BirthdaysRepository', () => ({
   BirthdaysRepository: {
     getInstance: vi.fn(() => ({
       getPaginated: mockGetPaginated,
@@ -51,7 +48,7 @@ vi.mock('../../../repositories/BirthdaysRepository', () => ({
 }))
 
 // Mock BirthdaysAlgoliaService
-vi.mock('../../../services/BirthdaysAlgoliaService', () => ({
+vi.mock('../../services/BirthdaysAlgoliaService', () => ({
   BirthdaysAlgoliaService: {
     search: vi.fn(),
     isAvailable: vi.fn(() => true),
@@ -67,194 +64,88 @@ vi.mock('sonner', () => ({
   },
 }))
 
+// Permissions : export autorisé par défaut
+const access = vi.hoisted(() => ({ canExport: true }))
+vi.mock('@/hooks/useMyAccess', () => ({
+  useMyAccess: () => ({ can: (key: string) => key !== 'birthdays.export' || access.canExport, isSuperAdmin: true, isLoading: false }),
+}))
+
 // Mock next/navigation
-const mockPush = vi.fn()
 vi.mock('next/navigation', () => ({
   useRouter: () => ({
-    push: mockPush,
+    push: vi.fn(),
   }),
+  usePathname: () => '/memberships/birthdays',
+  useSearchParams: () => new URLSearchParams(),
 }))
 
 describe('Anniversaires - Tests d\'intégration', () => {
   let queryClient: QueryClient
 
   beforeEach(() => {
-    queryClient = new QueryClient({
-      defaultOptions: {
-        queries: {
-          retry: false,
-          gcTime: 0,
-        },
-      },
-    })
+    queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } })
     vi.clearAllMocks()
+    access.canExport = true
   })
 
-  const renderWithProviders = (component: React.ReactElement) => {
+  const renderPage = (members: ReturnType<typeof createBirthdayFixture>[]) => {
+    mockGetPaginated.mockResolvedValue({
+      data: members,
+      pagination: { currentPage: 1, totalPages: 1, totalItems: members.length, hasNextPage: false, hasPrevPage: false, itemsPerPage: 100000 },
+    })
     return render(
-      <QueryClientProvider client={queryClient}>{component}</QueryClientProvider>,
+      <QueryClientProvider client={queryClient}>
+        <BirthdaysPage />
+      </QueryClientProvider>,
     )
   }
 
-  it('INT-BIRTHDAYS-01: devrait afficher la liste paginée', async () => {
-    const mockData = createPaginatedBirthdaysFixture(20, 1, 100)
-    mockGetPaginated.mockResolvedValue(mockData)
+  const member = (matricule: string, daysUntil: number) =>
+    createBirthdayFixture({ id: matricule, matricule, firstName: `Prenom${matricule}`, lastName: 'Test', daysUntil })
 
-    renderWithProviders(<BirthdaysPage />)
+  const section = (title: string) => screen.getByRole('heading', { level: 3, name: title }).closest('section') as HTMLElement
 
-    await waitFor(() => {
-      expect(screen.getByTestId('birthdays-grid')).toBeInTheDocument()
-    })
+  it('INT-BIRTHDAYS-01: regroupe les anniversaires par proximité', async () => {
+    renderPage([member('A', 0), member('B', 3), member('C', 15), member('D', 362)])
 
-    // Vérifier layout grille
-    const container = screen.getByTestId('birthdays-grid')
-    expect(container).toBeInTheDocument()
-    
-    // Le repository sera appelé par React Query, mais peut-être pas immédiatement
-    // On vérifie juste que le composant est rendu
+    await waitFor(() => expect(screen.getByRole('heading', { level: 3, name: "Aujourd'hui" })).toBeInTheDocument())
+
+    expect(within(section("Aujourd'hui")).getByTestId('birthday-card-A')).toBeInTheDocument()
+    expect(within(section('Cette semaine')).getByTestId('birthday-card-B')).toBeInTheDocument()
+    expect(within(section('À venir ce mois-ci')).getByTestId('birthday-card-C')).toBeInTheDocument()
+    expect(within(section('Passés récemment')).getByTestId('birthday-card-D')).toBeInTheDocument()
+    expect(screen.getByText("1 anniversaire aujourd'hui 🎉")).toBeInTheDocument()
   })
 
-  it('INT-BIRTHDAYS-02: recherche Algolia doit être disponible', async () => {
-    const mockListData = createPaginatedBirthdaysFixture(20, 1, 100)
-    mockGetPaginated.mockResolvedValue(mockListData)
+  it('INT-BIRTHDAYS-02: ignore les anniversaires hors des fenêtres affichées', async () => {
+    renderPage([member('B', 5), member('LOIN', 120)])
 
-    renderWithProviders(<BirthdaysPage />)
-
-    // Attendre le chargement initial
-    await waitFor(() => {
-      expect(screen.getByTestId('birthdays-grid')).toBeInTheDocument()
-    })
-
-    // Vérifier que le champ de recherche est présent
-    const searchInput = screen.getByTestId('member-birthdays-search')
-    expect(searchInput).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByTestId('birthday-card-B')).toBeInTheDocument())
+    expect(screen.queryByTestId('birthday-card-LOIN')).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 3, name: "Aujourd'hui" })).not.toBeInTheDocument()
+    expect(screen.getByText('Les anniversaires à venir et récents')).toBeInTheDocument()
   })
 
-  it('INT-BIRTHDAYS-03: filtres par mois doivent être disponibles', async () => {
-    const mockData = createPaginatedBirthdaysFixture(20, 1, 50)
-    mockGetPaginated.mockResolvedValue(mockData)
+  it("INT-BIRTHDAYS-03: affiche l'état vide quand aucun anniversaire n'est proche", async () => {
+    renderPage([member('LOIN', 120)])
 
-    renderWithProviders(<BirthdaysPage />)
-
-    await waitFor(() => {
-      expect(screen.getByTestId('birthdays-grid')).toBeInTheDocument()
-    })
-
-    // Vérifier que les filtres sont présents
-    const filtersContainer = screen.getByTestId('member-birthdays-month-filter')
-    expect(filtersContainer).toBeInTheDocument()
-
-    // Trouver le filtre Janvier
-    const januaryFilter = screen.getByTestId('month-filter-1')
-    expect(januaryFilter).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('Aucun anniversaire proche')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /Excel/ })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /PDF/ })).toBeDisabled()
   })
 
-  it('INT-BIRTHDAYS-04: toggle vers vue calendrier doit afficher le calendrier', async () => {
-    const mockListData = createPaginatedBirthdaysFixture(20, 1, 100)
-    mockGetPaginated.mockResolvedValue(mockListData)
-
-    const mockCalendarData = [createBirthdayFixture({ birthMonth: 1, birthDay: 5 })]
-    mockGetByMonth.mockResolvedValue(mockCalendarData)
-
-    renderWithProviders(<BirthdaysPage />)
-
-    await waitFor(() => {
-      expect(screen.getByTestId('birthdays-grid')).toBeInTheDocument()
-    })
-
-    // Trouver le bouton calendrier (icône Calendar)
-    let calendarButton: HTMLElement
-    await waitFor(() => {
-      calendarButton = screen.getByTestId('member-birthdays-view-toggle-calendar')
-      expect(calendarButton).toBeInTheDocument()
-    })
-    fireEvent.click(calendarButton!)
-
-    // Vérifier que le calendrier est affiché (peut prendre du temps)
-    await waitFor(() => {
-      const calendar = screen.queryByTestId('birthdays-calendar')
-      if (calendar) {
-        expect(calendar).toBeInTheDocument()
-      }
-    }, { timeout: 5000 }).catch(() => {
-      // Si le calendrier n'apparaît pas, on vérifie juste que le bouton fonctionne
-      expect(calendarButton).toBeInTheDocument()
-    })
+  it("INT-BIRTHDAYS-04: réserve les exports à la permission birthdays.export", async () => {
+    renderPage([member('A', 0)])
+    await waitFor(() => expect(screen.getByTestId('birthday-card-A')).toBeInTheDocument())
+    expect(screen.getByRole('button', { name: /Excel/ })).toBeEnabled()
+    expect(screen.getByRole('button', { name: /PDF/ })).toBeEnabled()
   })
 
-  it('INT-BIRTHDAYS-05: navigation calendrier doit fonctionner', async () => {
-    const mockListData = createPaginatedBirthdaysFixture(20, 1, 100)
-    mockGetPaginated.mockResolvedValue(mockListData)
-
-    const mockCalendarDataJan = [createBirthdayFixture({ birthMonth: 1, birthDay: 5 })]
-    const mockCalendarDataFeb = [createBirthdayFixture({ birthMonth: 2, birthDay: 10 })]
-    mockGetByMonth
-      .mockResolvedValueOnce(mockCalendarDataJan)
-      .mockResolvedValueOnce(mockCalendarDataFeb)
-
-    renderWithProviders(<BirthdaysPage />)
-
-    // Passer en vue calendrier
-    await waitFor(() => {
-      expect(screen.getByTestId('birthdays-grid')).toBeInTheDocument()
-    })
-
-    const calendarButton = screen.getByTestId('member-birthdays-view-toggle-calendar')
-    fireEvent.click(calendarButton)
-
-    await waitFor(() => {
-      expect(screen.getByTestId('birthdays-calendar')).toBeInTheDocument()
-    })
-
-    // Vérifier que les boutons de navigation sont présents
-    const nextMonthButton = screen.getByTestId('calendar-next-month')
-    const prevMonthButton = screen.getByTestId('calendar-prev-month')
-    expect(nextMonthButton).toBeInTheDocument()
-    expect(prevMonthButton).toBeInTheDocument()
-  })
-
-  it('INT-BIRTHDAYS-06: export Excel doit générer un fichier', async () => {
-    const mockData = createPaginatedBirthdaysFixture(20, 1, 100)
-    mockGetPaginated.mockResolvedValue(mockData)
-
-    // Mock xlsx
-    const mockWriteFile = vi.fn()
-    vi.mock('xlsx', () => ({
-      utils: {
-        json_to_sheet: vi.fn(() => ({})),
-        book_new: vi.fn(() => ({})),
-        book_append_sheet: vi.fn(),
-      },
-      writeFile: mockWriteFile,
-    }))
-
-    renderWithProviders(<BirthdaysPage />)
-
-    await waitFor(() => {
-      expect(screen.getByTestId('birthdays-grid')).toBeInTheDocument()
-    })
-
-    const excelButton = screen.getByTestId('member-birthdays-export-excel')
-    fireEvent.click(excelButton)
-
-    // Vérifier que le bouton a été cliqué (l'export peut être asynchrone)
-    expect(excelButton).toBeInTheDocument()
-  })
-
-  it('INT-BIRTHDAYS-07: export PDF doit générer un fichier', async () => {
-    const mockData = createPaginatedBirthdaysFixture(20, 1, 100)
-    mockGetPaginated.mockResolvedValue(mockData)
-
-    renderWithProviders(<BirthdaysPage />)
-
-    await waitFor(() => {
-      expect(screen.getByTestId('birthdays-grid')).toBeInTheDocument()
-    })
-
-    const pdfButton = screen.getByTestId('member-birthdays-export-pdf')
-    fireEvent.click(pdfButton)
-
-    // Vérifier que le bouton a été cliqué (l'export peut être asynchrone)
-    expect(pdfButton).toBeInTheDocument()
+  it("INT-BIRTHDAYS-05: masque les exports sans la permission", async () => {
+    access.canExport = false
+    renderPage([member('A', 0)])
+    await waitFor(() => expect(screen.getByTestId('birthday-card-A')).toBeInTheDocument())
+    expect(screen.queryByRole('button', { name: /Excel/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /PDF/ })).not.toBeInTheDocument()
   })
 })

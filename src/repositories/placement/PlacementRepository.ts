@@ -1,6 +1,7 @@
 import { IRepository } from '../IRepository'
 import type { Placement, CommissionPaymentPlacement, EarlyExitPlacement } from '@/types/types'
 import { firebaseCollectionNames } from '@/constantes/firebase-collection-names'
+import { createWithFreeId } from '../shared/createWithFreeId'
 
 const getFirestore = () => import('@/firebase/firestore')
 
@@ -25,20 +26,28 @@ export class PlacementRepository implements IRepository {
   }
 
   async create(data: Omit<Placement, 'id' | 'createdAt' | 'updatedAt'>, customId?: string): Promise<Placement> {
-    const { doc, setDoc, db, serverTimestamp, getDoc } = await this.firestore()
-    
-    // Utiliser l'ID personnalisé fourni, sinon générer un ID automatique
-    const placementId = customId || `placement_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
-    const docRef = doc(db, this.collectionName, placementId)
-    
-    await setDoc(docRef, {
+    const sdk = await this.firestore()
+    const { doc, setDoc, db, serverTimestamp, getDoc } = sdk
+
+    const newData = {
       ...this.stripUndefined(data as Record<string, unknown>),
       amount: Number((data as any).amount) || 0,
       rate: Number((data as any).rate) || 0,
       periodMonths: Number((data as any).periodMonths) || 0,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    })
+    }
+
+    // ID lisible fourni : jamais écrasé si un placement du même membre a été
+    // créé la même minute (ses commissions resteraient sous l'ancien dossier).
+    let placementId: string
+    if (customId) {
+      placementId = await createWithFreeId(sdk, db, this.collectionName, customId, newData)
+    } else {
+      placementId = `placement_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`
+      await setDoc(doc(db, this.collectionName, placementId), newData)
+    }
+    const docRef = doc(db, this.collectionName, placementId)
     
     const snap = await getDoc(docRef)
     const payload = snap.data()

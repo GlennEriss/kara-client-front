@@ -213,7 +213,8 @@ describe('enregistrement hebdomadaire des versements', () => {
       status: 'DISCHARGED',
       amountPaid: 115000,
       amountRemaining: 0,
-      nextDueAt: undefined,
+      // null efface la date en base (undefined serait ignoré par Firestore).
+      nextDueAt: null,
     })
     expect(payments[1]).toMatchObject({ interestAmount: 5000, principalAmount: 50000 })
   })

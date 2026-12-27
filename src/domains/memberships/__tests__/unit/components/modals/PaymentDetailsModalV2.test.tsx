@@ -5,7 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, fireEvent } from '@testing-library/react'
+import { render, screen, waitFor, fireEvent, within } from '@testing-library/react'
 import { PaymentDetailsModalV2 } from '../../../../components/modals/PaymentDetailsModalV2'
 import type { Payment } from '@/types/types'
 import * as paymentPDFUtils from '../../../../utils/paymentPDFUtils'
@@ -289,14 +289,16 @@ describe('PaymentDetailsModalV2', () => {
   describe('Boutons d\'action', () => {
     it('devrait afficher le bouton "Fermer"', () => {
       render(<PaymentDetailsModalV2 {...defaultProps} />)
-      const closeButton = screen.getByText('Fermer')
+      // La croix du Dialog s'appelle aussi « Fermer » : on vise le bouton du pied.
+      const closeButton = within(document.querySelector<HTMLElement>('[data-slot="modal-footer"]')!).getByText('Fermer')
       expect(closeButton).toBeInTheDocument()
     })
 
     it('devrait appeler onClose quand le bouton "Fermer" est cliqué', () => {
       const onClose = vi.fn()
       render(<PaymentDetailsModalV2 {...defaultProps} onClose={onClose} />)
-      const closeButton = screen.getByText('Fermer')
+      // La croix du Dialog s'appelle aussi « Fermer » : on vise le bouton du pied.
+      const closeButton = within(document.querySelector<HTMLElement>('[data-slot="modal-footer"]')!).getByText('Fermer')
       fireEvent.click(closeButton)
       expect(onClose).toHaveBeenCalledTimes(1)
     })

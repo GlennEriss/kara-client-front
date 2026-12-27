@@ -474,8 +474,17 @@ service cloud.firestore {
           validActivitySection(sections, 'recommendations', false) &&
           validActivitySection(sections, 'nextSteps', false);
       }
-      allow read: if isSuperAdmin() || (isAdmin() && resource.data.authorId == request.auth.uid);
-      allow create: if isAdmin() &&
+      // Tout compte d'administration rédige ses rapports, rôles restreints compris
+      // (la page leur est ouverte) : isAdmin() exclut les gestionnaires
+      // véhicules et les agents de prospection.
+      function isReportWriter() {
+        return isAdmin() || isInsuranceManager() || isProspectingStaff();
+      }
+      // resource == null : lecture d'un rapport pas encore écrit. La publication
+      // vérifie d'abord s'il existe ; sans ce cas, seul le super admin publiait.
+      allow read: if isSuperAdmin() ||
+        (isReportWriter() && (resource == null || resource.data.authorId == request.auth.uid));
+      allow create: if isReportWriter() &&
         request.resource.data.keys().hasOnly([
           'authorId', 'authorEmail', 'authorName', 'periodType', 'periodStart', 'periodEnd',
           'sections', 'writtenOn', 'createdAt', 'updatedAt', 'editableUntil'
@@ -496,7 +505,7 @@ service cloud.firestore {
         request.resource.data.editableUntil is timestamp &&
         request.resource.data.editableUntil > request.time &&
         request.resource.data.editableUntil < request.time + duration.value(25, 'h');
-      allow update: if isAdmin() &&
+      allow update: if isReportWriter() &&
         resource.data.authorId == request.auth.uid &&
         request.time < resource.data.editableUntil &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sections', 'updatedAt']) &&
@@ -821,7 +830,7 @@ service cloud.firestore {
       // Le barème bonus/pénalités est une condition du contrat : le membre doit
       // pouvoir le consulter depuis son historique de versements.
       allow read: if isAdmin() || isAuthenticated();
-      allow write: if isAdmin();
+      allow write: if isFinanceWriter();
     }
     
     // ==========================================
@@ -840,7 +849,7 @@ service cloud.firestore {
       // CRÉATION : Admin OU membre authentifié créant sa propre demande
       allow create: if (
         // Cas 1 : Admin avec validation stricte
-        isAdmin() &&
+        isFinanceWriter() &&
         request.resource.data.memberId is string &&
         request.resource.data.memberId.size() > 0 &&
         request.resource.data.contractType == 'INDIVIDUAL' &&
@@ -909,7 +918,7 @@ service cloud.firestore {
       );
 
       // MISE À JOUR : Admin (approbation, refus, réouverture, conversion) ou membre annulant sa propre demande PENDING
-      allow update: if isAdmin() || (
+      allow update: if isFinanceWriter() || (
         isAuthenticated() &&
         isCaisseImprevueMember(resource.data.memberId) &&
         resource.data.status == 'PENDING' &&
@@ -918,7 +927,7 @@ service cloud.firestore {
       );
 
       // SUPPRESSION : Admin (PENDING, APPROVED, REJECTED — pas CONVERTED) ; le superAdmin peut supprimer quel que soit le statut
-      allow delete: if (isAdmin() && resource.data.status in ['PENDING', 'APPROVED', 'REJECTED']) || isSuperAdmin();
+      allow delete: if (isFinanceWriter() && resource.data.status in ['PENDING', 'APPROVED', 'REJECTED']) || isSuperAdmin();
     }
     
     // ==========================================
@@ -934,18 +943,18 @@ service cloud.firestore {
            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.matricule == resource.data.memberId)
         ));
       // Création : Admin uniquement + settingsVersion obligatoire
-      allow create: if isAdmin() &&
+      allow create: if isFinanceWriter() &&
         request.resource.data.settingsVersion is string &&
         request.resource.data.settingsVersion.size() > 0;
       // Mise à jour : Admin ou membre déposant son contrat signé
-      allow update: if isAdmin() || (
+      allow update: if isFinanceWriter() || (
         isAuthenticated() &&
         isCaisseImprevueMember(resource.data.memberId) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberSignedStatus', 'memberSignedAt', 'memberSignedDocumentId']) &&
         request.resource.data.memberSignedStatus == 'PENDING_ADMIN'
       );
       // Suppression : Admin uniquement
-      allow delete: if isAdmin();
+      allow delete: if isFinanceWriter();
       
       // Sous-collection : versements (échéances mensuelles)
       // Lecture : Admin ou membre propriétaire du contrat parent
@@ -957,7 +966,7 @@ service cloud.firestore {
              get(/databases/$(database)/documents/users/$(request.auth.uid)).data.matricule ==
                get(/databases/$(database)/documents/caisseContracts/$(contractId)).data.memberId)
           ));
-        allow write: if isAdmin();
+        allow write: if isFinanceWriter();
       }
       
       // Sous-collection : versements déclarés par le membre (en attente de validation admin)
@@ -968,7 +977,7 @@ service cloud.firestore {
           isCaisseImprevueMember(get(/databases/$(database)/documents/caisseContracts/$(contractId)).data.memberId)
         );
         // Création : Admin ou membre pour son propre contrat
-        allow create: if isAdmin() || (
+        allow create: if isFinanceWriter() || (
           isAuthenticated() &&
           isCaisseImprevueMember(get(/databases/$(database)/documents/caisseContracts/$(contractId)).data.memberId) &&
           request.resource.data.status == 'PENDING_MEMBER' &&
@@ -978,7 +987,7 @@ service cloud.firestore {
           request.resource.data.createdBy is string &&
           request.resource.data.createdAt is timestamp
         );
-        allow update, delete: if isAdmin();
+        allow update, delete: if isFinanceWriter();
       }
 
       // Sous-collection : remboursements (retrait anticipé, remboursement final)
@@ -989,7 +998,7 @@ service cloud.firestore {
           isCaisseImprevueMember(get(/databases/$(database)/documents/caisseContracts/$(contractId)).data.memberId)
         );
         // Création : Admin ou membre pour son propre contrat
-        allow create: if isAdmin() || (
+        allow create: if isFinanceWriter() || (
           isAuthenticated() &&
           isCaisseImprevueMember(get(/databases/$(database)/documents/caisseContracts/$(contractId)).data.memberId) &&
           request.resource.data.status == 'PENDING' &&
@@ -1002,7 +1011,7 @@ service cloud.firestore {
           request.resource.data.createdBy is string &&
           request.resource.data.createdAt is timestamp
         );
-        allow update, delete: if isAdmin();
+        allow update, delete: if isFinanceWriter();
       }
     }
     
@@ -1020,21 +1029,21 @@ service cloud.firestore {
     
     match /caisseImprevueContracts/{contractId} {
       allow read: if isAdmin() || (isAuthenticated() && isCaisseImprevueMember(resource.data.memberId));
-      allow write: if isAdmin();
+      allow write: if isFinanceWriter();
       match /payments/{paymentId} {
         allow read: if isAdmin() ||
           (isAuthenticated() && isCaisseImprevueMember(get(/databases/$(database)/documents/caisseImprevueContracts/$(contractId)).data.memberId));
-        allow write: if isAdmin();
+        allow write: if isFinanceWriter();
       }
     }
     
     match /caisseImprevueRequests/{requestId} {
       allow read: if isAdmin() || (isAuthenticated() && isCaisseImprevueMember(resource.data.memberId));
-      allow write: if isAdmin();
+      allow write: if isFinanceWriter();
       match /history/{eventId} {
         allow read: if isAdmin() ||
           (isAuthenticated() && isCaisseImprevueMember(get(/databases/$(database)/documents/caisseImprevueRequests/$(requestId)).data.memberId));
-        allow write: if isAdmin();
+        allow write: if isFinanceWriter();
       }
     }
     
@@ -1047,7 +1056,7 @@ service cloud.firestore {
       allow read: if isAdmin() || isAuthenticated();
       
       // CRÉATION : Admin uniquement avec validation
-      allow create: if isAdmin() &&
+      allow create: if isFinanceWriter() &&
         // Champs obligatoires présents
         request.resource.data.keys().hasAll([
           'id',
@@ -1093,7 +1102,7 @@ service cloud.firestore {
         request.resource.data.updatedAt is timestamp;
       
       // MISE À JOUR : Admin uniquement avec validation
-      allow update: if isAdmin() &&
+      allow update: if isFinanceWriter() &&
         // Ne peut pas modifier l'ID
         request.resource.data.id == resource.data.id &&
         // Ne peut pas modifier le code (identifiant métier)
@@ -1128,7 +1137,7 @@ service cloud.firestore {
       // Note: La suppression doit être effectuée avec précaution car les contrats existants
       // peuvent référencer ce forfait. Il est recommandé de désactiver (status='INACTIVE')
       // plutôt que de supprimer.
-      allow delete: if isAdmin();
+      allow delete: if isFinanceWriter();
     }
     
     // ==========================================
@@ -1143,7 +1152,7 @@ service cloud.firestore {
       // CRÉATION : Admin OU membre authentifié créant sa propre demande
       allow create: if (
         // Cas 1 : Admin (validation stricte)
-        isAdmin() &&
+        isFinanceWriter() &&
         request.resource.data.memberId is string &&
         request.resource.data.memberId.size() > 0 &&
         request.resource.data.memberFirstName is string &&
@@ -1236,7 +1245,7 @@ service cloud.firestore {
       );
 
       // MODIFICATION : Admin ou membre annulant sa propre demande PENDING
-      allow update: if isAdmin() || (
+      allow update: if isFinanceWriter() || (
         // Membre : annulation uniquement (PENDING → CANCELED, seuls status + updatedAt changent)
         isAuthenticated() &&
         isCaisseImprevueMember(resource.data.memberId) &&
@@ -1246,7 +1255,12 @@ service cloud.firestore {
       );
 
       // SUPPRESSION : Admin (demandes REJECTED uniquement) ; le superAdmin peut supprimer quel que soit le statut
-      allow delete: if (isAdmin() && resource.data.status == 'REJECTED') || isSuperAdmin();
+      // Une demande refusée, ou celle dont le contrat vient d'être supprimé
+      // (la suppression du contrat retire aussi sa demande).
+      allow delete: if (isFinanceWriter() && resource.data.status == 'REJECTED') ||
+        (isFinanceWriter() && resource.data.get('contractId', null) is string &&
+          !exists(/databases/$(database)/documents/contractsCI/$(resource.data.contractId))) ||
+        isSuperAdmin();
     }
     
     // ============================================
@@ -1258,7 +1272,7 @@ service cloud.firestore {
       allow read: if isAdmin() || isAuthenticated();
       
       // Seulement admins peuvent créer/modifier/supprimer les forfaits
-      allow write: if isAdmin();
+      allow write: if isFinanceWriter();
     }
     
     // ============================================
@@ -1273,10 +1287,10 @@ service cloud.firestore {
         (isAuthenticated() && isCaisseImprevueMember(resource.data.memberId));
 
       // Création : Admin uniquement
-      allow create: if isAdmin();
+      allow create: if isFinanceWriter();
 
       // Mise à jour : Admin, ou membre pour des champs autorisés spécifiques
-      allow update: if isAdmin() || (
+      allow update: if isFinanceWriter() || (
         // Mise à jour currentSupportId après création d'une demande d'aide
         isAuthenticated() &&
         isCaisseImprevueMember(resource.data.memberId) &&
@@ -1289,7 +1303,7 @@ service cloud.firestore {
         request.resource.data.memberSignedStatus == 'PENDING_ADMIN'
       );
 
-      allow delete: if isAdmin();
+      allow delete: if isFinanceWriter();
 
       // Sous-collection : versements/paiements par mois
       // Nécessaire pour /caisse-imprevue/contrats/[id] et /versements
@@ -1299,8 +1313,8 @@ service cloud.firestore {
           isAuthenticated() &&
           isCaisseImprevueMember(get(/databases/$(database)/documents/contractsCI/$(contractId)).data.memberId)
         );
-        allow create, update: if isAdmin();
-        allow delete: if isAdmin();
+        allow create, update: if isFinanceWriter();
+        allow delete: if isFinanceWriter();
       }
 
       // Sous-collection : demandes d'aide (supports)
@@ -1310,7 +1324,7 @@ service cloud.firestore {
           isCaisseImprevueMember(get(/databases/$(database)/documents/contractsCI/$(contractId)).data.memberId)
         );
         // Création : Admin ou membre pour son propre contrat (demande d'aide depuis portail membre)
-        allow create: if isAdmin() || (
+        allow create: if isFinanceWriter() || (
           isAuthenticated() &&
           isCaisseImprevueMember(get(/databases/$(database)/documents/contractsCI/$(contractId)).data.memberId) &&
           request.resource.data.status == 'PENDING_ADMIN' &&
@@ -1319,7 +1333,7 @@ service cloud.firestore {
           request.resource.data.createdBy is string &&
           request.resource.data.createdAt is timestamp
         );
-        allow update, delete: if isAdmin();
+        allow update, delete: if isFinanceWriter();
       }
 
       match /earlyRefunds/{refundId} {
@@ -1328,7 +1342,7 @@ service cloud.firestore {
           isCaisseImprevueMember(get(/databases/$(database)/documents/contractsCI/$(contractId)).data.memberId)
         );
         // Création : Admin ou membre pour son propre contrat (demande de retrait depuis portail membre)
-        allow create: if isAdmin() || (
+        allow create: if isFinanceWriter() || (
           isAuthenticated() &&
           isCaisseImprevueMember(get(/databases/$(database)/documents/contractsCI/$(contractId)).data.memberId) &&
           request.resource.data.status == 'PENDING' &&
@@ -1340,7 +1354,7 @@ service cloud.firestore {
           request.resource.data.createdBy is string &&
           request.resource.data.createdAt is timestamp
         );
-        allow update, delete: if isAdmin();
+        allow update, delete: if isFinanceWriter();
       }
 
       // Sous-collection : versements déclarés par le MEMBRE (app membre),
@@ -1352,7 +1366,7 @@ service cloud.firestore {
           isCaisseImprevueMember(get(/databases/$(database)/documents/contractsCI/$(contractId)).data.memberId)
         );
         // Création : membre pour son propre contrat, uniquement en attente
-        allow create: if isAdmin() || (
+        allow create: if isFinanceWriter() || (
           isAuthenticated() &&
           isCaisseImprevueMember(get(/databases/$(database)/documents/contractsCI/$(contractId)).data.memberId) &&
           request.resource.data.status == 'PENDING_MEMBER' &&
@@ -1362,10 +1376,34 @@ service cloud.firestore {
           request.resource.data.memberId is string &&
           request.resource.data.createdAt is timestamp
         );
-        allow update, delete: if isAdmin();
+        allow update, delete: if isFinanceWriter();
       }
     }
     
+    // Chargé de relance : rôle restreint. Dans l'interface, il ne voit les
+    // placements et les crédits qu'au calendrier, en lecture ; il ne les
+    // modifie pas.
+    function isRecoveryAgent() {
+      return isAuthenticated() && !isSuperAdmin() && (
+        request.auth.token.get('role', '') == 'AgentRecouvrement' ||
+        (exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
+         (get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('roles', []).hasAny(['AgentRecouvrement']) ||
+          get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('role', '') == 'AgentRecouvrement'))
+      );
+    }
+
+    function isFinanceWriter() {
+      return isAdmin() && !isRecoveryAgent();
+    }
+
+    // Placements et demandes : lus par les admins et par le bienfaiteur, pour
+    // ses seuls dossiers (requête filtrée sur benefactorId dans l'espace
+    // membre) ; jamais par un autre membre. Un identifiant absent se lit vide.
+    function canReadPlacementFile() {
+      return isAdmin() || (isAuthenticated() &&
+        (resource == null || isCaisseImprevueMember(resource.data.benefactorId)));
+    }
+
     // ==========================================
     // CRÉDIT SPÉCIALE - DEMANDES (CREDIT DEMANDS)
     // ==========================================
@@ -1379,7 +1417,7 @@ service cloud.firestore {
       // CRÉATION : Admin OU membre authentifié créant sa propre demande
       allow create: if (
         // Cas 1 : Admin avec validation stricte
-        isAdmin() &&
+        isFinanceWriter() &&
         request.resource.data.clientId is string &&
         request.resource.data.clientId.size() > 0 &&
         request.resource.data.clientFirstName is string &&
@@ -1423,7 +1461,7 @@ service cloud.firestore {
       );
 
       // MISE À JOUR : Admin, ou membre annulant sa propre demande PENDING
-      allow update: if isAdmin() || (
+      allow update: if isFinanceWriter() || (
         isAuthenticated() &&
         isCaisseImprevueMember(resource.data.clientId) &&
         resource.data.status == 'PENDING' &&
@@ -1431,10 +1469,15 @@ service cloud.firestore {
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
       );
 
-      // SUPPRESSION : Admin (demandes PENDING sans contrat lié) ; le superAdmin peut supprimer quel que soit le statut
-      allow delete: if (isAdmin() &&
+      // SUPPRESSION : Admin (demandes PENDING sans contrat lié, ou demande dont le
+      // contrat vient d'être supprimé : la suppression d'un contrat emporte sa
+      // demande) ; le superAdmin peut supprimer quel que soit le statut
+      allow delete: if (isFinanceWriter() &&
         resource.data.status == 'PENDING' &&
         (!('contractId' in resource.data) || resource.data.get('contractId', null) == null))
+        || (isFinanceWriter() &&
+          resource.data.get('contractId', null) is string &&
+          !exists(/databases/$(database)/documents/creditContracts/$(resource.data.contractId)))
         || isSuperAdmin();
     }
     
@@ -1446,8 +1489,8 @@ service cloud.firestore {
     match /creditContracts/{contractId} {
       allow read: if isAdmin() ||
         (isAuthenticated() && isCaisseImprevueMember(resource.data.clientId));
-      allow create: if isAdmin();
-      allow update: if isAdmin() && (
+      allow create: if isFinanceWriter();
+      allow update: if isFinanceWriter() && (
         // Transition vers DISCHARGED : motif obligatoire (10-500 car.), dischargedBy = admin, dischargedAt timestamp
         // Ou : contrat déjà DISCHARGED (mise à jour partielle ex. signedQuittanceUrl)
         (request.resource.data.status != 'DISCHARGED' ||
@@ -1474,7 +1517,7 @@ service cloud.firestore {
           request.resource.data.closedAt is timestamp))
       );
       // Suppression : admin uniquement (supprimer contrat crédit spéciale V2 — éligibilité PENDING/DRAFT + amountPaid=0 côté service)
-      allow delete: if isAdmin();
+      allow delete: if isFinanceWriter();
     }
     
     // ==========================================
@@ -1482,7 +1525,8 @@ service cloud.firestore {
     // ==========================================
     
     match /creditInstallments/{installmentId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if isFinanceWriter();
     }
 
     // ==========================================
@@ -1499,7 +1543,7 @@ service cloud.firestore {
           get(/databases/$(database)/documents/creditContracts/$(resource.data.creditId)).data.clientId
         )
       );
-      allow write: if isAdmin();
+      allow write: if isFinanceWriter();
     }
     
     // ==========================================
@@ -1507,7 +1551,8 @@ service cloud.firestore {
     // ==========================================
     
     match /creditPenalties/{penaltyId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if isFinanceWriter();
     }
     
     // ==========================================
@@ -1515,7 +1560,8 @@ service cloud.firestore {
     // ==========================================
     
     match /guarantorRemunerations/{remunerationId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if isFinanceWriter();
     }
 
     // ==========================================
@@ -1523,7 +1569,8 @@ service cloud.firestore {
     // ==========================================
     
     match /guarantorPayments/{paymentId} {
-      allow read, write: if isAdmin();
+      allow read: if isAdmin();
+      allow write: if isFinanceWriter();
     }
     
     // ==========================================
@@ -1581,8 +1628,8 @@ service cloud.firestore {
     // Utilisé par MemberActivitySummary sur /credit-speciale/demandes/[id]
     
     match /placements/{placementId} {
-      allow read: if isAdmin() || isAuthenticated();
-      allow write: if isAdmin();
+      allow read: if canReadPlacementFile();
+      allow write: if isFinanceWriter();
       
       // Commissions : lisibles par le bienfaiteur concerné (historique de ses
       // reversements dans l'espace membre) et par les admins.
@@ -1593,19 +1640,20 @@ service cloud.firestore {
             get(/databases/$(database)/documents/placements/$(placementId)).data.benefactorId
           )
         );
-        allow write: if isAdmin();
+        allow write: if isFinanceWriter();
       }
 
       // Sortie anticipée (document « current ») : enregistrée par l'admin, lue et
       // effacée avec le placement lors de sa suppression.
       match /earlyExit/{exitId} {
-        allow read, write: if isAdmin();
+        allow read: if isAdmin();
+        allow write: if isFinanceWriter();
       }
     }
 
     match /placementDemands/{demandId} {
-      allow read: if isAdmin() || isAuthenticated();
-      allow write: if isAdmin();
+      allow read: if canReadPlacementFile();
+      allow write: if isFinanceWriter();
     }
     
     // ==========================================

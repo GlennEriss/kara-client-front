@@ -1,6 +1,7 @@
 import { ICreditPaymentRepository, CreditPaymentFilters, CreditPaymentStats } from "./ICreditPaymentRepository";
 import { CreditPayment } from "@/types/types";
 import { firebaseCollectionNames } from "@/constantes/firebase-collection-names";
+import { createIfAbsent } from "../shared/createWithFreeId";
 
 const getFirestore = () => import("@/firebase/firestore");
 
@@ -11,7 +12,8 @@ export class CreditPaymentRepository implements ICreditPaymentRepository {
 
     async createPayment(data: Omit<CreditPayment, 'id' | 'createdAt' | 'updatedAt'>, customId?: string): Promise<CreditPayment> {
         try {
-            const { collection, addDoc, doc, setDoc, db, serverTimestamp } = await this.firestore();
+            const sdk = await this.firestore();
+            const { collection, addDoc, db, serverTimestamp } = sdk;
 
             const cleanData: any = { ...data };
             Object.keys(cleanData).forEach((key) => {
@@ -29,9 +31,16 @@ export class CreditPaymentRepository implements ICreditPaymentRepository {
 
             let docRef;
             if (customId) {
-                // Utiliser un ID personnalisé
-                const paymentRef = doc(db, firebaseCollectionNames.creditPayments || "creditPayments", customId);
-                await setDoc(paymentRef, paymentData);
+                // L'identifiant désigne l'échéance (M1_<contrat>…) : un second
+                // versement enregistré en même temps ne remplace pas le premier.
+                await createIfAbsent(
+                    sdk,
+                    db,
+                    firebaseCollectionNames.creditPayments || "creditPayments",
+                    customId,
+                    paymentData,
+                    'Un versement est déjà enregistré pour cette échéance. Actualisez le contrat avant de recommencer.',
+                );
                 docRef = { id: customId };
             } else {
                 // Générer un ID automatique

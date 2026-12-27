@@ -1,6 +1,7 @@
 import { IPaymentCIRepository } from "./IPaymentCIRepository";
 import { PaymentCI, VersementCI } from "@/types/types";
 import { firebaseCollectionNames } from "@/constantes/firebase-collection-names";
+import { createIfMissing } from "../shared/createWithFreeId";
 
 const getFirestore = () => import("@/firebase/firestore");
 
@@ -111,26 +112,22 @@ export class PaymentCIRepository implements IPaymentCIRepository {
     }
 
     /**
-     * Crée un nouveau paiement (document mois)
+     * Crée le document du mois s'il n'existe pas encore, puis le renvoie. Deux
+     * versements saisis en même temps sur un mois neuf le créeraient chacun : le
+     * second ne doit pas remplacer le mois (et le versement) du premier.
      */
     async createPayment(contractId: string, data: Omit<PaymentCI, 'id' | 'createdAt' | 'updatedAt'>): Promise<PaymentCI> {
         try {
-            const { doc, setDoc, db, serverTimestamp } = await this.firestore();
+            const sdk = await this.firestore();
+            const { db, serverTimestamp } = sdk;
 
-            const paymentId = `month-${data.monthIndex}`;
-            const paymentRef = doc(
+            await createIfMissing(
+                sdk,
                 db,
-                firebaseCollectionNames.contractsCI || "contractsCI",
-                contractId,
-                "payments",
-                paymentId
+                `${firebaseCollectionNames.contractsCI || "contractsCI"}/${contractId}/payments`,
+                `month-${data.monthIndex}`,
+                { ...data, createdAt: serverTimestamp(), updatedAt: serverTimestamp() },
             );
-
-            await setDoc(paymentRef, {
-                ...data,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-            });
 
             // Récupérer le paiement créé
             const createdPayment = await this.getPaymentByMonth(contractId, data.monthIndex);

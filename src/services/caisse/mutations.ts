@@ -315,6 +315,13 @@ async function pay(input: { contractId: string; dueMonthIndex: number; memberId:
   }
 
   if (!payment) throw new Error('Échéance introuvable')
+  // Caisse standard : la mensualité est fixe, une échéance réglée ne reçoit plus
+  // de versement, il serait compté deux fois (le numéro du mois se saisit
+  // librement sur mobile). Libre et journalière cumulent leurs dépôts.
+  const fixedMonthly = ['STANDARD', 'STANDARD_CHARITABLE'].includes((contract as any).caisseType || 'STANDARD')
+  if (fixedMonthly && payment.status === 'PAID') {
+    throw new Error(`L'échéance M${Number(input.dueMonthIndex) + 1} est déjà payée : corrigez sa contribution au lieu d'en ajouter une.`)
+  }
 
   const now = input.paidAt ? new Date(input.paidAt) : new Date()
   const actualToday = new Date() // Date actuelle réelle
@@ -444,7 +451,7 @@ async function pay(input: { contractId: string; dueMonthIndex: number; memberId:
       hasProof: !!contrib.proofUrl
     })
     const existing = Array.isArray(payment.contribs) ? payment.contribs : []
-    paymentUpdates.contribs = [...existing, contrib]
+    paymentUpdates.contribs = [...existing, stripUndefined(contrib)] // Firestore refuse undefined, même imbriqué (versement sans preuve)
     console.log('📦 [pay] Total contribs après ajout:', paymentUpdates.contribs.length)
   }
   // Statut payé si objectif atteint

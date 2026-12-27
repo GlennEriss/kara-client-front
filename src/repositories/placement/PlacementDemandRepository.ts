@@ -1,6 +1,7 @@
 import { IPlacementDemandRepository } from "./IPlacementDemandRepository";
 import { PlacementDemand, PlacementDemandFilters, PlacementDemandStats } from "@/types/types";
 import { firebaseCollectionNames } from "@/constantes/firebase-collection-names";
+import { createWithFreeId } from "../shared/createWithFreeId";
 
 const getFirestore = () => import("@/firebase/firestore");
 
@@ -10,7 +11,8 @@ export class PlacementDemandRepository implements IPlacementDemandRepository {
 
     async createDemand(data: Omit<PlacementDemand, 'id' | 'createdAt' | 'updatedAt'>, customId?: string): Promise<PlacementDemand> {
         try {
-            const { collection, doc, setDoc, db, serverTimestamp } = await this.firestore();
+            const sdk = await this.firestore();
+            const { collection, doc, setDoc, db, serverTimestamp } = sdk;
 
             const cleanData: any = { ...data };
             Object.keys(cleanData).forEach((key) => {
@@ -19,15 +21,17 @@ export class PlacementDemandRepository implements IPlacementDemandRepository {
                 }
             });
 
-            // Utiliser l'ID personnalisé si fourni, sinon générer un ID automatique
-            const demandId = customId || doc(collection(db, firebaseCollectionNames.placementDemands || "placementDemands")).id;
-            const demandRef = doc(db, firebaseCollectionNames.placementDemands || "placementDemands", demandId);
+            const collectionName = firebaseCollectionNames.placementDemands || "placementDemands";
+            const payload = { ...cleanData, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
 
-            await setDoc(demandRef, {
-                ...cleanData,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-            });
+            // ID lisible : jamais écrasé si une demande du même membre a été créée la même minute.
+            let demandId: string;
+            if (customId) {
+                demandId = await createWithFreeId(sdk, db, collectionName, customId, payload);
+            } else {
+                demandId = doc(collection(db, collectionName)).id;
+                await setDoc(doc(db, collectionName, demandId), payload);
+            }
 
             const created = await this.getDemandById(demandId);
             if (!created) {

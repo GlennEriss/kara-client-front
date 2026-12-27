@@ -35,6 +35,7 @@ import {
 import { getCreditPaymentDeletionBlocker } from "@/utils/credit-payment-deletion";
 import { buildWriteOffAmounts, canWriteOffContract, computeWriteOffLoss, isCreditContractEnded } from "@/utils/credit-write-off";
 import { computeMissedEarningsBalance, computePostTermPenaltyBalance, simpleCreditPlannedInstallments, simpleCreditRemainingAmount } from "@/utils/credit-losses";
+import { simpleCreditTermsError } from "@/utils/simple-credit-terms";
 import { getMonthPenaltyReferenceDate } from "@/utils/credit-penalty-due-date";
 import { WEEKLY_CREDIT_MAX_WEEKS, applyShopPartnerTerms, clampShopCreditInstallments, getWeeklyCreditStartDate, isFlatCredit, isWeeklyCredit, splitFlatInstallments } from "@/utils/credit-weekly";
 import { getCreditPeriodDueDate, getCreditPeriodIndex } from '@/utils/credit-periods';
@@ -387,9 +388,13 @@ export class CreditSpecialeService implements ICreditSpecialeService {
      */
     private async cascadeDeleteCreditContract(contractId: string): Promise<void> {
         const C = firebaseCollectionNames;
-        await this.deleteAllWhere(C.creditInstallments || "creditInstallments", "contractId", contractId);
-        await this.deleteAllWhere(C.creditPayments || "creditPayments", "contractId", contractId);
-        await this.deleteAllWhere(C.creditPenalties || "creditPenalties", "contractId", contractId);
+        // Échéances, versements et pénalités portent `creditId` : les chercher
+        // par `contractId` seul les laissait orphelins après la suppression.
+        // `contractId` reste couvert pour d'éventuelles fiches plus anciennes.
+        for (const colName of [C.creditInstallments || "creditInstallments", C.creditPayments || "creditPayments", C.creditPenalties || "creditPenalties"]) {
+            await this.deleteAllWhere(colName, "creditId", contractId);
+            await this.deleteAllWhere(colName, "contractId", contractId);
+        }
         await this.deleteAllWhere(C.guarantorRemunerations || "guarantorRemunerations", "creditId", contractId);
         await this.deleteAllWhere(C.guarantorPayments || "guarantorPayments", "creditId", contractId);
 
@@ -429,6 +434,19 @@ export class CreditSpecialeService implements ICreditSpecialeService {
     }
 
     async updateDemandStatus(id: string, status: CreditDemandStatus, adminId: string, comments?: string, amount?: number, monthlyPaymentAmount?: number): Promise<CreditDemand | null> {
+        // Approbation et rejet ne portent que sur une demande en attente ; la
+        // réouverture, que sur une demande rejetée. Une demande qui a son
+        // contrat garde son statut.
+        const current = await this.creditDemandRepository.getDemandById(id);
+        if (!current) throw new Error('Demande introuvable');
+        if (current.contractId) throw new Error('Cette demande a déjà son contrat : son statut ne change plus.');
+        if ((status === 'APPROVED' || status === 'REJECTED') && current.status !== 'PENDING') {
+            throw new Error('Seule une demande en attente peut être approuvée ou rejetée');
+        }
+        if (status === 'PENDING' && current.status !== 'REJECTED') {
+            throw new Error('Seules les demandes rejetées peuvent être réouvertes');
+        }
+
         const demand = await this.creditDemandRepository.updateDemand(id, {
             status,
             updatedBy: adminId,
@@ -521,6 +539,10 @@ export class CreditSpecialeService implements ICreditSpecialeService {
         if (demand.contractId) {
             throw new Error('Un contrat a déjà été créé pour cette demande');
         }
+
+        // Fixe / aide : le total saisi devient le reste dû, il doit suivre le taux et les limites du type.
+        const simpleTermsError = simpleCreditTermsError(demand.creditType, simulationData);
+        if (simpleTermsError) throw new Error(simpleTermsError);
 
         // Reprise d'un crédit aide transformé : même montant que le reste dû, pas de décaissement.
         const takeover = demand.takeover;
@@ -1738,7 +1760,9 @@ export class CreditSpecialeService implements ICreditSpecialeService {
             amountPaid: totalPaid,
             amountRemaining: Math.round(totalRemaining),
             status: newStatus,
-            nextDueAt: shouldTransformAideToSpeciale ? undefined : nextDueAt,
+            // Plus d'échéance (soldé, ou aide transformée) : null efface l'ancienne date,
+            // undefined serait ignoré par Firestore et la laisserait en place.
+            nextDueAt: (shouldTransformAideToSpeciale ? null : nextDueAt ?? null) as Date | undefined,
             ...(isAutoDischargeTransition
                 ? {
                     dischargeMotif: 'Contrat soldé automatiquement après remboursement complet',

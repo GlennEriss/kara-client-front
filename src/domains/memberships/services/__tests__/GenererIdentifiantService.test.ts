@@ -9,6 +9,8 @@ import type { User } from '@/types/types'
 const mockGetUserById = vi.fn()
 vi.mock('@/db/user.db', () => ({
   getUserById: (id: string) => mockGetUserById(id),
+  getUsersByIds: vi.fn(async () => new Map()),
+  getUsersByMatricules: vi.fn(async () => new Map()),
 }))
 
 function createMockUser(overrides: Partial<User> = {}): User {

@@ -3,6 +3,7 @@ import { isCreditContractEnded } from '@/utils/credit-write-off';
 import { ICreditContractRepository, CreditContractFilters, CreditContractStats } from "./ICreditContractRepository";
 import { CreditContract } from "@/types/types";
 import { firebaseCollectionNames } from "@/constantes/firebase-collection-names";
+import { createWithFreeId } from "../shared/createWithFreeId";
 
 const getFirestore = () => import("@/firebase/firestore");
 
@@ -102,22 +103,24 @@ export class CreditContractRepository implements ICreditContractRepository {
 
     async createContract(data: Omit<CreditContract, 'id' | 'createdAt' | 'updatedAt'>, customId?: string): Promise<CreditContract> {
         try {
-            const { collection, doc, setDoc, db, serverTimestamp } = await this.firestore();
+            const sdk = await this.firestore();
+            const { collection, doc, setDoc, db, serverTimestamp } = sdk;
+            const collectionName = firebaseCollectionNames.creditContracts || "creditContracts";
 
             const cleanData = sanitizeFirestoreData(data);
 
             // Utiliser l'ID personnalisé si fourni, sinon générer un ID automatique
-            const contractId = customId || doc(collection(db, firebaseCollectionNames.creditContracts || "creditContracts")).id;
-            const contractRef = doc(db, firebaseCollectionNames.creditContracts || "creditContracts", contractId);
+            let contractId = customId || doc(collection(db, collectionName)).id;
+            const payload = { ...cleanData, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
 
             if (cleanData.groupProject) {
                 const createLinkedCreditRecord = this.createLinked;
                 await createLinkedCreditRecord('creditContracts', contractId, cleanData);
-            } else await setDoc(contractRef, {
-                ...cleanData,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-            });
+            } else if (customId) {
+                // Deux contrats du même membre dans la même minute : le second
+                // prend un identifiant libre au lieu d'écraser le premier.
+                contractId = await createWithFreeId(sdk, db, collectionName, customId, payload);
+            } else await setDoc(doc(db, collectionName, contractId), payload);
 
             const created = await this.getContractById(contractId);
             if (!created) {

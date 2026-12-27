@@ -14,7 +14,7 @@ import { useAuth } from '@/hooks/useAuth'
 import { useCreditDemandMutations } from '@/hooks/useCreditSpeciale'
 import WrittenOffCreditWarning from './WrittenOffCreditWarning'
 import ShopPurchaseFields from './ShopPurchaseFields'
-import { useAllMembers } from '@/hooks/useMembers'
+import { useMemberPicker, type PickableMember } from '@/hooks/useMemberPicker'
 import { getUserById } from '@/db/user.db'
 import { UNKNOWN_USER_MATRICULE } from '@/domains/financial/caisse-imprevue/import/unknownUser'
 import { creditDemandDefaultValues, creditDemandFormSchema, type CreditDemandFormInput } from '@/schemas/credit-speciale.schema'
@@ -56,10 +56,8 @@ export default function CreateCreditDemandModal({
   onCreated,
 }: CreateCreditDemandModalProps) {
   const { create } = useCreditDemandMutations()
-  const { data: membersData } = useAllMembers({}, 1, 1000)
   const [prefilledGuarantor, setPrefilledGuarantor] = useState<Member | null>(null)
   const suppliedMembers = [initialClient, prefilledGuarantor].filter((m): m is Member => !!m)
-  const members = [...suppliedMembers, ...(membersData?.data || []).filter(m => !suppliedMembers.some(s => s.id === m.id))]
   
   const [selectedClientId, setSelectedClientId] = useState<string | undefined>(initialClientId)
   const [selectedGuarantorId, setSelectedGuarantorId] = useState<string | undefined>()
@@ -127,19 +125,13 @@ export default function CreateCreditDemandModal({
   const [clientSearch, setClientSearch] = useState('')
   const [guarantorSearch, setGuarantorSearch] = useState('')
   
-  const filteredClients = members.filter(m =>
-    (m.firstName || '').toLowerCase().includes(clientSearch.toLowerCase()) ||
-    (m.lastName || '').toLowerCase().includes(clientSearch.toLowerCase()) ||
-    (m.matricule || '').toLowerCase().includes(clientSearch.toLowerCase())
-  ).slice(0, 10)
-  
-  const filteredGuarantors = members.filter(m =>
-    m.id !== selectedClientId && (
-      (m.firstName || '').toLowerCase().includes(guarantorSearch.toLowerCase()) ||
-      (m.lastName || '').toLowerCase().includes(guarantorSearch.toLowerCase()) ||
-      (m.matricule || '').toLowerCase().includes(guarantorSearch.toLowerCase())
-    )
-  ).slice(0, 10)
+  // Recherche sur toute la base (Algolia, matricule exact) : plus de limite aux
+  // 1 000 premiers membres chargés dans la page.
+  const { data: clientResults = [] } = useMemberPicker(clientSearch)
+  const { data: guarantorResults = [] } = useMemberPicker(guarantorSearch)
+  const filteredClients = clientResults.slice(0, 10)
+  const filteredGuarantors = guarantorResults.filter(m => m.id !== selectedClientId).slice(0, 10)
+  const members: PickableMember[] = [...suppliedMembers, ...clientResults, ...guarantorResults]
 
 
   // Mettre à jour le formulaire quand un client est sélectionné
@@ -176,7 +168,6 @@ export default function CreateCreditDemandModal({
     setLoadingUnknownGuarantor(true)
     try {
       const unknown =
-        members.find((m) => m.id === UNKNOWN_USER_MATRICULE || m.matricule === UNKNOWN_USER_MATRICULE) ??
         (await getUserById(UNKNOWN_USER_MATRICULE))
       if (!unknown) {
         toast.error(`Membre INCONNU introuvable (matricule ${UNKNOWN_USER_MATRICULE})`)

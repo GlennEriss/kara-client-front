@@ -164,6 +164,26 @@ export class PlacementService {
     return value
   }
 
+  /** Sans mode connu, aucun échéancier ne serait généré au contrat signé. */
+  private validatePayoutMode(value: unknown): PayoutMode {
+    if (value !== 'MonthlyCommission_CapitalEnd' && value !== 'CapitalPlusCommission_End') {
+      throw new Error('Mode de versement inconnu : commission mensuelle + capital à la fin, ou capital + commissions à la fin')
+    }
+    return value
+  }
+
+  /**
+   * Une décision (acceptation ou refus) ne porte que sur une demande en
+   * attente : une demande déjà acceptée, refusée ou convertie garde son statut.
+   */
+  private async assertPendingDemand(demandId: string): Promise<void> {
+    const demand = await this.getDemandById(demandId)
+    if (!demand) throw new Error('Demande introuvable')
+    if (demand.status !== 'PENDING') {
+      throw new Error('Seule une demande en attente peut être acceptée ou refusée')
+    }
+  }
+
   private validatePlacementPeriod(value: unknown): number {
     if (typeof value !== 'number' || !Number.isFinite(value) || !Number.isInteger(value)) {
       throw new Error('La durée doit être un nombre entier de mois')
@@ -239,13 +259,14 @@ export class PlacementService {
     const amount = this.validatePlacementAmount(data.amount)
     const rate = this.validatePlacementRate(data.rate)
     const periodMonths = this.validatePlacementPeriod(data.periodMonths)
+    const payoutMode = this.validatePayoutMode(data.payoutMode)
     // Tout nouveau placement est à terme échu. La convention est figée sur le
     // document : les placements antérieurs conservent leur échéancier.
     const convention: PlacementCommissionConvention = 'arrears'
     const dates = this.computeDates({
       startDate: data.startDate,
       periodMonths,
-      payoutMode: data.payoutMode,
+      payoutMode,
       convention,
       firstCommissionDate: data.firstCommissionDate,
     })
@@ -287,6 +308,7 @@ export class PlacementService {
       amount,
       rate,
       periodMonths,
+      payoutMode,
       status: 'Draft',
       createdBy: adminId,
       updatedBy: adminId,
@@ -347,6 +369,7 @@ export class PlacementService {
     const periodMonths = data.periodMonths !== undefined
       ? this.validatePlacementPeriod(data.periodMonths)
       : undefined
+    if (data.payoutMode !== undefined) this.validatePayoutMode(data.payoutMode)
     const existing = await this.placementRepository.getById(id)
     if (!existing) throw new Error('Placement introuvable')
     assertContractUnlocked(isPlacementLocked(existing.status))
@@ -1643,6 +1666,7 @@ export class PlacementService {
   // ==================== DEMANDES ====================
 
   async createDemand(data: Omit<PlacementDemand, 'id' | 'createdAt' | 'updatedAt'>, adminId: string): Promise<PlacementDemand> {
+    this.validatePayoutMode(data.payoutMode);
     // Générer l'ID au format: MK_DEMANDE_PL_{matriculeBienfaiteur}_{date}_{heure}
     let matriculeFormatted = "0000";
     let benefactorName = "Bienfaiteur inconnu";
@@ -1725,6 +1749,8 @@ export class PlacementService {
   }
 
   async approveDemand(demandId: string, adminId: string, reason: string): Promise<PlacementDemand | null> {
+    await this.assertPendingDemand(demandId);
+
     // Récupérer le nom de l'admin
     const admin = await this.adminRepository.getAdminById(adminId);
     const adminName = admin ? `${admin.firstName || ''} ${admin.lastName || ''}`.trim() : adminId;
@@ -1804,6 +1830,8 @@ export class PlacementService {
   }
 
   async rejectDemand(demandId: string, adminId: string, reason: string): Promise<PlacementDemand | null> {
+    await this.assertPendingDemand(demandId);
+
     // Récupérer le nom de l'admin
     const admin = await this.adminRepository.getAdminById(adminId);
     const adminName = admin ? `${admin.firstName || ''} ${admin.lastName || ''}`.trim() : adminId;
@@ -1974,10 +2002,11 @@ export class PlacementService {
       benefactorName: demand.benefactorName,
       benefactorPhone: demand.benefactorPhone,
       urgentContact: demand.urgentContact,
-      amount: placementData?.amount || demand.amount,
-      rate: placementData?.rate || demand.rate,
-      periodMonths: placementData?.periodMonths || demand.periodMonths,
-      payoutMode: placementData?.payoutMode || demand.payoutMode,
+      // `??` et non `||` : un taux de 0 % choisi à la conversion est conservé.
+      amount: placementData?.amount ?? demand.amount,
+      rate: placementData?.rate ?? demand.rate,
+      periodMonths: placementData?.periodMonths ?? demand.periodMonths,
+      payoutMode: placementData?.payoutMode ?? demand.payoutMode,
       // Le début du placement est la date souhaitée de la demande, et rien
       // d'autre : aucun override par l'appelant. La remise des fonds est un
       // événement opérationnel distinct, conservé dans `handoverDate`, et ne

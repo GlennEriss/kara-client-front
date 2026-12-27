@@ -22,9 +22,11 @@ import {
   serverTimestamp,
   getCountFromServer,
   Timestamp,
+  runTransaction,
 } from '@/firebase/firestore'
 import { firebaseCollectionNames } from '@/constantes/firebase-collection-names'
 import { generateAllDemandSearchableTexts } from '@/utils/demandSearchableText'
+import { createWithFreeId } from '@/repositories/shared/createWithFreeId'
 import type { IDemandCIRepository } from './IDemandCIRepository'
 import type {
   CaisseImprevueDemand,
@@ -44,7 +46,7 @@ import type {
   DemandStats,
 } from '../entities/demand-filters.types'
 
-const DemandCIRepositoryFirestore = { db, collection, query, where, orderBy, fbLimit, startAfter, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, getCountFromServer, Timestamp }
+const DemandCIRepositoryFirestore = { db, collection, query, where, orderBy, fbLimit, startAfter, getDocs, doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp, getCountFromServer, Timestamp, runTransaction }
 
 export class DemandCIRepository implements IDemandCIRepository {
   private static instance: DemandCIRepository
@@ -492,11 +494,11 @@ export class DemandCIRepository implements IDemandCIRepository {
     data: CreateCaisseImprevueDemandInput,
     memberMatricule: string
   ): Promise<CaisseImprevueDemand> {
-    const { db, doc, setDoc, serverTimestamp } = this.firestore
+    const { db, serverTimestamp } = this.firestore
 
     try {
       // Générer l'ID standardisé
-      const demandId = this.generateDemandId(memberMatricule)
+      const baseDemandId = this.generateDemandId(memberMatricule)
 
       // Générer les 3 variantes searchableText pour recherche flexible (nom, prénom ou matricule en premier)
       const searchableTexts = generateAllDemandSearchableTexts(
@@ -508,7 +510,7 @@ export class DemandCIRepository implements IDemandCIRepository {
       // Préparer les données avec traçabilité
       const demandData: any = {
         ...data,
-        id: demandId,
+        id: baseDemandId,
         ...searchableTexts,
         status: 'PENDING' as CaisseImprevueDemandStatus,
         priority: this.getStatusPriority('PENDING'),
@@ -523,9 +525,10 @@ export class DemandCIRepository implements IDemandCIRepository {
         }
       })
 
-      // Utiliser setDoc avec l'ID explicite (pas addDoc)
-      const demandRef = doc(db, this.collectionName, demandId)
-      await setDoc(demandRef, demandData)
+      // Identifiant lisible (matricule, minute) : deux demandes du même membre la
+      // même minute prennent un identifiant libre au lieu de s'écraser ; le champ
+      // `id` suit l'identifiant retenu.
+      const demandId = await createWithFreeId(this.firestore as any, db, this.collectionName, baseDemandId, (id) => ({ ...demandData, id }))
 
       // Récupérer la demande créée
       const created = await this.getById(demandId)

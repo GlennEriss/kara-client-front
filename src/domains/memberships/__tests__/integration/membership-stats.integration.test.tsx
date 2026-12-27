@@ -102,6 +102,14 @@ function createMockMember(overrides: Partial<MemberWithSubscription> = {}): Memb
   } as MemberWithSubscription
 }
 
+// Valeur d'une carte : le titre et le nombre sont deux <p> voisins. Les mêmes
+// libellés et nombres reviennent dans les barres de répartition, d'où ce ciblage.
+const cardValue = (title: string) =>
+  screen
+    .getAllByText(title, { selector: 'p' })
+    .find((el) => el.nextElementSibling?.tagName === 'P')
+    ?.nextElementSibling?.textContent
+
 describe('Membership Stats - Tests d\'intégration', () => {
   let queryClient: QueryClient
 
@@ -123,93 +131,44 @@ describe('Membership Stats - Tests d\'intégration', () => {
 
   describe('INT-STATS-01: Affichage des stats depuis useMembershipsListV2', () => {
     it('devrait afficher toutes les métriques de base', async () => {
-      const mockStats = createMockStats()
+      render(<MembershipsListStats stats={createMockStats()} />, { wrapper })
 
-      render(<MembershipsListStats stats={mockStats} />, { wrapper })
-
-      await waitFor(() => {
-        expect(screen.getByText(/TOTAL/i)).toBeInTheDocument()
-        expect(screen.getByText('100')).toBeInTheDocument()
-      })
-
-      expect(screen.getByText(/ACTIFS/i)).toBeInTheDocument()
-      expect(screen.getByText('70')).toBeInTheDocument()
-
-      expect(screen.getByText(/EXPIRÉS/i)).toBeInTheDocument()
-      expect(screen.getByText('20')).toBeInTheDocument()
-
-      expect(screen.getByText(/HOMMES/i)).toBeInTheDocument()
-      expect(screen.getByText('60')).toBeInTheDocument()
-
-      expect(screen.getByText(/FEMMES/i)).toBeInTheDocument()
-      expect(screen.getByText('40')).toBeInTheDocument()
+      await waitFor(() => expect(cardValue('Total')).toBe('100'))
+      expect(cardValue('Actifs')).toBe('70')
+      expect(cardValue('Expirés')).toBe('20')
+      expect(cardValue('Hommes')).toBe('60')
+      expect(cardValue('Femmes')).toBe('40')
     })
   })
 
   describe('INT-STATS-02: Affichage correct de toutes les métriques', () => {
     it('devrait afficher Total, Actifs, Expirés, Hommes, Femmes avec leurs valeurs', async () => {
-      const mockStats = createMockStats({
-        total: 250,
-        active: 180,
-        expired: 50,
-        noSub: 20,
-        men: 150,
-        women: 100,
-      })
+      const mockStats = createMockStats({ total: 250, active: 180, expired: 50, noSub: 20, men: 150, women: 100 })
 
       render(<MembershipsListStats stats={mockStats} />, { wrapper })
 
-      await waitFor(() => {
-        // Vérifier Total
-        const totalCard = screen.getByText(/TOTAL/i).closest('.group')
-        expect(totalCard).toBeInTheDocument()
-        expect(screen.getByText('250')).toBeInTheDocument()
-
-        // Vérifier Actifs
-        expect(screen.getByText(/ACTIFS/i)).toBeInTheDocument()
-        expect(screen.getByText('180')).toBeInTheDocument()
-
-        // Vérifier Expirés
-        expect(screen.getByText(/EXPIRÉS/i)).toBeInTheDocument()
-        expect(screen.getByText('50')).toBeInTheDocument()
-
-        // Vérifier Hommes
-        expect(screen.getByText(/HOMMES/i)).toBeInTheDocument()
-        expect(screen.getByText('150')).toBeInTheDocument()
-
-        // Vérifier Femmes
-        expect(screen.getByText(/FEMMES/i)).toBeInTheDocument()
-        expect(screen.getByText('100')).toBeInTheDocument()
-      })
+      await waitFor(() => expect(cardValue('Total')).toBe('250'))
+      expect(cardValue('Actifs')).toBe('180')
+      expect(cardValue('Expirés')).toBe('50')
+      expect(cardValue('Hommes')).toBe('150')
+      expect(cardValue('Femmes')).toBe('100')
     })
   })
 
   describe('INT-STATS-03: Calcul correct des pourcentages', () => {
     it('devrait afficher les pourcentages corrects pour chaque métrique', async () => {
-      const mockStats = createMockStats({
-        total: 200,
-        active: 120,
-        expired: 60,
-        noSub: 20,
-        activePercentage: 60,
-        expiredPercentage: 30,
-        noSubPercentage: 10,
-        men: 100,
-        women: 100,
-        menPercentage: 50,
-        womenPercentage: 50,
-      })
+      const mockStats = createMockStats({ total: 200, active: 120, expired: 60, noSub: 20, men: 100, women: 100 })
 
       render(<MembershipsListStats stats={mockStats} />, { wrapper })
 
-      await waitFor(() => {
-        // Vérifier que les pourcentages sont affichés (format: "60%")
-        const percentageElements = screen.getAllByText(/\d+%/)
-        expect(percentageElements.length).toBeGreaterThan(0)
-
-        // Vérifier que le pourcentage d'actifs est visible
-        expect(screen.getByText('60%')).toBeInTheDocument()
-      })
+      // Les barres de répartition décrivent chaque part en pourcentage du total.
+      const bars = await screen.findAllByRole('img')
+      const labels = bars.map((bar) => bar.getAttribute('aria-label'))
+      expect(labels[0]).toContain('Actifs : 120 (60 %)')
+      expect(labels[0]).toContain('Expirés : 60 (30 %)')
+      expect(labels[0]).toContain('Sans abonnement : 20 (10 %)')
+      expect(labels[1]).toContain('Hommes : 100 (50 %)')
+      expect(labels[1]).toContain('Femmes : 100 (50 %)')
     })
 
     it('devrait gérer les cas où total = 0', async () => {
@@ -239,29 +198,12 @@ describe('Membership Stats - Tests d\'intégration', () => {
     })
   })
 
-  describe('INT-STATS-04: Navigation carrousel des stats', () => {
-    it('devrait permettre de naviguer avec les boutons précédent/suivant', async () => {
-      const mockStats = createMockStats()
+  describe('INT-STATS-04: Cartes et répartitions', () => {
+    it('devrait afficher les répartitions par abonnement et par genre', async () => {
+      render(<MembershipsListStats stats={createMockStats()} />, { wrapper })
 
-      render(<MembershipsListStats stats={mockStats} />, { wrapper })
-
-      await waitFor(() => {
-        expect(screen.getByText(/TOTAL/i)).toBeInTheDocument()
-      })
-
-      // Trouver les boutons de navigation (ils n'ont pas de label accessible)
-      const buttons = screen.getAllByRole('button')
-      const navigationButtons = buttons.filter((btn) => {
-        const svg = btn.querySelector('svg')
-        return svg && (svg.getAttribute('class')?.includes('chevron') || svg.innerHTML.includes('chevron'))
-      })
-
-      // Il devrait y avoir au moins 2 boutons (précédent et suivant)
-      expect(navigationButtons.length).toBeGreaterThanOrEqual(2)
-
-      // Le premier bouton (précédent) devrait être désactivé au début
-      const prevButton = navigationButtons[0]
-      expect(prevButton).toHaveAttribute('disabled')
+      expect(await screen.findByText("Statut d'abonnement")).toBeInTheDocument()
+      expect(screen.getByText('Répartition par genre')).toBeInTheDocument()
     })
 
     it('devrait permettre le drag/swipe sur mobile', async () => {
@@ -349,8 +291,8 @@ describe('Membership Stats - Tests d\'intégration', () => {
         // Vérifier que le hook a été appelé avec fetchGlobal
         expect(mockUseMembershipStats).toHaveBeenCalledWith({ fetchGlobal: true })
         // Vérifier que les stats sont affichées
-        expect(screen.getByText('500')).toBeInTheDocument()
-        expect(screen.getByText('350')).toBeInTheDocument()
+        expect(cardValue('Total')).toBe('500')
+        expect(cardValue('Actifs')).toBe('350')
       })
     })
 
@@ -395,7 +337,7 @@ describe('Membership Stats - Tests d\'intégration', () => {
       render(<TestComponent />, { wrapper })
 
       await waitFor(() => {
-        expect(screen.getByText('4')).toBeInTheDocument() // Total
+        expect(cardValue('Total')).toBe('4')
         expect(calculatedStats).not.toBeNull()
         expect(calculatedStats?.total).toBe(4)
         expect(calculatedStats?.men).toBe(2)
@@ -412,16 +354,16 @@ describe('Membership Stats - Tests d\'intégration', () => {
       const { rerender } = render(<MembershipsListStats stats={initialStats} />, { wrapper })
 
       await waitFor(() => {
-        expect(screen.getByText('100')).toBeInTheDocument()
-        expect(screen.getByText('70')).toBeInTheDocument()
+        expect(cardValue('Total')).toBe('100')
+        expect(cardValue('Actifs')).toBe('70')
       })
 
       // Simuler un changement de tab qui met à jour les stats
       rerender(<MembershipsListStats stats={updatedStats} />)
 
       await waitFor(() => {
-        expect(screen.getByText('150')).toBeInTheDocument()
-        expect(screen.getByText('120')).toBeInTheDocument()
+        expect(cardValue('Total')).toBe('150')
+        expect(cardValue('Actifs')).toBe('120')
       })
     })
   })

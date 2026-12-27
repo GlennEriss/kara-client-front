@@ -22,12 +22,14 @@ vi.mock('@/utils/pdfGenerator')
 vi.mock('@/services/notifications/NotificationService', () => ({
   NotificationService: vi.fn().mockImplementation(() => ({
     createNotification: vi.fn().mockResolvedValue(undefined),
+    notifyMember: vi.fn().mockResolvedValue(undefined),
   })),
 }))
 vi.mock('@/factories/ServiceFactory', () => ({
   ServiceFactory: {
     getNotificationService: vi.fn(() => ({
       createNotification: vi.fn().mockResolvedValue(undefined),
+      notifyMember: vi.fn().mockResolvedValue(undefined),
     })),
   },
 }))

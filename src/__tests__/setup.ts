@@ -41,8 +41,16 @@ vi.mock('@/firebase/firestore', async () => ({
   db: {},
 }));
 
+// Auth simulée : aucun utilisateur connecté. onAuthStateChanged(auth, …) du SDK
+// délègue à auth.onAuthStateChanged ; useAuth s'en sert dans de nombreux hooks.
 vi.mock('@/firebase/auth', () => ({
-  auth: {},
+  auth: {
+    currentUser: null,
+    onAuthStateChanged: (next: unknown) => {
+      if (typeof next === 'function') next(null);
+      return () => {};
+    },
+  },
 }));
 
 vi.mock('@/firebase/storage', async () => ({

@@ -1,8 +1,23 @@
 import { ICreditDemandRepository, CreditDemandFilters, CreditDemandStats } from "./ICreditDemandRepository";
 import { CreditDemand } from "@/types/types";
 import { firebaseCollectionNames } from "@/constantes/firebase-collection-names";
+import { createWithFreeId } from "../shared/createWithFreeId";
 
 const getFirestore = () => import("@/firebase/firestore");
+
+/**
+ * Dates facultatives lues telles que Firestore les rend (Timestamp) : sans
+ * conversion, `approvedAt` arrivait illisible et la date de remise proposée à
+ * la création du contrat restait vide.
+ */
+const toOptionalDate = (value: unknown): Date | undefined => {
+    if (!value) return undefined;
+    if (value instanceof Date) return value;
+    const timestamp = value as { toDate?: () => Date };
+    if (typeof timestamp.toDate === 'function') return timestamp.toDate();
+    const parsed = new Date(value as string);
+    return Number.isNaN(parsed.getTime()) ? undefined : parsed;
+};
 
 export class CreditDemandRepository implements ICreditDemandRepository {
     constructor(private readonly firestore: typeof getFirestore = getFirestore, private readonly strict = false, private readonly createLinked: typeof import('@/domains/groups/project-credit-service').createLinkedCreditRecord = async (...args) => (await import('@/domains/groups/project-credit-service')).createLinkedCreditRecord(...args)) {}
@@ -11,7 +26,9 @@ export class CreditDemandRepository implements ICreditDemandRepository {
 
     async createDemand(data: Omit<CreditDemand, 'id' | 'createdAt' | 'updatedAt'>, customId?: string): Promise<CreditDemand> {
         try {
-            const { collection, doc, setDoc, db, serverTimestamp } = await this.firestore();
+            const sdk = await this.firestore();
+            const { collection, doc, setDoc, db, serverTimestamp } = sdk;
+            const collectionName = firebaseCollectionNames.creditDemands || "creditDemands";
 
             const cleanData: any = { ...data };
             Object.keys(cleanData).forEach((key) => {
@@ -21,17 +38,17 @@ export class CreditDemandRepository implements ICreditDemandRepository {
             });
 
             // Utiliser l'ID personnalisé si fourni, sinon générer un ID automatique
-            const demandId = customId || doc(collection(db, firebaseCollectionNames.creditDemands || "creditDemands")).id;
-            const demandRef = doc(db, firebaseCollectionNames.creditDemands || "creditDemands", demandId);
+            let demandId = customId || doc(collection(db, collectionName)).id;
+            const payload = { ...cleanData, createdAt: serverTimestamp(), updatedAt: serverTimestamp() };
 
             if (cleanData.groupProject) {
                 const createLinkedCreditRecord = this.createLinked;
                 await createLinkedCreditRecord('creditDemands', demandId, cleanData);
-            } else await setDoc(demandRef, {
-                ...cleanData,
-                createdAt: serverTimestamp(),
-                updatedAt: serverTimestamp(),
-            });
+            } else if (customId) {
+                // Deux demandes du même membre dans la même minute : la seconde
+                // prend un identifiant libre au lieu d'écraser la première.
+                demandId = await createWithFreeId(sdk, db, collectionName, customId, payload);
+            } else await setDoc(doc(db, collectionName, demandId), payload);
 
             const created = await this.getDemandById(demandId);
             if (!created) {
@@ -64,6 +81,8 @@ export class CreditDemandRepository implements ICreditDemandRepository {
                 ...(data as any),
                 createdAt: (data.createdAt as any)?.toDate ? (data.createdAt as any).toDate() : new Date(),
                 updatedAt: (data.updatedAt as any)?.toDate ? (data.updatedAt as any).toDate() : new Date(),
+                approvedAt: toOptionalDate(data.approvedAt),
+                scoreUpdatedAt: toOptionalDate(data.scoreUpdatedAt),
             } as CreditDemand;
         } catch (error) {
       if (this.strict) throw error
@@ -92,6 +111,8 @@ export class CreditDemandRepository implements ICreditDemandRepository {
                     ...(data as any),
                     createdAt: (data.createdAt as any)?.toDate ? (data.createdAt as any).toDate() : new Date(),
                     updatedAt: (data.updatedAt as any)?.toDate ? (data.updatedAt as any).toDate() : new Date(),
+                    approvedAt: toOptionalDate(data.approvedAt),
+                    scoreUpdatedAt: toOptionalDate(data.scoreUpdatedAt),
                 } as CreditDemand);
             });
 
@@ -145,6 +166,8 @@ export class CreditDemandRepository implements ICreditDemandRepository {
                     ...(data as any),
                     createdAt: (data.createdAt as any)?.toDate ? (data.createdAt as any).toDate() : new Date(),
                     updatedAt: (data.updatedAt as any)?.toDate ? (data.updatedAt as any).toDate() : new Date(),
+                    approvedAt: toOptionalDate(data.approvedAt),
+                    scoreUpdatedAt: toOptionalDate(data.scoreUpdatedAt),
                 } as CreditDemand);
             });
 
