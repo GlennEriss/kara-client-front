@@ -400,8 +400,14 @@ service cloud.firestore {
     match /callLogs/{logId} {
       // Lecture réservée aux administrateurs
       allow read: if isAdmin();
-      // Création uniquement : un compte rendu d'appel ne se réécrit pas
-      allow create: if isAdmin();
+      // Création uniquement : un compte rendu d'appel ne se réécrit pas.
+      // L'auteur est l'admin connecté, l'heure celle du serveur, et le
+      // compte rendu désigne une personne et contient un texte.
+      allow create: if isAdmin() &&
+        request.resource.data.adminId == request.auth.uid &&
+        request.resource.data.createdAt == request.time &&
+        request.resource.data.personKey is string && request.resource.data.personKey.size() > 0 &&
+        request.resource.data.summary is string && request.resource.data.summary.size() > 0;
       allow update, delete: if false;
     }
 
@@ -411,13 +417,19 @@ service cloud.firestore {
     match /callPlans/{planId} {
       allow read: if isAdmin();
       allow create: if isSuperAdmin();
+      // Clôture par un admin : en son nom, avec un compte rendu existant
+      // de la même personne. Un appel terminé ne se rouvre pas.
       allow update: if isSuperAdmin() || (
         isAdmin() &&
         resource.data.status == 'planned' &&
         request.resource.data.status == 'completed' &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'status', 'completedAt', 'completedById', 'completedByName', 'callLogId', 'updatedAt'
-        ])
+        ]) &&
+        request.resource.data.completedById == request.auth.uid &&
+        request.resource.data.callLogId is string &&
+        exists(/databases/$(database)/documents/callLogs/$(request.resource.data.callLogId)) &&
+        get(/databases/$(database)/documents/callLogs/$(request.resource.data.callLogId)).data.personKey == resource.data.personKey
       );
       allow delete: if isSuperAdmin();
     }
