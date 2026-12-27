@@ -214,7 +214,7 @@ service cloud.firestore {
       // `starDeductions` ne porte que des dates : elle sert au calcul du solde,
       // que le membre effectue lui-même. Les motifs restent dans la
       // sous-collection, réservée aux admins.
-      allow update: if isAdmin()
+      allow update: if isFinanceWriter()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['starDeductions'])
         && request.resource.data.starDeductions is list
         && request.resource.data.starDeductions.size() <= 200;
@@ -224,7 +224,7 @@ service cloud.firestore {
       // Réservé aux admins : le membre ne voit que son solde, pas les motifs.
       match /star-adjustments/{adjustmentId} {
         allow read: if isAdmin();
-        allow create: if isAdmin()
+        allow create: if isFinanceWriter()
           && request.resource.data.delta is int
           && request.resource.data.delta < 0
           && request.resource.data.reason is string
@@ -678,7 +678,7 @@ service cloud.firestore {
                         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.matricule == resource.data.userId)
                      ));
       // Écriture : Admin uniquement
-      allow write: if isAdmin();
+      allow write: if isFinanceWriter();
     }
     
     // ==========================================
@@ -705,7 +705,7 @@ service cloud.firestore {
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('matricule', '') == request.resource.data.memberId))
       );
       // Mise à jour et suppression : Admin uniquement
-      allow update, delete: if isAdmin();
+      allow update, delete: if isFinanceWriter();
     }
     
     // ==========================================
@@ -763,8 +763,9 @@ service cloud.firestore {
     match /audit-logs/{logId} {
       // Lecture : Admin uniquement
       allow read: if isAdmin();
-      // Création : Cloud Function uniquement (pas d'auth)
-      allow create: if request.auth == null;
+      // Création : Cloud Functions seulement, par le SDK Admin qui ne passe pas
+      // par ces règles. Aucun client, même anonyme, n'écrit dans ce journal.
+      allow create: if false;
       // Mise à jour : Interdite (logs immutables)
       allow update: if false;
       // Suppression : SuperAdmin uniquement (via claim OU tableau `roles` du doc)
@@ -806,7 +807,7 @@ service cloud.firestore {
       );
       
       // CRÉATION : Admins uniquement avec validation des champs requis
-      allow create: if isAdmin() &&
+      allow create: if isFinanceWriter() &&
         // Champs obligatoires présents
         request.resource.data.keys().hasAll([
           'date',
@@ -836,7 +837,7 @@ service cloud.firestore {
         request.resource.data.recordedAt is timestamp;
       
       // MISE À JOUR : Admins uniquement (pour corrections mineures)
-      allow update: if isAdmin() &&
+      allow update: if isFinanceWriter() &&
         // Ne peut pas modifier les champs critiques
         request.resource.data.amount == resource.data.amount &&
         request.resource.data.mode == resource.data.mode &&
@@ -846,7 +847,7 @@ service cloud.firestore {
         request.resource.data.recordedBy == resource.data.recordedBy;
       
       // SUPPRESSION : Admins uniquement
-      allow delete: if isAdmin();
+      allow delete: if isFinanceWriter();
     }
     
     // ==========================================
@@ -1608,22 +1609,23 @@ service cloud.firestore {
     
     match /charity-events/{eventId} {
       allow read: if isAdmin() || isAuthenticated();
-      allow write: if isAdmin();
+      allow write: if isFinanceWriter();
       
       match /contributions/{contributionId} {
         allow read: if isAdmin() || isAuthenticated();
-        allow write: if isAdmin();
+        allow write: if isFinanceWriter();
       }
       
+      // Un membre ne lit que sa propre participation (nom, montants).
       match /participants/{participantId} {
-        allow read: if isAdmin() || isAuthenticated();
-        allow write: if isAdmin();
+        allow read: if isAdmin() || (isAuthenticated() && resource.data.memberId == request.auth.uid);
+        allow write: if isFinanceWriter();
       }
       
       // Médias d'un évènement (photos / vidéos) - onglet Médias sur /bienfaiteur/[id]
       match /media/{mediaId} {
         allow read: if isAdmin() || isAuthenticated();
-        allow write: if isAdmin();
+        allow write: if isFinanceWriter();
       }
     }
 
@@ -1642,11 +1644,17 @@ service cloud.firestore {
     // depuis la fiche évènement admin (la contribution réelle est alors créée
     // dans charity-events/{id}/contributions).
     match /charityContributions/{declarationId} {
-      allow read: if isAdmin() || isAuthenticated();
-      // Création par un membre connecté, uniquement en "pending".
-      allow create: if isAuthenticated() && request.resource.data.status == 'pending';
+      // Un membre ne lit que ses déclarations (requête filtrée sur participantId).
+      allow read: if isAdmin() || isMemberOwner(resource.data.participantId);
+      // Création par un membre connecté, uniquement en "pending", à son nom.
+      allow create: if request.resource.data.status == 'pending' && (
+        isAdmin() || (
+          isMemberOwner(request.resource.data.participantId) &&
+          request.resource.data.get('createdBy', '') == request.resource.data.participantId
+        )
+      );
       // Validation / refus réservés aux gestionnaires.
-      allow update, delete: if isAdmin();
+      allow update, delete: if isFinanceWriter();
     }
 
     // ==========================================
@@ -1702,12 +1710,12 @@ service cloud.firestore {
     }
     match /groupPayouts/{payoutId} {
       allow read: if isAdmin();
-      allow create: if isAdmin() && groupAcceptsWrites(request.resource.data.groupId);
+      allow create: if isFinanceWriter() && groupAcceptsWrites(request.resource.data.groupId);
       allow update, delete: if false;
     }
     match /groupAgreementLedgers/{groupId} {
       allow read: if isAdmin();
-      allow create, update: if isAdmin() && groupAcceptsWrites(groupId);
+      allow create, update: if isFinanceWriter() && groupAcceptsWrites(groupId);
       allow delete: if false;
     }
     match /groups/{groupId} {
@@ -1717,19 +1725,19 @@ service cloud.firestore {
         groupId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('groupIds', [])
       );
       allow list: if isAdmin();
-      allow create: if isAdmin() && !request.resource.data.get('deletionInProgress', false);
-      allow update: if isAdmin() && !resource.data.get('deletionInProgress', false) && !request.resource.data.get('deletionInProgress', false);
+      allow create: if isFinanceWriter() && !request.resource.data.get('deletionInProgress', false);
+      allow update: if isFinanceWriter() && !resource.data.get('deletionInProgress', false) && !request.resource.data.get('deletionInProgress', false);
       // La suppression et son nettoyage passent par l'API SuperAdmin.
       allow delete: if false;
       // The member API returns only the caller's agreements and whitelisted fields.
       match /agreements/{agreementId} {
         allow read: if isAdmin();
-        allow create, update: if isAdmin() && groupAcceptsWrites(groupId);
+        allow create, update: if isFinanceWriter() && groupAcceptsWrites(groupId);
         allow delete: if false;
       }
       match /agreementOperations/{operationId} {
         allow read: if isAdmin();
-        allow create: if isAdmin() && groupAcceptsWrites(groupId);
+        allow create: if isFinanceWriter() && groupAcceptsWrites(groupId);
         allow update, delete: if false;
       }
       match /contributions/{contributionId} {
@@ -1738,7 +1746,7 @@ service cloud.firestore {
           exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
           groupId in get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('groupIds', [])
         );
-        allow write: if isAdmin() && groupAcceptsWrites(groupId);
+        allow write: if isFinanceWriter() && groupAcceptsWrites(groupId);
       }
     }
     
@@ -1920,13 +1928,31 @@ service cloud.firestore {
         isAuthenticated() &&
         resource.data.status in ['published', 'poll_open', 'location_confirmed', 'completed', 'cancelled']
       );
-      // Création, suppression : admin uniquement
-      allow create, delete: if isAdmin();
+      // Création, suppression : admin uniquement (pas le chargé de relance)
+      allow create, delete: if isFinanceWriter();
+      // Compteurs mis à jour par un membre dans la transaction de son vote :
+      // +1 sur l'option choisie, -1 sur l'ancienne, +1 au total pour un
+      // premier vote, et rien d'autre.
+      function validVoteCounters() {
+        let votePath = /databases/$(database)/documents/events/$(eventId)/votes/$(request.auth.uid);
+        let before = resource.data.get('votesByOptionId', {});
+        let after = request.resource.data.get('votesByOptionId', {});
+        let hadVote = exists(votePath);
+        let newOption = getAfter(votePath).data.optionId;
+        let oldOption = hadVote ? get(votePath).data.optionId : newOption;
+        return existsAfter(votePath) &&
+          (!hadVote || newOption != oldOption) &&
+          request.resource.data.get('totalVotes', 0) == resource.data.get('totalVotes', 0) + (hadVote ? 0 : 1) &&
+          after.diff(before).affectedKeys().hasOnly([newOption, oldOption]) &&
+          after.get(newOption, 0) == before.get(newOption, 0) + 1 &&
+          (!hadVote || after.get(oldOption, 0) == before.get(oldOption, 0) - 1);
+      }
       // Mise à jour : admin toujours ; membre uniquement pour les compteurs de vote
-      allow update: if isAdmin() || (
+      allow update: if isFinanceWriter() || (
         isAuthenticated() &&
         resource.data.status == 'poll_open' &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votesByOptionId', 'totalVotes'])
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votesByOptionId', 'totalVotes']) &&
+        validVoteCounters()
       );
 
       // Votes : sous-collection events/{eventId}/votes/{memberId}
