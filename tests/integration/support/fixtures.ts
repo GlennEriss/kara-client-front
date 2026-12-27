@@ -139,6 +139,8 @@ export async function purgeTestCaisseMember() {
   const bucket = devAdminBucket()
   for (const contract of csContracts.docs) {
     await bucket.deleteFiles({ prefix: `caisse/${contract.id}/` }).catch(() => undefined)
+    // Contrat signé déposé depuis la fiche du contrat.
+    await bucket.deleteFiles({ prefix: `contracts/${contract.id}/` }).catch(() => undefined)
     await deleteDocDeep('caisseContracts', contract.id)
   }
   for (const demand of csDemands.docs) {
@@ -152,6 +154,14 @@ export async function purgeTestCaisseMember() {
   }
   await Promise.all(ciDemands.docs.map((demand) => demand.ref.delete()))
   await bucket.deleteFiles({ prefix: `contracts-ci/${id}/` }).catch(() => undefined)
+  // Fiches `documents` du membre (contrats signés CS et CI), y compris celles
+  // dont le contrat a déjà disparu.
+  const documents = await db.collection('documents').where('memberId', '==', id).get()
+  for (const document of documents.docs) {
+    const path = document.get('path')
+    if (typeof path === 'string' && path) await bucket.file(path).delete({ ignoreNotFound: true })
+    await document.ref.delete()
+  }
   const member = db.collection('users').doc(id)
   if ((await member.get()).exists) await member.update({ caisseContractIds: FieldValue.delete() })
   await deleteTraces([...csContracts.docs, ...csDemands.docs, ...ciContracts.docs, ...ciDemands.docs].map((d) => d.id))
