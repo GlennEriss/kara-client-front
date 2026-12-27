@@ -364,6 +364,20 @@ export function administrationActions(
       'Planifier la relance à la date promise (Super Admin)',
     ),
   ]
+  const targetOf = (row: Record<string, any>) => ({
+    personKey: row.personKey,
+    memberId: row.memberId,
+    groupId: row.groupId,
+    matricule: row.matricule,
+    name: row.name,
+    isGroup: !!row.isGroup,
+    product: row.product,
+    phone: row.phone,
+    whatsappNumber: row.whatsappNumber,
+    totalOverdue: row.totalOverdue || 0,
+    overdueCount: row.overdueCount || 0,
+    maxDaysOverdue: row.maxDaysOverdue || 0,
+  })
   const record = async (ctx: AdminContext, d: any) => {
     if (d.outcome === 'promesse_paiement' && !d.promiseDate)
       throw Error('Renseignez la date promise.')
@@ -396,14 +410,12 @@ export function administrationActions(
     if (d.outcome === 'promesse_paiement' && d.schedulePromise)
       await ctx.services.callPlans.createCallPlanBatch({
         scheduledDate: d.promiseDate,
+        // Seuls les champs de la personne : la ligne source (compte rendu ou
+        // appel planifié) porte aussi son statut, son historique de reports…
         targets: [
           {
-            ...ctx.row,
-            isGroup: !!ctx.row.isGroup,
+            ...targetOf(ctx.row),
             product: ctx.row.product || '',
-            totalOverdue: ctx.row.totalOverdue || 0,
-            overdueCount: ctx.row.overdueCount || 0,
-            maxDaysOverdue: ctx.row.maxDaysOverdue || 0,
             name: ctx.row.name || ctx.row.memberName || ctx.id,
             personKey: ctx.row.personKey || ctx.row.memberId || ctx.id,
           },
@@ -425,20 +437,6 @@ export function administrationActions(
       name: `${admin.firstName} ${admin.lastName}`.trim(),
     }
   }
-  const targetOf = (row: Record<string, any>) => ({
-    personKey: row.personKey,
-    memberId: row.memberId,
-    groupId: row.groupId,
-    matricule: row.matricule,
-    name: row.name,
-    isGroup: !!row.isGroup,
-    product: row.product,
-    phone: row.phone,
-    whatsappNumber: row.whatsappNumber,
-    totalOverdue: row.totalOverdue || 0,
-    overdueCount: row.overdueCount || 0,
-    maxDaysOverdue: row.maxDaysOverdue || 0,
-  })
   const schedule = action(
     'call.schedule',
     'Planifier une nouvelle relance',
