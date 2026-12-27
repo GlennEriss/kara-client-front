@@ -4,7 +4,7 @@
  */
 import { FieldValue } from 'firebase-admin/firestore'
 import { TEST_MARKER } from '../../support/test-data'
-import { deleteContractDocuments, deleteDocDeep, deleteTraces, devAdminFirestore } from './admin'
+import { deleteContractDocuments, deleteDocDeep, deleteTraces, devAdminBucket, devAdminFirestore } from './admin'
 
 /**
  * Bienfaiteur fictif. Le document `users` a pour identifiant le matricule, comme
@@ -28,6 +28,18 @@ export const TEST_CREDIT_CLIENT = {
   firstName: 'Client',
   lastName: TEST_MARKER,
   contacts: ['+24107999911'],
+} as const
+
+/**
+ * Membre fictif, épargnant des caisses spéciale et imprévue de test. Même
+ * principe : « 9996 … 010100 » ne correspond à aucun matricule généré.
+ */
+export const TEST_CAISSE_MEMBER = {
+  id: '9996.MK.010100',
+  matricule: '9996.MK.010100',
+  firstName: 'Epargnant',
+  lastName: TEST_MARKER,
+  contacts: ['+24107999912'],
 } as const
 
 type TestMember = { id: string; matricule: string; firstName: string; lastName: string; contacts: readonly string[] }
@@ -57,6 +69,10 @@ export function ensureTestBenefactor() {
 
 export function ensureTestCreditClient() {
   return ensureTestMember(TEST_CREDIT_CLIENT, { membershipType: 'adherant', roles: ['Adherant'] })
+}
+
+export function ensureTestCaisseMember() {
+  return ensureTestMember(TEST_CAISSE_MEMBER, { membershipType: 'adherant', roles: ['Adherant'] })
 }
 
 /**
@@ -102,4 +118,42 @@ export async function purgeTestCreditClient() {
   await Promise.all(demands.docs.map((demand) => demand.ref.delete()))
   await deleteTraces([...contracts.docs, ...demands.docs].map((d) => d.id))
   return { contracts: contracts.size, demands: demands.size }
+}
+
+/**
+ * Supprime tout ce qui reste au nom de l'épargnant de test : contrats Caisse
+ * spéciale (échéances, retraits, versements déclarés), demandes et historique
+ * des paiements centralisés, contrats Caisse imprévue (mois, aides,
+ * remboursements, documents) et leurs demandes, fichiers déposés, liens du
+ * membre, notifications et journal d'audit. Renvoie les nombres supprimés.
+ */
+export async function purgeTestCaisseMember() {
+  const db = devAdminFirestore()
+  const id = TEST_CAISSE_MEMBER.id
+  const [csContracts, csDemands, ciContracts, ciDemands] = await Promise.all([
+    db.collection('caisseContracts').where('memberId', '==', id).get(),
+    db.collection('caisseSpecialeDemands').where('memberId', '==', id).get(),
+    db.collection('contractsCI').where('memberId', '==', id).get(),
+    db.collection('caisseImprevueDemands').where('memberId', '==', id).get(),
+  ])
+  const bucket = devAdminBucket()
+  for (const contract of csContracts.docs) {
+    await bucket.deleteFiles({ prefix: `caisse/${contract.id}/` }).catch(() => undefined)
+    await deleteDocDeep('caisseContracts', contract.id)
+  }
+  for (const demand of csDemands.docs) {
+    const history = await db.collection('payments').where('beneficiaryId', '==', demand.id).get()
+    await Promise.all(history.docs.map((d) => d.ref.delete()))
+    await demand.ref.delete()
+  }
+  for (const contract of ciContracts.docs) {
+    await deleteContractDocuments(contract.id)
+    await deleteDocDeep('contractsCI', contract.id)
+  }
+  await Promise.all(ciDemands.docs.map((demand) => demand.ref.delete()))
+  await bucket.deleteFiles({ prefix: `contracts-ci/${id}/` }).catch(() => undefined)
+  const member = db.collection('users').doc(id)
+  if ((await member.get()).exists) await member.update({ caisseContractIds: FieldValue.delete() })
+  await deleteTraces([...csContracts.docs, ...csDemands.docs, ...ciContracts.docs, ...ciDemands.docs].map((d) => d.id))
+  return { csContracts: csContracts.size, csDemands: csDemands.size, ciContracts: ciContracts.size, ciDemands: ciDemands.size }
 }

@@ -30,6 +30,11 @@ export function devAdminFirestore() {
   return getFirestore(devAdminApp())
 }
 
+/** Bucket Storage du projet de dev, pour retirer les fichiers déposés par les tests. */
+export function devAdminBucket() {
+  return getStorage(devAdminApp()).bucket()
+}
+
 /** Supprime des documents créés par un test, puis vérifie qu'il n'en reste aucun. */
 export async function deleteTestDocs(collection: string, ids: string[]) {
   const db = devAdminFirestore()
