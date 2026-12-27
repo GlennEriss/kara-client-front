@@ -164,12 +164,23 @@ service cloud.firestore {
     match /users/{userId} {
       // Lecture : Publique (nécessaire pour la connexion)
       allow read: if true;
+      // Les rôles d'une fiche `users` comptent pour isSuperAdmin() et pour les
+      // droits côté serveur : hors super admin, une fiche ne porte que des
+      // rôles de membre, et une fiche de compte admin n'est ni modifiée ni
+      // supprimée (sinon un admin pourrait s'attribuer le rôle SuperAdmin).
+      function memberRolesOnly(data) {
+        return data.get('roles', []).hasOnly(['Adherant', 'Bienfaiteur', 'Sympathisant']) &&
+          data.get('role', 'Adherant') in ['Adherant', 'Bienfaiteur', 'Sympathisant'];
+      }
       // Écriture : Admin uniquement (création lors de l'approbation)
-      allow create, delete: if isAdmin();
+      allow create: if isSuperAdmin() || (isAdmin() && memberRolesOnly(request.resource.data));
+      allow delete: if isSuperAdmin() || (isAdmin() && memberRolesOnly(resource.data));
       // Désactiver / réactiver un compte (isActive et sa trace) : super admin
       // seulement. Les autres modifications de la fiche restent ouvertes aux admins.
-      allow update: if isAdmin() && (
-        isSuperAdmin() ||
+      allow update: if isSuperAdmin() || (
+        isAdmin() &&
+        memberRolesOnly(resource.data) &&
+        memberRolesOnly(request.resource.data) &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny([
           'isActive', 'deactivatedAt', 'deactivatedBy', 'deactivatedByName', 'deactivationReason',
           'reactivatedAt', 'reactivatedBy', 'reactivatedByName'
