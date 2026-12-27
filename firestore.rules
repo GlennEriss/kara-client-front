@@ -255,8 +255,12 @@ service cloud.firestore {
       
       // MISE À JOUR : Admin ou demandeur avec code de sécurité valide
       allow update: if (
-        // Cas 1: Admin - avec validation pour l'approbation, le rejet ET la réouverture
-        (isAdmin() && (
+        // Cas 1: Admin - avec validation pour l'approbation, le rejet ET la réouverture.
+        // Une demande approuvée a créé le membre : elle le reste. Une demande
+        // refusée ne repart qu'en attente (réouverture motivée ci-dessous).
+        (isAdmin() &&
+         (resource.data.status != 'approved' || request.resource.data.status == 'approved') &&
+         (resource.data.status != 'rejected' || request.resource.data.status in ['rejected', 'pending']) && (
           // Si le statut passe à 'approved', approvedBy et approvedAt doivent être présents
           (request.resource.data.status == 'approved' &&
            request.resource.data.approvedBy is string &&
