@@ -10,6 +10,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ServiceFactory } from '@/factories/ServiceFactory'
 import { CaisseImprevueService as CIDemandService } from '@/domains/financial/caisse-imprevue/services/CaisseImprevueService'
 import type { CreateCaisseImprevueDemandInput } from '@/domains/financial/caisse-imprevue/entities/demand.types'
+import { UNKNOWN_USER_MATRICULE } from '@/domains/financial/caisse-imprevue/import/unknownUser'
 import { testName } from '../../support/test-data'
 import { devAdminFirestore } from '../support/admin'
 import { TEST_CAISSE_MEMBER, ensureTestCaisseMember, purgeTestCaisseMember } from '../support/fixtures'
@@ -27,7 +28,9 @@ const today = () => {
 
 const proof = () => new File([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])], 'preuve-test-auto.png', { type: 'image/png' })
 
-async function newDemand() {
+type EmergencyContact = CreateCaisseImprevueDemandInput['emergencyContact']
+
+async function newDemand(emergencyContact?: EmergencyContact) {
   await ensureTestCaisseMember()
   return demands.createDemand({
     memberId: TEST_CAISSE_MEMBER.id,
@@ -44,7 +47,7 @@ async function newDemand() {
     subscriptionCIDuration: forfait.durationInMonths,
     paymentFrequency: 'MONTHLY',
     desiredStartDate: today(),
-    emergencyContact: { lastName: 'Contact TEST-AUTO', phone1: '+24107999913', relationship: 'Ami', typeId: 'CNI', idNumber: 'TEST-AUTO-001' },
+    emergencyContact: emergencyContact ?? { lastName: 'Contact TEST-AUTO', phone1: '+24107999913', relationship: 'Ami', typeId: 'CNI', idNumber: 'TEST-AUTO-001' },
     createdBy: adminId,
   } as CreateCaisseImprevueDemandInput, adminId)
 }
@@ -83,6 +86,18 @@ describe('Caisse imprévue : parcours sur la base de dev', () => {
     expect(demand.id).toMatch(/^MK_DEMANDE_CI_/)
     expect(demand.status).toBe('PENDING')
     expect(demand.memberId).toBe(TEST_CAISSE_MEMBER.id)
+  })
+
+  it('accepte le contact d’urgence INCONNU, sans lien de parenté ni pièce', async () => {
+    const demand = await newDemand({
+      memberId: UNKNOWN_USER_MATRICULE, lastName: 'INCONNU(E)', firstName: 'INCONNU(E)', phone1: '+24106600000',
+    } as EmergencyContact)
+    expect(demand.status).toBe('PENDING')
+  })
+
+  it('refuse un contact d’urgence connu sans pièce d’identité', async () => {
+    await expect(newDemand({ lastName: 'Contact TEST-AUTO', phone1: '+24107999913', relationship: 'Ami' } as EmergencyContact))
+      .rejects.toThrow(/permission/i)
   })
 
   it('crée le contrat actif depuis la demande acceptée', async () => {

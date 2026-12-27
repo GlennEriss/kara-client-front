@@ -1054,6 +1054,28 @@ service cloud.firestore {
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('matricule', '') == contractMemberId);
     }
+
+    // Contact d'urgence « INCONNU » (bouton « Contact inconnu ») : la fiche du
+    // membre INCONNU, sans lien de parenté ni pièce d'identité. Même repérage
+    // que isUnknownEmergencyContact (src/schemas/emergency-contact.schema.ts).
+    function isUnknownEmergencyContact(ec) {
+      return ec.get('memberId', '') in ['INCONNU', '2548.MK.290126'] ||
+        ec.lastName.trim().upper().matches('INCONNU.*');
+    }
+
+    // Contact d'urgence d'une demande de caisse imprévue saisie par un admin :
+    // un nom toujours ; téléphone, lien et pièce sauf pour le contact INCONNU.
+    function validAdminCIEmergencyContact(ec) {
+      return ec is map &&
+        ec.lastName is string &&
+        ec.lastName.size() > 0 &&
+        (isUnknownEmergencyContact(ec) || (
+          ec.get('phone1', null) is string && ec.phone1.size() > 0 &&
+          ec.get('relationship', null) is string && ec.relationship.size() > 0 &&
+          ec.get('typeId', null) is string && ec.typeId.size() > 0 &&
+          ec.get('idNumber', null) is string && ec.idNumber.size() > 0
+        ));
+    }
     
     match /caisseImprevueContracts/{contractId} {
       allow read: if isAdmin() || (isAuthenticated() && isCaisseImprevueMember(resource.data.memberId));
@@ -1202,17 +1224,7 @@ service cloud.firestore {
           request.resource.data.desiredStartDate.size() > 0) ||
          (request.resource.data.desiredDate is string &&
           request.resource.data.desiredDate.size() > 0)) &&
-        request.resource.data.emergencyContact is map &&
-        request.resource.data.emergencyContact.lastName is string &&
-        request.resource.data.emergencyContact.lastName.size() > 0 &&
-        request.resource.data.emergencyContact.phone1 is string &&
-        request.resource.data.emergencyContact.phone1.size() > 0 &&
-        request.resource.data.emergencyContact.relationship is string &&
-        request.resource.data.emergencyContact.relationship.size() > 0 &&
-        request.resource.data.emergencyContact.typeId is string &&
-        request.resource.data.emergencyContact.typeId.size() > 0 &&
-        request.resource.data.emergencyContact.idNumber is string &&
-        request.resource.data.emergencyContact.idNumber.size() > 0 &&
+        validAdminCIEmergencyContact(request.resource.data.emergencyContact) &&
         request.resource.data.status == 'PENDING' &&
         request.resource.data.createdBy is string &&
         request.resource.data.createdBy == request.auth.uid &&
