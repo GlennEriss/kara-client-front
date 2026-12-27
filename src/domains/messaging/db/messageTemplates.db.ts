@@ -5,7 +5,7 @@
  * indexés par clé de modèle. Les clés absentes retombent sur `defaultBody`.
  */
 
-import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
+import { deleteField, doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
 import { db } from '@/firebase/firestore'
 import { LINK_TEMPLATE_KEYS, normalizeMessageBaseUrl, type MessageTemplateUrls } from '../utils/message-template-links'
 
@@ -42,22 +42,36 @@ export async function fetchMessageTemplateSettings(): Promise<{ overrides: Messa
   return { overrides, urls }
 }
 
+/**
+ * Enregistre les modèles `changedKeys` seulement, clé par clé : un modèle
+ * modifié entre-temps par un autre admin (site ou app) n'est pas écrasé par
+ * l'état chargé dans cette page. Une clé sans texte personnalisé revient au
+ * texte par défaut, une clé sans adresse revient au site par défaut.
+ */
 export async function saveMessageTemplateOverrides(
   overrides: MessageTemplateOverrides,
   adminId?: string,
   urls: MessageTemplateUrls = {},
+  changedKeys: readonly string[] = [...new Set([...Object.keys(overrides), ...Object.keys(urls)])],
 ): Promise<void> {
-  const normalizedUrls = Object.fromEntries(Object.entries(urls)
-    .filter(([key, value]) => LINK_TEMPLATE_KEYS.has(key) && value.trim())
-    .map(([key, value]) => [key, normalizeMessageBaseUrl(value)]))
+  const templates: Record<string, unknown> = {}
+  const links: Record<string, unknown> = {}
+  for (const key of changedKeys) {
+    const body = overrides[key]?.trim()
+    templates[key] = body ? body : deleteField()
+    if (LINK_TEMPLATE_KEYS.has(key)) {
+      const url = urls[key]?.trim() ? normalizeMessageBaseUrl(urls[key]) : ''
+      links[key] = url || deleteField()
+    }
+  }
   await setDoc(
     doc(db, ...MESSAGE_TEMPLATES_DOC_PATH),
     {
-      templates: overrides,
-      urls: normalizedUrls,
+      templates,
+      ...(Object.keys(links).length ? { urls: links } : {}),
       updatedAt: serverTimestamp(),
       ...(adminId ? { updatedBy: adminId } : {}),
     },
-    { mergeFields: ['templates', 'urls', 'updatedAt', ...(adminId ? ['updatedBy'] : [])] }
+    { merge: true },
   )
 }

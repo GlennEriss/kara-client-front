@@ -19,7 +19,7 @@ describe('édition des adresses des modèles', () => {
     fireEvent.click([...editor.querySelectorAll('button')].find(button => button.textContent?.includes('Aperçu'))!)
     expect(screen.getByText(/Cliquer sur ce lien : https:\/\/nouveau.example.com\/corrections/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
-    await waitFor(() => expect(mock.save).toHaveBeenCalledWith({}, 'admin', { membershipCorrections: 'https://nouveau.example.com' }))
+    await waitFor(() => expect(mock.save).toHaveBeenCalledWith({}, 'admin', { membershipCorrections: 'https://nouveau.example.com' }, ['membershipCorrections']))
   })
   it('permet de rétablir l’adresse habituelle sans modifier le texte du modèle', async () => {
     mock.urls = { membershipCorrections: 'https://ancien.example.com' }
@@ -30,6 +30,6 @@ describe('édition des adresses des modèles', () => {
     fireEvent.click([...editor.querySelectorAll('button')].find(button => button.textContent?.includes('Texte par défaut'))!)
     expect(input).toHaveValue('')
     fireEvent.click(screen.getByRole('button', { name: 'Enregistrer' }))
-    await waitFor(() => expect(mock.save).toHaveBeenCalledWith({}, 'admin', { membershipCorrections: '' }))
+    await waitFor(() => expect(mock.save).toHaveBeenCalledWith({}, 'admin', { membershipCorrections: '' }, ['membershipCorrections']))
   })
 })
