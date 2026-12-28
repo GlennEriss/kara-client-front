@@ -73,6 +73,9 @@ export default defineConfig({
     
     /* Vidéo en cas d'échec */
     video: 'retain-on-failure',
+
+    /* Ralenti pour suivre un parcours à l'écran (--headed) : PLAYWRIGHT_SLOWMO=600 */
+    launchOptions: { slowMo: Number(process.env.PLAYWRIGHT_SLOWMO) || 0 },
   },
 
   /* Configuration des projets (navigateurs) */

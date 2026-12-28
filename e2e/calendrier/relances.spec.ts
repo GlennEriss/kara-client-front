@@ -12,10 +12,11 @@
 import '../helpers/dev-env'
 import { expect, test } from '@playwright/test'
 import { addDays, format } from 'date-fns'
-import { deleteTraces, devAdminAuth, devAdminFirestore } from '../../tests/integration/support/admin'
+import { devAdminAuth, devAdminFirestore } from '../../tests/integration/support/admin'
 import { credentialsFor } from '../../tests/support/accounts'
 import { TEST_MARKER, TEST_RUN_ID, testName } from '../../tests/support/test-data'
 import { callPlanToday } from '../../src/utils/call-plan-dates'
+import { purgeTestCalls } from '../helpers/purge-all'
 import { asRole } from '../helpers/roles'
 
 test.describe.configure({ mode: 'serial' })
@@ -60,20 +61,7 @@ const logsOf = async (personKey: string) =>
   (await devAdminFirestore().collection('callLogs').where('personKey', '==', personKey).get()).docs
 
 /** Supprime appels planifiés, comptes rendus et leurs traces des clés `TEST-AUTO:relance-e2e-…`. */
-async function purge() {
-  const db = devAdminFirestore()
-  let removed = 0
-  for (const collection of ['callPlans', 'callLogs']) {
-    const snap = await db.collection(collection)
-      .where('personKey', '>=', KEY_PREFIX)
-      .where('personKey', '<', `${KEY_PREFIX}\uf8ff`)
-      .get()
-    await deleteTraces(snap.docs.map((d) => d.id))
-    await Promise.all(snap.docs.map((d) => d.ref.delete()))
-    removed += snap.size
-  }
-  return removed
-}
+const purge = () => purgeTestCalls(KEY_PREFIX)
 
 /** Ligne de l'appel dans le planning du jour (vue par défaut du calendrier). */
 async function openPlanRow(page: import('@playwright/test').Page, name: string) {
