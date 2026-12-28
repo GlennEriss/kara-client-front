@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -59,7 +60,7 @@ export default function RepaySupportCIModal({
         setPaymentDate(defaultDate)
       } else {
         const today = new Date()
-        setPaymentDate(today.toISOString().split('T')[0])
+        setPaymentDate(gabonDateISO(today))
       }
 
       const now = new Date()

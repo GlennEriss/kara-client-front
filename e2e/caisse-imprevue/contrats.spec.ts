@@ -90,7 +90,7 @@ test('voir le contrat signé puis le remplacer par un nouveau PDF', { tag: ['@te
 
   await test.step('voir le contrat téléversé', async () => {
     await actions.click()
-    await menuItem(page, contractId, 'Télécharger le contrat PDF').click()
+    await menuItem(page, contractId, 'Voir le contrat signé').click()
     const dialog = page.getByRole('dialog', { name: 'Contrat Téléversé' })
     await expect(dialog).toContainText('Epargnant TEST-AUTO')
     await expect(dialog.getByRole('button', { name: 'Télécharger' })).toBeEnabled()

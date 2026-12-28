@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   Dialog,
@@ -56,8 +57,8 @@ export default function ExportDemandesModal({ isOpen, onClose }: ExportDemandesM
 
   const [exportFormat, setExportFormat] = useState<ExportFormat>('excel')
   const [scopeMode, setScopeMode] = useState<ScopeMode>('period')
-  const [dateStart, setDateStart] = useState(defaultStart.toISOString().slice(0, 10))
-  const [dateEnd, setDateEnd] = useState(today.toISOString().slice(0, 10))
+  const [dateStart, setDateStart] = useState(gabonDateISO(defaultStart))
+  const [dateEnd, setDateEnd] = useState(gabonDateISO(today))
   const [quantity, setQuantity] = useState(100)
   const [sortBy, setSortBy] = useState<SortBy>('date_desc')
   const [statusFilters, setStatusFilters] = useState<Record<CaisseSpecialeDemandStatus, boolean>>({
@@ -125,8 +126,8 @@ export default function ExportDemandesModal({ isOpen, onClose }: ExportDemandesM
   const resetForm = () => {
     setExportFormat('excel')
     setScopeMode('period')
-    setDateStart(defaultStart.toISOString().slice(0, 10))
-    setDateEnd(today.toISOString().slice(0, 10))
+    setDateStart(gabonDateISO(defaultStart))
+    setDateEnd(gabonDateISO(today))
     setQuantity(100)
     setSortBy('date_desc')
     setStatusFilters({
@@ -167,7 +168,7 @@ export default function ExportDemandesModal({ isOpen, onClose }: ExportDemandesM
         d.createdAt ? new Date(d.createdAt).toLocaleDateString('fr-FR') : '—',
       ])
 
-      const filenameBase = `demandes_caisse_speciale_${new Date().toISOString().slice(0, 10)}`
+      const filenameBase = `demandes_caisse_speciale_${gabonDateISO()}`
 
       if (exportFormat === 'pdf') {
         const sortLabel = sortBy === 'date_asc'

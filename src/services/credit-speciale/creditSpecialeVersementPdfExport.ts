@@ -3,6 +3,7 @@
  * Même structure que versementPdfExport (caisse spéciale) : 2 pages (infos membre + contact urgent, puis infos crédit + récap) + bloc ÉCHÉANCE i DU date.
  * Utilisé par PaymentReceiptModal (Télécharger PDF) depuis la page détail contrat crédit spéciale.
  */
+import { gabonDateISO } from '@/utils/gabon-date'
 import type jsPDF from 'jspdf'
 import { getNationalityNameByGender } from '@/constantes/nationality'
 
@@ -472,6 +473,6 @@ export async function generateSingleCreditSpecialeVersementPDF(
       { align: 'center' }
     )
   }
-  const dateStr = new Date().toISOString().split('T')[0]
+  const dateStr = gabonDateISO()
   doc.save(`versement_credit_${contract.id}_E${installmentNumber}_${dateStr}.pdf`)
 }

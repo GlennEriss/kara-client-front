@@ -42,7 +42,8 @@ Les tests utilisent le site local branché sur la base de dev :
 pnpm dev                       # http://localhost:3000
 ```
 
-Si le site tourne sur un autre port, précisez-le avant chaque commande :
+Si le site tourne sur un autre port, précisez-le avant chaque commande (Playwright
+réutilise alors ce site et ne démarre pas de second serveur) :
 
 ```bash
 PLAYWRIGHT_TEST_BASE_URL=http://localhost:3001 pnpm e2e caisse-imprevue
@@ -106,6 +107,40 @@ fictif `9996.MK.010100`.
 
 Durée de la section complète : environ 10 minutes (24 tests).
 
+### Caisse spéciale — `pnpm e2e caisse-speciale`
+
+Chaque test prépare sa propre demande ou son propre contrat (Standard,
+10 000 FCFA sur 12 mois, contrat signé) au nom de l'épargnant fictif
+`9996.MK.010100`, et n'ouvre que sa fiche ou une liste filtrée sur son
+matricule. Les boutons « Outils de Test - Paiements » de la fiche et la page
+des paramètres de la caisse ne sont jamais utilisés.
+
+| Action | Ce qui est vérifié | Fichier |
+|---|---|---|
+| `parcours-complet` | Nouvelle demande → acceptation → contrat signé → premier versement | `lifecycle.spec.ts` |
+| `creation` | Demande créée depuis « Nouvelle demande », avec un contact inconnu (enregistré sans téléphone) | `demandes.spec.ts` |
+| `acceptation` | Acceptation motivée : le contrat est créé (brouillon) et la demande convertie | `demandes.spec.ts` |
+| `refus`, `reouverture` | Refus motivé, puis réouverture (la demande revient en attente) | `demandes.spec.ts` |
+| `modification` | Modifier le montant, la durée et le motif d'une demande | `demandes.spec.ts` |
+| `suppression` | Supprimer une demande en recopiant son identifiant | `demandes.spec.ts` |
+| `liste` | Liste des demandes : recherche, onglets par statut, vues tableau et cartes | `demandes.spec.ts` |
+| `export-pdf` | Export PDF des demandes | `demandes.spec.ts` |
+| `versement` | Versement du premier mois en espèces, avec sa preuve | `contrat.spec.ts` |
+| `facture` | « Voir la facture » d'un mois payé et téléchargement du PDF | `contrat.spec.ts` |
+| `modification-versement` | Modifier l'heure d'un versement de 00:30 (motif obligatoire) : la date ne recule pas d'un jour | `contrat.spec.ts` |
+| `suppression-versement` | Supprimer le dernier versement (le mois redevient à payer) | `contrat.spec.ts` |
+| `contact-urgence` | Modifier le contact d'urgence du contrat | `contrat.spec.ts` |
+| `historique` | Page « Historique des versements » et ses exports PDF et Excel | `contrat.spec.ts` |
+| `retrait-anticipe`, `approbation`, `remise` | Retrait anticipé : demande à signer, PDF signé, approbation, remise finalisée par le super admin ; le contrat reste clos | `remboursements.spec.ts` |
+| `remboursement-final` | Contrat soldé : remboursement final préparé, approuvé, remise confirmée depuis la fiche du contrat (la page « Remboursements » la propose aussi) | `remboursements.spec.ts` |
+| `proces-verbal` | Procès-verbal de liquidation en PDF, sans rien écrire sur le contrat | `remboursements.spec.ts` |
+| `liste-contrats` | Liste des contrats : compteur total, recherche, onglets, vue tableau, « Ouvrir » | `contrats.spec.ts` |
+| `voir-contrat`, `remplacer-contrat`, `contrat-pdf` | Badge « Contrat signé », « Voir le contrat signé », le remplacer par un nouveau PDF (l'ancien fichier disparaît), « Générer le contrat à remplir » | `contrats.spec.ts` |
+| `suppression-contrat` | Supprimer un contrat en recopiant son identifiant (son PDF disparaît aussi) | `contrats.spec.ts` |
+| `simulation` | Page de simulation : échéancier, montant final (versements + bonus de la dernière échéance), exports. Rien n'est écrit en base | `simulation.spec.ts` |
+
+Durée de la section complète : environ 9 minutes (21 tests).
+
 ### Crédit spécial — `pnpm e2e credit-speciale`
 
 Chaque test prépare sa propre demande ou son propre contrat (100 000 FCFA à 10 %,
@@ -142,10 +177,9 @@ tout.
 
 | Section | Contenu actuel |
 |---|---|
-| `acces` | Pages et menus permis ou refusés selon le rôle (gestionnaire de relance, secrétaire et ses permissions) |
+| `acces` | Pages et menus permis ou refusés selon le rôle (gestionnaire de relance, secrétaire et ses permissions) ; un membre désactivé ne peut plus se connecter, réactivé il le peut |
 | `adhesions` | Demande d'adhésion payée puis approuvée ; refusée puis réouverte |
-| `admins` | Créer un administrateur (PDF d'identifiants), le modifier, le désactiver, le supprimer |
-| `caisse-speciale` | Parcours complet d'un contrat Caisse spéciale |
+| `admins` | Créer un administrateur (PDF d'identifiants), le modifier, le désactiver (sa connexion est alors refusée), le réactiver, le supprimer |
 | `calendrier` | Relances : compte rendu de promesse, appel suivant planifié, droits du gestionnaire de relance |
 | `credit-fixe-aide` | Parcours complets du crédit fixe et de l'aide |
 | `messages` | Modèles de messages : personnaliser puis rétablir |

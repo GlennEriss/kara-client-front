@@ -31,3 +31,10 @@ it('refuse le compte prospection même si une ancienne session porte un rôle ad
   expect(await loadAdminAccess({ uid: 'agent', role: 'Admin' })).toBeNull()
   expect(await loadAdminAccess({ uid: 'agent', role: 'AgentProspection' })).toBeNull()
 })
+
+it('refuse un administrateur désactivé, même avec un rôle SuperAdmin dans son jeton', async () => {
+  mock.docs.set('admins/ancien', { roles: ['SuperAdmin'], isActive: false })
+  expect(await loadAdminAccess({ uid: 'ancien', role: 'SuperAdmin' })).toBeNull()
+  mock.docs.set('admins/ancien', { roles: ['SuperAdmin'], isActive: true })
+  expect(await loadAdminAccess({ uid: 'ancien', role: 'SuperAdmin' })).toMatchObject({ isSuperAdmin: true })
+})

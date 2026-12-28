@@ -192,10 +192,28 @@ export default function AdminDashboard() {
   }
 
   const handleToggleActive = async (admin: AdminUser) => {
+    const nextActive = !admin.isActive
+    if (!nextActive && admin.id === user?.uid) {
+      toast.error('Vous ne pouvez pas désactiver votre propre compte.')
+      return
+    }
     try {
-      const nextActive = !admin.isActive
       await updateMutation.mutateAsync({ id: admin.id, updates: { isActive: nextActive } })
-      toast.success('Statut mis à jour')
+      // Désactiver aussi le compte de connexion : sans cela, la personne garde
+      // ses sessions et son accès direct aux données.
+      const authResp = await fetch('/api/firebase/auth/update-user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid: admin.id, disabled: !nextActive }),
+      })
+      if (!authResp.ok && authResp.status !== 404) {
+        toast.error(nextActive
+          ? 'Fiche réactivée, mais la connexion reste bloquée. Réessayez.'
+          : 'Fiche désactivée, mais la connexion n’a pas pu être bloquée. Réessayez.')
+        await refetch()
+        return
+      }
+      toast.success(nextActive ? 'Compte réactivé' : 'Compte désactivé : connexion bloquée')
       log({
         action: 'update',
         module: 'admins',

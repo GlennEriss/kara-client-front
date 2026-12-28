@@ -3,6 +3,7 @@
  * 3 étapes : Membre, Infos demande, Contact d'urgence
  */
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { useState } from 'react'
@@ -133,7 +134,7 @@ function getDefaultValueForField(field: string): any {
     case 'caisseType':
       return 'STANDARD'
     case 'desiredDate':
-      return new Date().toISOString().split('T')[0]
+      return gabonDateISO()
     default:
       return ''
   }

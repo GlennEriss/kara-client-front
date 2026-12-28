@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -276,7 +277,7 @@ export default function FiltersCI({
                   <Input
                     type="date"
                     className={miniInputClassName}
-                    value={safeFilters.createdAtFrom ? new Date(safeFilters.createdAtFrom).toISOString().slice(0, 10) : ''}
+                    value={safeFilters.createdAtFrom ? gabonDateISO(new Date(safeFilters.createdAtFrom)) : ''}
                     onChange={(e) =>
                       onFiltersChange({
                         ...safeFilters,
@@ -291,7 +292,7 @@ export default function FiltersCI({
                   <Input
                     type="date"
                     className={miniInputClassName}
-                    value={safeFilters.createdAtTo ? new Date(safeFilters.createdAtTo).toISOString().slice(0, 10) : ''}
+                    value={safeFilters.createdAtTo ? gabonDateISO(new Date(safeFilters.createdAtTo)) : ''}
                     onChange={(e) =>
                       onFiltersChange({
                         ...safeFilters,
@@ -316,7 +317,7 @@ export default function FiltersCI({
                   <Input
                     type="date"
                     className={miniInputClassName}
-                    value={safeFilters.nextDueAtFrom ? new Date(safeFilters.nextDueAtFrom).toISOString().slice(0, 10) : ''}
+                    value={safeFilters.nextDueAtFrom ? gabonDateISO(new Date(safeFilters.nextDueAtFrom)) : ''}
                     onChange={(e) =>
                       onFiltersChange({
                         ...safeFilters,
@@ -331,7 +332,7 @@ export default function FiltersCI({
                   <Input
                     type="date"
                     className={miniInputClassName}
-                    value={safeFilters.nextDueAtTo ? new Date(safeFilters.nextDueAtTo).toISOString().slice(0, 10) : ''}
+                    value={safeFilters.nextDueAtTo ? gabonDateISO(new Date(safeFilters.nextDueAtTo)) : ''}
                     onChange={(e) =>
                       onFiltersChange({
                         ...safeFilters,

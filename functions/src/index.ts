@@ -274,3 +274,8 @@ export const sendPushOnNotification = onDocumentCreated(
     }
   }
 )
+
+// ==================== SUIVI EN DIRECT (ADMIN WEB) ====================
+// Un document `syncMarkers/{collection}` par collection suivie : l'admin web
+// écoute ce seul document au lieu de la collection entière.
+export * from './sync/changeMarkers'

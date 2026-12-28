@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import GabonPhoneInput from '@/components/shared/GabonPhoneInput'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -27,12 +28,12 @@ function toDateInputValue(value: unknown): string {
   try {
     // Gérer Timestamp Firestore
     if (typeof value === 'object' && value !== null && 'toDate' in value && typeof (value as { toDate: () => Date }).toDate === 'function') {
-      return (value as { toDate: () => Date }).toDate().toISOString().slice(0, 10)
+      return gabonDateISO((value as { toDate: () => Date }).toDate())
     }
     // Gérer Date ou string
     const date = new Date(value as Date | string | number)
     if (isNaN(date.getTime())) return ''
-    return date.toISOString().slice(0, 10)
+    return gabonDateISO(date)
   } catch {
     return ''
   }

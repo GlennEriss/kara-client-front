@@ -62,8 +62,11 @@ async function prepareSignAndApprove(page: Page, dialogName: string, reason: str
   // Remboursement final : la remise est enregistrée dans la même fenêtre.
   const handoverDate = dialog.getByRole('textbox', { name: 'Date réelle de remise *' })
   if (await handoverDate.count()) {
+    // Aujourd'hui, à l'heure qu'il est : une remise dans le futur est refusée.
+    const now = new Date()
     await handoverDate.fill(todayISO())
-    await dialog.getByRole('textbox', { name: 'Heure réelle de remise *' }).fill('10:00')
+    await dialog.getByRole('textbox', { name: 'Heure réelle de remise *' })
+      .fill(`${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`)
   }
   // Le PDF signé doit porter la référence de la préparation.
   await expect(approve).toBeDisabled()

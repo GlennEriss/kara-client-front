@@ -183,6 +183,40 @@ describe('useLogin', () => {
     // router.push sera testé dans les tests E2E
   });
 
+  it('vide le cache du compte précédent après une connexion réussie', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true }) as any))
+    const { auth } = await import('@/firebase/auth');
+    (auth as any).currentUser = {
+      reload: vi.fn().mockResolvedValue(undefined),
+      getIdTokenResult: vi.fn().mockResolvedValue({ claims: { role: 'Admin' } }),
+    };
+    mockLoginService.signIn.mockResolvedValueOnce('mock-token-id');
+    // Donnée laissée par un autre compte dont la session a expiré.
+    queryClient.setQueryData(['members'], [{ id: 'ancien' }]);
+
+    const { result } = renderHook(() => useLogin(), { wrapper });
+    result.current.form.setValue('matricule', '0001.MK.110126');
+    result.current.form.setValue('email', 'test@example.com');
+    result.current.form.setValue('password', 'password123');
+    await result.current.form.handleSubmit(result.current.onSubmit, result.current.onInvalid)();
+
+    await waitFor(() => expect(queryClient.getQueryData(['members'])).toBeUndefined(), { timeout: 5000 });
+  });
+
+  it('garde le cache quand la connexion échoue', async () => {
+    mockLoginService.signIn.mockRejectedValueOnce(new Error('USER_NOT_FOUND'));
+    queryClient.setQueryData(['members'], [{ id: 'garde' }]);
+
+    const { result } = renderHook(() => useLogin(), { wrapper });
+    result.current.form.setValue('matricule', '0001.MK.110126');
+    result.current.form.setValue('email', 'test@example.com');
+    result.current.form.setValue('password', 'password123');
+    await result.current.form.handleSubmit(result.current.onSubmit, result.current.onInvalid)();
+
+    await waitFor(() => expect(mockLoginService.signIn).toHaveBeenCalled());
+    expect(queryClient.getQueryData(['members'])).toEqual([{ id: 'garde' }]);
+  });
+
   it('devrait gérer l\'erreur USER_NOT_FOUND', async () => {
     const { result } = renderHook(() => useLogin(), { wrapper });
     const { toast } = await import('sonner');

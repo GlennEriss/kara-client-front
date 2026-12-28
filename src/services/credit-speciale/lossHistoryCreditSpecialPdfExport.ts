@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import type jsPDF from 'jspdf'
 import {
   FactureCreditSpecialPage1Data,
@@ -189,6 +190,6 @@ export async function generateCreditSpecialLossHistoryPDF(
     }
   }
 
-  const dateStr = new Date().toISOString().split('T')[0]
+  const dateStr = gabonDateISO()
   doc.save(filename || `historique_${penaltyHistory ? 'penalites' : 'pertes'}_${contractId}_${dateStr}.pdf`)
 }

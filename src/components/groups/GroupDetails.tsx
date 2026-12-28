@@ -1,5 +1,6 @@
 "use client";
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
@@ -235,7 +236,7 @@ export default function GroupDetails({ groupId }: { groupId: string }) {
       link.setAttribute("href", url);
       link.setAttribute(
         "download",
-        `membres-groupe-${group?.name || "groupe"}-${new Date().toISOString().split("T")[0]}.csv`,
+        `membres-groupe-${group?.name || "groupe"}-${gabonDateISO()}.csv`,
       );
       link.style.visibility = "hidden";
       document.body.appendChild(link);

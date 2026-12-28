@@ -51,7 +51,10 @@ export async function runCaisseSpecialeSimulationWithSettings(
   }
 
   const totalAmount = rows.reduce((s, r) => s + r.amount, 0)
-  const totalBonus = rows.reduce((s, r) => s + r.bonusAmount, 0)
+  // Le bonus d'une ligne est celui de tout le contrat à cette échéance (taux ×
+  // total versé), pas un gain du mois : les additionner comptait plusieurs fois
+  // le même bonus. Le bonus versé au terme est celui de la dernière échéance.
+  const totalBonus = rows[rows.length - 1]?.bonusAmount ?? 0
 
   return {
     rows,

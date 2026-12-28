@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { BlobProvider, PDFViewer, pdf } from '@react-pdf/renderer'
 import { Download, Eye, HeartHandshake, Loader2, Monitor, PenLine, Smartphone } from 'lucide-react'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
@@ -62,7 +63,7 @@ const QuittanceSecoursPDFModal: React.FC<QuittanceSecoursPDFModalProps> = ({
   // versement, elle ne se reprend pas d'une fois sur l'autre.
   useEffect(() => {
     if (!isOpen) return
-    const today = new Date().toISOString().split('T')[0]
+    const today = gabonDateISO()
     const initial: QuittanceSecoursFillData = {
       ...quittanceSecoursFillDataParDefaut(),
       beneficiaireNom: nomComplet,

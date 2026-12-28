@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -63,7 +64,7 @@ export default function AddContributionForm({ eventId, isOpen, onClose }: AddCon
       contributionType: 'money',
       paymentMethod: 'cash',
       status: 'confirmed',
-      contributionDate: new Date().toISOString().split('T')[0],
+      contributionDate: gabonDateISO(),
     }
   })
 

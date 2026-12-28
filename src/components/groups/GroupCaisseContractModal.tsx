@@ -1,4 +1,5 @@
 "use client";
+import { gabonDateISO } from '@/utils/gabon-date'
 import { Wallet } from "lucide-react";
 
 import React from "react";
@@ -230,7 +231,7 @@ export default function GroupCaisseContractModal({
                 className="border rounded p-2 w-full"
                 value={firstPaymentDate}
                 onChange={(e) => setFirstPaymentDate(e.target.value)}
-                min={new Date().toISOString().split("T")[0]}
+                min={gabonDateISO()}
                 required
               />
             </div>

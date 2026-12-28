@@ -1,5 +1,6 @@
 "use client"
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { caisseSpecialeFinalRefundEligibility } from '@/services/refunds/final-refund-policy'
 import { latestCaisseSpecialePayment } from '@/utils/payment-deletion-order'
 import dynamic from 'next/dynamic'
@@ -183,7 +184,7 @@ export default function DailyContract({ id }: Props) {
   const [showReasonModal, setShowReasonModal] = useState(false)
   const [refundFile, setRefundFile] = useState<File | undefined>()
   const [refundDate, setRefundDate] = useState(() => {
-    return new Date().toISOString().split('T')[0]
+    return gabonDateISO()
   })
   const [refundTime, setRefundTime] = useState(() => {
     const now = new Date()
@@ -307,7 +308,7 @@ export default function DailyContract({ id }: Props) {
           try {
             const date = new Date(pendingRefund.withdrawalDate)
             if (!isNaN(date.getTime())) {
-              formData.withdrawalDate = date.toISOString().split('T')[0]
+              formData.withdrawalDate = gabonDateISO(date)
             }
           } catch (error) {
             console.log('Erreur parsing date existante:', error)
@@ -1289,7 +1290,7 @@ export default function DailyContract({ id }: Props) {
                                     } else {
                                       date = new Date(dateValue)
                                     }
-                                    return isNaN(date.getTime()) ? null : date.toISOString().split('T')[0]
+                                    return isNaN(date.getTime()) ? null : gabonDateISO(date)
                                   } catch {
                                     return null
                                   }
@@ -2444,14 +2445,14 @@ export default function DailyContract({ id }: Props) {
                     // Initialiser avec la date d'hier par défaut pour un versement en retard
                     const yesterday = new Date()
                     yesterday.setDate(yesterday.getDate() - 1)
-                    return yesterday.toISOString().split('T')[0]
+                    return gabonDateISO(yesterday)
                   })()}
                   onChange={(e) => {
                     // Mettre à jour la date sélectionnée
                     const selectedDate = new Date(e.target.value)
                     setSelectedDate(selectedDate)
                   }}
-                  max={new Date().toISOString().split('T')[0]} // Pas de dates futures
+                  max={gabonDateISO()} // Pas de dates futures
                   required
                   className="w-full mt-1"
                 />

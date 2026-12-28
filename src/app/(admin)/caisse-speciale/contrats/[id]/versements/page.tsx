@@ -1,5 +1,7 @@
 'use client'
 
+import { formatPaymentMode } from '@/utils/payment-mode'
+import { gabonDateISO } from '@/utils/gabon-date'
 import { toast } from 'sonner'
 
 import { getCaisseSpecialeRecordedVersements } from '@/utils/versement-history'
@@ -218,7 +220,7 @@ export default function ContractPaymentsPage() {
         'Statut': status,
         'Date de paiement': paidAt ? paidAt.toLocaleDateString('fr-FR') : '',
         'Heure de paiement': time,
-        'Moyen de paiement': mode,
+        'Moyen de paiement': formatPaymentMode(mode),
         'Pénalité appliquée': payment.penaltyApplied || 0,
         'Jours de retard': (payment as any).penaltyDays || 0,
         'Traité par': getAdminDisplayName(payment.updatedBy),
@@ -257,7 +259,7 @@ export default function ContractPaymentsPage() {
 
     // Générer le nom du fichier avec la date
     const now = new Date()
-    const dateStr = now.toISOString().split('T')[0]
+    const dateStr = gabonDateISO(now)
     const fileName = `versements_contrat_${contractId}_${dateStr}.xlsx`
 
     // Télécharger le fichier
@@ -311,7 +313,7 @@ export default function ContractPaymentsPage() {
     })
     drawFooter()
 
-    const dateStr = new Date().toISOString().split('T')[0]
+    const dateStr = gabonDateISO()
     doc.save(`historique_versement_caisse_speciale_${contractId}_${dateStr}.pdf`)
   }
 
@@ -429,7 +431,7 @@ export default function ContractPaymentsPage() {
               <p className="text-base text-gray-900">
                 {['LIBRE', 'LIBRE_CHARITABLE', 'JOURNALIERE', 'JOURNALIERE_CHARITABLE'].includes(contract.caisseType)
                   ? 'Libre'
-                  : `${contract.monthlyAmount?.toLocaleString() ?? 0} FCFA`}
+                  : `${contract.monthlyAmount?.toLocaleString('fr-FR') ?? 0} FCFA`}
               </p>
             </div>
             <div>
@@ -438,7 +440,7 @@ export default function ContractPaymentsPage() {
             </div>
             <div>
               <p className="text-sm font-medium text-gray-600">Montant nominal payé</p>
-              <p className="text-base text-gray-900">{contract.nominalPaid?.toLocaleString()} FCFA</p>
+              <p className="text-base text-gray-900">{contract.nominalPaid?.toLocaleString('fr-FR')} FCFA</p>
             </div>
             <div>
               <p className="text-sm font-medium text-gray-600">Prochaine échéance</p>
@@ -471,7 +473,7 @@ export default function ContractPaymentsPage() {
                   </div>
                   <div className="space-y-1 text-xs text-blue-800">
                     <p>• Mois 1-3: <span className="font-semibold">0%</span></p>
-                    {contractSettings.bonusTable && Object.keys(contractSettings.bonusTable).sort().map((key: string) => {
+                    {contractSettings.bonusTable && Object.keys(contractSettings.bonusTable).sort((a, b) => Number(a.replace(/\D/g, '')) - Number(b.replace(/\D/g, ''))).map((key: string) => {
                       const monthNum = key.replace('M', '')
                       return (
                         <p key={key}>• Mois {monthNum}: <span className="font-semibold">{contractSettings.bonusTable[key]}%</span></p>
@@ -511,7 +513,10 @@ export default function ContractPaymentsPage() {
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <CardTitle className="text-lg sm:text-xl font-bold text-gray-900 flex items-center gap-2">
               <DollarSign className="h-5 w-5" />
-              Historique des versements ({payments.length})
+              Historique des versements
+              <span className="text-sm font-normal text-gray-500">
+                ({payments.filter((p) => p.status === 'PAID').length} payée{payments.filter((p) => p.status === 'PAID').length > 1 ? 's' : ''} sur {payments.length} échéance{payments.length > 1 ? 's' : ''})
+              </span>
             </CardTitle>
             {payments.length > 0 && (
               <div className="flex items-center gap-2">
@@ -609,7 +614,7 @@ export default function ContractPaymentsPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-gray-600">Montant:</span>
-                      <span className="font-medium">{payment.amount?.toLocaleString()} FCFA</span>
+                      <span className="font-medium">{payment.amount?.toLocaleString('fr-FR')} FCFA</span>
                     </div>
                   </div>
 
@@ -627,7 +632,7 @@ export default function ContractPaymentsPage() {
                           return (
                             <div className="flex flex-col gap-1">
                             <span className="font-medium text-red-700">
-                              {penaltyApplied.toLocaleString()} FCFA
+                              {penaltyApplied.toLocaleString('fr-FR')} FCFA
                               {contractSettings?.penaltyRules?.day4To12?.perDay && (
                                 <span className="ml-1 text-xs">({contractSettings.penaltyRules.day4To12.perDay}%/jour)</span>
                               )}
@@ -672,7 +677,7 @@ export default function ContractPaymentsPage() {
                         {payment.mode && (
                           <div className="flex items-center gap-2 text-green-700">
                             <DollarSign className="h-4 w-4" />
-                            <span>Mode: {payment.mode}</span>
+                            <span>Mode : {formatPaymentMode(payment.mode, payment as any)}</span>
                           </div>
                         )}
                       </div>
@@ -712,7 +717,7 @@ export default function ContractPaymentsPage() {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-gray-600">
                               <div className="flex items-center gap-2">
                                 <DollarSign className="h-3 w-3" />
-                                <span>Montant: {contrib.amount?.toLocaleString()} FCFA</span>
+                                <span>Montant: {contrib.amount?.toLocaleString('fr-FR')} FCFA</span>
                               </div>
                               
                               {contrib.createdAt && (
@@ -739,7 +744,7 @@ export default function ContractPaymentsPage() {
                               
                               {contrib.mode && (
                                 <div className="flex items-center gap-2">
-                                  <span>Mode: {contrib.mode}</span>
+                                  <span>Mode : {formatPaymentMode(contrib.mode, contrib as any)}</span>
                                 </div>
                               )}
 
@@ -809,7 +814,7 @@ export default function ContractPaymentsPage() {
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs text-gray-600">
                               <div className="flex items-center gap-2">
                                 <DollarSign className="h-3 w-3" />
-                                <span>Montant: {contrib.amount?.toLocaleString()} FCFA</span>
+                                <span>Montant: {contrib.amount?.toLocaleString('fr-FR')} FCFA</span>
                               </div>
                               
                               {contrib.paidAt && (
@@ -837,7 +842,7 @@ export default function ContractPaymentsPage() {
                               
                               {contrib.mode && (
                                 <div className="flex items-center gap-2">
-                                  <span>Mode: {contrib.mode}</span>
+                                  <span>Mode : {formatPaymentMode(contrib.mode, contrib as any)}</span>
                                 </div>
                               )}
 

@@ -101,7 +101,8 @@ export default defineConfig({
    */
   webServer: {
     command: 'pnpm dev',
-    url: 'http://localhost:3000',
+    // Le site déjà lancé sur un autre port (PLAYWRIGHT_TEST_BASE_URL) est réutilisé tel quel.
+    url: process.env.PLAYWRIGHT_TEST_BASE_URL || 'http://localhost:3000',
     reuseExistingServer: !process.env.CI, // Réutiliser le serveur existant en local si disponible
     timeout: 120 * 1000,
     stdout: 'ignore',

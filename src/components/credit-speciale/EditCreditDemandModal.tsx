@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import SelectApp from '@/components/forms/SelectApp'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -33,8 +34,8 @@ function demandToFormValues(demand: CreditDemand): CreditDemandFormInput {
         ? demand.desiredDate.slice(0, 10)
         : demand.desiredDate
       : demand.desiredDate
-        ? new Date(demand.desiredDate).toISOString().slice(0, 10)
-        : new Date().toISOString().slice(0, 10)
+        ? gabonDateISO(new Date(demand.desiredDate))
+        : gabonDateISO()
   const hasValidContacts = demand.clientContacts?.some((c) => typeof c === 'string' && c.length > 0)
   return {
     clientId: demand.clientId,

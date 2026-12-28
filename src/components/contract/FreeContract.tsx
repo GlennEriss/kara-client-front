@@ -1,5 +1,6 @@
 "use client"
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { caisseSpecialeFinalRefundEligibility } from '@/services/refunds/final-refund-policy'
 import { latestCaisseSpecialePayment } from '@/utils/payment-deletion-order'
 import dynamic from 'next/dynamic'
@@ -118,7 +119,7 @@ export default function FreeContract({ id }: Props) {
   const [editPayment, setEditPayment] = useState<{ paymentId: string; contributionId: string; payment: any } | null>(null)
   const [refundFile, setRefundFile] = useState<File | undefined>()
   const [refundDate, setRefundDate] = useState(() => {
-    return new Date().toISOString().split('T')[0]
+    return gabonDateISO()
   })
   const [refundTime, setRefundTime] = useState(() => {
     const now = new Date()
@@ -819,7 +820,7 @@ export default function FreeContract({ id }: Props) {
             const paidAt = (source.paidAt ? (typeof source.paidAt?.toDate === 'function' ? source.paidAt.toDate() : new Date(source.paidAt)) : new Date()) as Date
             const agentRecouvrementId = (c as any)?.agentRecouvrementId ?? (p as any)?.agentRecouvrementId ?? ''
             return {
-              date: paidAt.toISOString().split('T')[0],
+              date: gabonDateISO(paidAt),
               time: (source.time ?? `${String(paidAt.getHours()).padStart(2, '0')}:${String(paidAt.getMinutes()).padStart(2, '0')}`),
               amount: Number(source.amount ?? p?.accumulatedAmount) || 0,
               mode: (source.mode ?? 'airtel_money') as PaymentCSFormData['mode'],
@@ -1179,7 +1180,7 @@ export default function FreeContract({ id }: Props) {
                                     } else {
                                       date = new Date(dateValue)
                                     }
-                                    return isNaN(date.getTime()) ? null : date.toISOString().split('T')[0]
+                                    return isNaN(date.getTime()) ? null : gabonDateISO(date)
                                   } catch {
                                     return null
                                   }

@@ -1,3 +1,4 @@
+import { isDeactivatedAdmin } from '../admin-deactivation'
 import { adminFirestore } from '@/firebase/adminFirestore'
 import { isProspectingAccount } from '../prospecting-role'
 import { hasAdminRole, resolveAdminAccess } from '../access-policy'
@@ -24,6 +25,8 @@ export async function loadAdminAccess(claims: SessionClaims) {
   }))
   const docs = groups.flatMap(group => group.docs)
   if (docs.some(isProspectingAccount)) return null
+  // Administrateur désactivé : plus aucun accès, quel que soit son rôle.
+  if (groups.some(group => group.collection === 'admins' && group.docs.some(isDeactivatedAdmin))) return null
   const isAdmin = hasAdminRole(claims) || docs.some(hasAdminRole) || groups.some(group => group.collection === 'admins' && group.docs.length > 0)
   return isAdmin ? resolveAdminAccess(docs, claims) : null
 }

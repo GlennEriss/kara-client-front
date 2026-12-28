@@ -1,4 +1,5 @@
 'use client'
+import { gabonDateISO } from '@/utils/gabon-date'
 import { clientProductLabel } from '@/domains/messaging/utils/clientProduct'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
 
@@ -455,7 +456,7 @@ export default function CreditSimulationPage() {
                             <Input
                               type="date"
                               {...field}
-                              value={field.value && !isNaN(new Date(field.value).getTime()) ? new Date(field.value).toISOString().split('T')[0] : ''}
+                              value={field.value && !isNaN(new Date(field.value).getTime()) ? gabonDateISO(new Date(field.value)) : ''}
                               onChange={(e) => field.onChange(new Date(e.target.value))}
                               className={smoothFieldClass}
                             />
@@ -585,7 +586,7 @@ export default function CreditSimulationPage() {
                             <Input
                               type="date"
                               {...field}
-                              value={field.value && !isNaN(new Date(field.value).getTime()) ? new Date(field.value).toISOString().split('T')[0] : ''}
+                              value={field.value && !isNaN(new Date(field.value).getTime()) ? gabonDateISO(new Date(field.value)) : ''}
                               onChange={(e) => field.onChange(new Date(e.target.value))}
                               className={smoothFieldClass}
                             />
@@ -736,7 +737,7 @@ export default function CreditSimulationPage() {
                             <Input
                               type="date"
                               {...field}
-                              value={field.value && !isNaN(new Date(field.value).getTime()) ? new Date(field.value).toISOString().split('T')[0] : ''}
+                              value={field.value && !isNaN(new Date(field.value).getTime()) ? gabonDateISO(new Date(field.value)) : ''}
                               onChange={(e) => field.onChange(new Date(e.target.value))}
                               className={smoothFieldClass}
                             />
@@ -1088,7 +1089,7 @@ function StandardSimulationResults({
         }
       })
 
-      doc.save(`echeancier_calcule_${new Date().toISOString().slice(0, 10)}.pdf`)
+      doc.save(`echeancier_calcule_${gabonDateISO()}.pdf`)
       toast.success('PDF téléchargé avec succès')
     } catch (error) {
       console.error('Erreur lors de la génération du PDF:', error)
@@ -1134,7 +1135,7 @@ function StandardSimulationResults({
         }
       })
 
-      doc.save(`echeancier_reference_${new Date().toISOString().slice(0, 10)}.pdf`)
+      doc.save(`echeancier_reference_${gabonDateISO()}.pdf`)
       toast.success('PDF téléchargé avec succès')
     } catch (error) {
       console.error('Erreur lors de la génération du PDF:', error)
@@ -1756,7 +1757,7 @@ function CustomSimulationResults({
         }
       })
 
-      doc.save(`echeancier_personnalise_${new Date().toISOString().slice(0, 10)}.pdf`)
+      doc.save(`echeancier_personnalise_${gabonDateISO()}.pdf`)
       toast.success('PDF téléchargé avec succès')
     } catch (error) {
       console.error('Erreur lors de la génération du PDF:', error)
@@ -1801,7 +1802,7 @@ function CustomSimulationResults({
         }
       })
 
-      doc.save(`echeancier_reference_${new Date().toISOString().slice(0, 10)}.pdf`)
+      doc.save(`echeancier_reference_${gabonDateISO()}.pdf`)
       toast.success('PDF téléchargé avec succès')
     } catch (error) {
       console.error('Erreur lors de la génération du PDF:', error)

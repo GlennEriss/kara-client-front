@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { formatMemberAddress, formatMemberFullName, formatMemberPhones, formatMemberProfession } from '@/components/pdf/mutuelle/memberIdentification'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -451,7 +452,7 @@ const buildDocumentFields = (request: MembershipRequest): AdhesionDocumentFields
 }
 
 const buildInitialFillData = (request: MembershipRequest): AdhesionPdfFillData => {
-  const today = new Date().toISOString().split('T')[0]
+  const today = gabonDateISO()
   return {
     paymentMode: null,
     quality: null,

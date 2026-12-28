@@ -1,5 +1,6 @@
 "use client"
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -173,7 +174,7 @@ export function Step3PaymentPlan() {
                 type="date"
                 value={selectedDate}
                 onChange={(e) => handleDateChange(e.target.value)}
-                min={new Date().toISOString().split('T')[0]}
+                min={gabonDateISO()}
                 className={cn(
                   "pl-10 h-11 border-2 transition-all duration-300",
                   isValidDate(selectedDate)

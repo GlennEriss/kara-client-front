@@ -24,7 +24,7 @@ import { useIsSuperAdmin } from "@/hooks/useIsSuperAdmin"
 import { useQueryClient } from "@tanstack/react-query"
 import { toast } from "sonner"
 import { AlertTriangle, Heart, IdCard, Loader2, Pencil, Phone, User } from "lucide-react"
-import { useState } from "react"
+import { useId, useState } from "react"
 
 // ————————————————————————————————————————————————————————————
 // Helpers UI
@@ -82,6 +82,7 @@ export default function EmergencyContact({ emergencyContact, contractKind, contr
   const [editing, setEditing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState<EmergencyContact | null>(null)
+  const fieldId = useId()
 
   const startEdit = () => {
     if (!emergencyContact) return
@@ -211,36 +212,40 @@ export default function EmergencyContact({ emergencyContact, contractKind, contr
             </div>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="space-y-1">
-                <Label className="text-xs text-slate-500">Nom</Label>
-                <Input value={form.lastName} onChange={(e) => setField('lastName', e.target.value)} />
+                <Label htmlFor={`${fieldId}-lastName`} className="text-xs text-slate-500">Nom</Label>
+                <Input id={`${fieldId}-lastName`} value={form.lastName} onChange={(e) => setField('lastName', e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs text-slate-500">Prénom</Label>
-                <Input value={form.firstName ?? ''} onChange={(e) => setField('firstName', e.target.value)} />
+                <Label htmlFor={`${fieldId}-firstName`} className="text-xs text-slate-500">Prénom</Label>
+                <Input id={`${fieldId}-firstName`} value={form.firstName ?? ''} onChange={(e) => setField('firstName', e.target.value)} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs text-slate-500">Lien</Label>
+                <Label htmlFor={`${fieldId}-relationship`} className="text-xs text-slate-500">Lien</Label>
                 <select
+                  id={`${fieldId}-relationship`}
                   className="flex h-9 w-full rounded-md border border-gray-200 bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-[#234D65]/40"
                   value={form.relationship}
                   onChange={(e) => setField('relationship', e.target.value as EmergencyContact['relationship'])}
                 >
+                  {/* Sans cette option, un lien vide s'affichait « Ami » sans être enregistré. */}
+                  <option value="">—</option>
                   {RELATIONSHIP_OPTIONS.map((r) => (
                     <option key={r} value={r}>{r}</option>
                   ))}
                 </select>
               </div>
               <div className="space-y-1">
-                <Label className="text-xs text-slate-500">Téléphone principal</Label>
-                <GabonPhoneInput value={form.phone1} onChange={(v) => setField('phone1', v)} />
+                <Label htmlFor={`${fieldId}-phone1`} className="text-xs text-slate-500">Téléphone principal</Label>
+                <GabonPhoneInput id={`${fieldId}-phone1`} value={form.phone1} onChange={(v) => setField('phone1', v)} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs text-slate-500">Téléphone secondaire</Label>
-                <GabonPhoneInput value={form.phone2 ?? ''} onChange={(v) => setField('phone2', v)} />
+                <Label htmlFor={`${fieldId}-phone2`} className="text-xs text-slate-500">Téléphone secondaire</Label>
+                <GabonPhoneInput id={`${fieldId}-phone2`} value={form.phone2 ?? ''} onChange={(v) => setField('phone2', v)} />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs text-slate-500">Type de document</Label>
+                <Label htmlFor={`${fieldId}-typeId`} className="text-xs text-slate-500">Type de document</Label>
                 <select
+                  id={`${fieldId}-typeId`}
                   className="flex h-9 w-full rounded-md border border-gray-200 bg-transparent px-3 py-1 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-[#234D65]/40"
                   value={form.typeId ?? ''}
                   onChange={(e) => setField('typeId', e.target.value)}
@@ -252,8 +257,8 @@ export default function EmergencyContact({ emergencyContact, contractKind, contr
                 </select>
               </div>
               <div className="space-y-1 sm:col-span-2">
-                <Label className="text-xs text-slate-500">N° de document</Label>
-                <Input value={form.idNumber ?? ''} onChange={(e) => setField('idNumber', e.target.value)} />
+                <Label htmlFor={`${fieldId}-idNumber`} className="text-xs text-slate-500">N° de document</Label>
+                <Input id={`${fieldId}-idNumber`} value={form.idNumber ?? ''} onChange={(e) => setField('idNumber', e.target.value)} />
               </div>
             </div>
             <div className="flex justify-end gap-2 pt-1">

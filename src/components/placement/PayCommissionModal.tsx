@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -61,7 +62,7 @@ export default function PayCommissionModal({
 }: PayCommissionModalProps) {
   const [paymentDate, setPaymentDate] = useState(() => {
     const today = new Date()
-    return today.toISOString().split('T')[0]
+    return gabonDateISO(today)
   })
   const [paymentTime, setPaymentTime] = useState(() => {
     const now = new Date()
@@ -78,7 +79,7 @@ export default function PayCommissionModal({
   useEffect(() => {
     if (isOpen && commission) {
       const today = new Date()
-      setPaymentDate(today.toISOString().split('T')[0])
+      setPaymentDate(gabonDateISO(today))
       const now = new Date()
       setPaymentTime(`${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`)
       setPaymentMode('airtel_money')
@@ -186,7 +187,7 @@ export default function PayCommissionModal({
       await onSubmit(formData)
 
       // Réinitialiser le formulaire
-      setPaymentDate(new Date().toISOString().split('T')[0])
+      setPaymentDate(gabonDateISO())
       setPaymentTime(() => {
         const now = new Date()
         return `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`

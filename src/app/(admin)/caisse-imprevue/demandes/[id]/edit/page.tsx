@@ -6,6 +6,7 @@
 
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { PageHero } from '@/components/ui/page-hero'
@@ -55,7 +56,7 @@ export default function EditDemandPage() {
       subscriptionCISupportMax: demand.subscriptionCISupportMax || 0,
       paymentFrequency: demand.paymentFrequency || 'MONTHLY',
       desiredStartDate: demand.desiredStartDate 
-        ? new Date(demand.desiredStartDate).toISOString().split('T')[0]
+        ? gabonDateISO(new Date(demand.desiredStartDate))
         : '',
 
       // Step 3: Contact d'urgence

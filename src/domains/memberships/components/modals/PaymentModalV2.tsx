@@ -7,6 +7,7 @@
 
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { Dialog } from '@/components/ui/responsive-dialog'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal'
 import { Button } from '@/components/ui/button'
@@ -60,7 +61,7 @@ export function PaymentModalV2({
 }: PaymentModalV2Props) {
   // États des champs (ordre logique : Type → Date/Heure → Montant → Mode → Frais → Preuve)
   const [paymentType, setPaymentType] = useState<PaymentType>('Membership')
-  const [date, setDate] = useState<string>(new Date().toISOString().split('T')[0])
+  const [date, setDate] = useState<string>(gabonDateISO())
   const [time, setTime] = useState<string>(getCurrentTime())
   const [amount, setAmount] = useState<string>(DEFAULT_AMOUNT.toString())
   const [mode, setMode] = useState<PaymentMode | ''>('')
@@ -102,7 +103,7 @@ export function PaymentModalV2({
   useEffect(() => {
     if (!isOpen) {
       setPaymentType('Membership')
-      setDate(new Date().toISOString().split('T')[0])
+      setDate(gabonDateISO())
       setTime(getCurrentTime())
       setAmount(DEFAULT_AMOUNT.toString())
       setMode('')

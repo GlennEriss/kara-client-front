@@ -9,7 +9,8 @@ import { auth } from '@/firebase/auth'
 import { cn } from '@/lib/utils'
 import { AdminLoginFormData, adminLoginDefaultValues, adminLoginSchema } from '@/schemas/schemas'
 import { zodResolver } from '@hookform/resolvers/zod'
-import { signInWithEmailAndPassword } from 'firebase/auth'
+import { signInWithEmailAndPassword, signOut } from 'firebase/auth'
+import { ADMIN_ACCOUNT_DISABLED } from '@/domains/auth/admin-deactivation'
 import { Eye, EyeOff, Lock, Mail, Shield } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
@@ -40,6 +41,11 @@ export default function AdminLogin() {
           body: JSON.stringify({ idToken }),
         })
         if (!sessionResp.ok) {
+          const body = await sessionResp.json().catch(() => null)
+          if (body?.error === ADMIN_ACCOUNT_DISABLED) {
+            await signOut(auth).catch(() => undefined)
+            throw Object.assign(new Error(ADMIN_ACCOUNT_DISABLED), { code: 'auth/user-disabled' })
+          }
           throw new Error('SESSION_CREATE_FAILED')
         }
         
@@ -81,6 +87,8 @@ export default function AdminLogin() {
         errorMessage = "Email invalide"
       } else if (error.code === 'auth/too-many-requests') {
         errorMessage = "Trop de tentatives. Réessayez plus tard"
+      } else if (error.code === 'auth/user-disabled') {
+        errorMessage = "Compte désactivé. Contactez un super administrateur."
       }
 
       toast.error("Connexion échouée", {

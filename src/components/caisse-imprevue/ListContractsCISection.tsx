@@ -1,4 +1,5 @@
 'use client'
+import { gabonDateISO } from '@/utils/gabon-date'
 import { ContractCardActions } from '@/components/shared/ContractCardActions'
 import { isCaisseImprevueContractLocked } from '@/utils/contract-lock'
 import dynamic from 'next/dynamic'
@@ -437,7 +438,7 @@ function ContractCIGridCard({
             { id: 'view', label: 'Voir le contrat signé', icon: FileText, onSelect: onViewUploaded, visible: isSigned, group: 'documents' },
             { id: 'validate', label: 'Valider la signature membre', icon: CheckCircle, onSelect: onValidate, visible: !isSigned && isPendingValidation, group: 'documents' },
             { id: 'upload', label: 'Téléverser le contrat signé', icon: Plus, onSelect: onUpload, visible: !isSigned && !isPendingValidation && !isCaisseImprevueContractLocked(contract.status), group: 'documents' },
-            { id: 'download', label: 'Télécharger le contrat PDF', icon: Download, onSelect: onDownload, group: 'documents' },
+            { id: 'download', label: 'Générer le contrat à remplir', icon: Download, onSelect: onDownload, group: 'documents' },
             { id: 'replace', label: 'Remplacer le contrat signé', icon: FileEdit, onSelect: onReplace, visible: canReplaceContractCI(contract), group: 'documents' },
             { id: 'refund-final', label: 'Document de remboursement final', icon: Eye, onSelect: () => onViewRefund('FINAL'), visible: contract.status === 'FINISHED' && !!contract.finalRefundDocumentId, group: 'documents' },
             { id: 'refund-early', label: 'Document de résiliation', icon: Eye, onSelect: () => onViewRefund('EARLY'), visible: contract.status === 'CANCELED' && !!contract.earlyRefundDocumentId, group: 'documents' },
@@ -688,16 +689,11 @@ export default function ListContractsCISection() {
     router.push(routes.admin.caisseImprevueCreateContract)
   }
 
+  // « Générer le contrat à remplir » : toujours le contrat vierge. Le contrat
+  // signé s'ouvre avec « Voir le contrat signé ».
   const handleDownloadContract = (contract: ContractCI) => {
-    const bestDocumentId = contract.contractStartId || contract.memberSignedDocumentId || undefined
-    if (bestDocumentId) {
-      setSelectedContractForView(contract)
-      setSelectedViewDocumentId(bestDocumentId)
-      setIsViewModalOpen(true)
-    } else {
-      setSelectedContractForPDF(contract)
-      setIsPDFModalOpen(true)
-    }
+    setSelectedContractForPDF(contract)
+    setIsPDFModalOpen(true)
   }
 
   const handleUploadContract = (contract: ContractCI) => {
@@ -707,6 +703,7 @@ export default function ListContractsCISection() {
 
   const handleViewUploadedContract = (contract: ContractCI) => {
     setSelectedContractForView(contract)
+    setSelectedViewDocumentId(contract.contractStartId || contract.memberSignedDocumentId || undefined)
     setIsViewModalOpen(true)
   }
 
@@ -811,7 +808,7 @@ export default function ListContractsCISection() {
       const workbook = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(workbook, worksheet, 'Contrats')
       
-      const filename = `contrats_ci_${activeTab === 'all' ? 'tous' : activeTab.toLowerCase()}_${new Date().toISOString().slice(0, 10)}.xlsx`
+      const filename = `contrats_ci_${activeTab === 'all' ? 'tous' : activeTab.toLowerCase()}_${gabonDateISO()}.xlsx`
       XLSX.writeFile(workbook, filename)
       toast.success('Exporter Excel généré')
     } catch (error) {
@@ -840,7 +837,7 @@ export default function ListContractsCISection() {
       const content = caisseContractListPdfContent('caisse-imprevue', rows, typeLabel)
       const doc = await createBrandedListPdf({ ...content, logo: await loadBrandLogo() })
 
-      const filename = `contrats_ci_${activeTab === 'all' ? 'tous' : activeTab.toLowerCase()}_${new Date().toISOString().slice(0, 10)}.pdf`
+      const filename = `contrats_ci_${activeTab === 'all' ? 'tous' : activeTab.toLowerCase()}_${gabonDateISO()}.pdf`
       doc.save(filename)
       toast.success(`Export PDF généré · ${rows.length} contrat(s)`)
     } catch (error) {
@@ -1362,7 +1359,7 @@ export default function ListContractsCISection() {
                                       className="cursor-pointer"
                                     >
                                       <FileText className="h-4 w-4 mr-2" />
-                                      Voir contrat
+                                      Voir le contrat signé
                                     </DropdownMenuItem>
                                     {canReplaceContractCI(contract) && (
                                       <DropdownMenuItem
@@ -1370,7 +1367,7 @@ export default function ListContractsCISection() {
                                         className="cursor-pointer"
                                       >
                                         <FileEdit className="h-4 w-4 mr-2" />
-                                        Modifier contrat
+                                        Remplacer le contrat signé
                                       </DropdownMenuItem>
                                     )}
                                   </>
@@ -1388,7 +1385,7 @@ export default function ListContractsCISection() {
                                     className="cursor-pointer"
                                   >
                                     <Plus className="h-4 w-4 mr-2" />
-                                    Téléverser le document PDF
+                                    Téléverser le contrat signé
                                   </DropdownMenuItem>
                                 )}
                                 <DropdownMenuItem
@@ -1396,7 +1393,7 @@ export default function ListContractsCISection() {
                                   className="cursor-pointer"
                                 >
                                   <Download className="h-4 w-4 mr-2" />
-                                  Télécharger contrat
+                                  Générer le contrat à remplir
                                 </DropdownMenuItem>
                                 {contract.status === 'FINISHED' && contract.finalRefundDocumentId && (
                                   <DropdownMenuItem

@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import { z } from 'zod'
 
 // ================== SCHÉMA DEMANDE DE CRÉDIT ==================
@@ -419,7 +420,7 @@ export const creditDemandDefaultValues: Partial<CreditDemandFormInput> = {
   status: 'PENDING',
   guarantorIsMember: false,
   clientContacts: [],
-  desiredDate: new Date().toISOString().split('T')[0], // Date du jour par défaut
+  desiredDate: gabonDateISO(), // Date du jour par défaut
 }
 
 export const creditPaymentDefaultValues: Partial<CreditPaymentFormData> = {

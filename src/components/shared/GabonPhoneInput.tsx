@@ -17,6 +17,8 @@ interface GabonPhoneInputProps {
   error?: string
   placeholder?: string
   disabled?: boolean
+  /** Relie le champ à son libellé (`<Label htmlFor>`). */
+  id?: string
 }
 
 /**
@@ -73,7 +75,8 @@ export default function GabonPhoneInput({
   canRemove = false,
   error,
   placeholder = 'XX XX XX XX',
-  disabled = false
+  disabled = false,
+  id,
 }: GabonPhoneInputProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [isFocused, setIsFocused] = useState(false)
@@ -150,6 +153,7 @@ export default function GabonPhoneInput({
         <div className="flex-1 relative">
           <input
             ref={inputRef}
+            id={id}
             type="tel"
             inputMode="numeric"
             value={displayValue}

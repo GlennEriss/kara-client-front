@@ -135,7 +135,7 @@ export async function submitNewDemand(
     await page.getByRole('textbox', { name: 'Nom de famille' }).fill('Contact TEST-AUTO')
     await page.getByRole('textbox', { name: 'Prénom (optionnel)' }).fill('Urgence')
     // Le champ met en forme le numéro au fil de la frappe : fill perd des chiffres.
-    await page.getByRole('textbox', { name: 'XX XX XX XX' }).first().pressSequentially('77999915')
+    await page.getByPlaceholder('XX XX XX XX').first().pressSequentially('77999915')
     await page.getByRole('combobox').filter({ hasText: 'Sélectionner le lien de parenté' }).click()
     await page.getByRole('option', { name: 'Ami', exact: true }).click()
     await page.getByRole('combobox').filter({ hasText: 'Type de pièce' }).click()

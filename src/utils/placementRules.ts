@@ -6,6 +6,7 @@
  * Les comparaisons se font au jour près, à l'heure du Gabon, pour ne pas
  * dépendre du fuseau de l'appareil ou du serveur.
  */
+import { gabonDateISO } from '@/utils/gabon-date'
 import type { CommissionPaymentPlacement, Placement } from '@/types/types'
 import { addContractMonths } from './contract-months'
 import { calculateMonthlyCommission, calculateTotalCommissions, roundFcfa } from './placementMoney'
@@ -61,7 +62,7 @@ function addMonthsToDayKey(key: string, months: number): string {
 function addDaysToDayKey(key: string, days: number): string {
   const match = KEY.exec(key)
   if (!match) return ''
-  return new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days)).toISOString().slice(0, 10)
+  return gabonDateISO(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]) + days)))
 }
 
 /**

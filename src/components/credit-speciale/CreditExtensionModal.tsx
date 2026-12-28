@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import EmergencyContactMemberSelector from '@/components/shared/EmergencyContactMemberSelector'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -859,7 +860,7 @@ export default function CreditExtensionModal({
                                   <Input
                                     type="date"
                                     {...field}
-                                    value={field.value && !isNaN(new Date(field.value).getTime()) ? new Date(field.value).toISOString().split('T')[0] : ''}
+                                    value={field.value && !isNaN(new Date(field.value).getTime()) ? gabonDateISO(new Date(field.value)) : ''}
                                     onChange={(e) => field.onChange(new Date(e.target.value))}
                                   />
                                 </FormControl>
@@ -1064,7 +1065,7 @@ export default function CreditExtensionModal({
                                   <Input
                                     type="date"
                                     {...field}
-                                    value={field.value && !isNaN(new Date(field.value).getTime()) ? new Date(field.value).toISOString().split('T')[0] : ''}
+                                    value={field.value && !isNaN(new Date(field.value).getTime()) ? gabonDateISO(new Date(field.value)) : ''}
                                     onChange={(e) => field.onChange(new Date(e.target.value))}
                                   />
                                 </FormControl>
@@ -1288,7 +1289,7 @@ export default function CreditExtensionModal({
                                   <Input
                                     type="date"
                                     {...field}
-                                    value={field.value && !isNaN(new Date(field.value).getTime()) ? new Date(field.value).toISOString().split('T')[0] : ''}
+                                    value={field.value && !isNaN(new Date(field.value).getTime()) ? gabonDateISO(new Date(field.value)) : ''}
                                     onChange={(e) => field.onChange(new Date(e.target.value))}
                                   />
                                 </FormControl>

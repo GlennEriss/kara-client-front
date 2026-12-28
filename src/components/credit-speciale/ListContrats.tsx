@@ -1,4 +1,5 @@
 'use client'
+import { gabonDateISO } from '@/utils/gabon-date'
 import { ContractCardActions } from '@/components/shared/ContractCardActions'
 import { useCreditCardSummaries } from '@/hooks/credit-speciale/useCreditCardSummaries'
 import { isCreditContractLocked } from '@/utils/contract-lock'
@@ -448,7 +449,7 @@ const ContractFilters = ({
                   <Input
                     type="date"
                     className={miniInputClassName}
-                    value={safeFilters.createdAtFrom ? new Date(safeFilters.createdAtFrom).toISOString().slice(0, 10) : ''}
+                    value={safeFilters.createdAtFrom ? gabonDateISO(new Date(safeFilters.createdAtFrom)) : ''}
                     onChange={(e) =>
                       onFiltersChange({
                         ...safeFilters,
@@ -463,7 +464,7 @@ const ContractFilters = ({
                   <Input
                     type="date"
                     className={miniInputClassName}
-                    value={safeFilters.createdAtTo ? new Date(safeFilters.createdAtTo).toISOString().slice(0, 10) : ''}
+                    value={safeFilters.createdAtTo ? gabonDateISO(new Date(safeFilters.createdAtTo)) : ''}
                     onChange={(e) =>
                       onFiltersChange({
                         ...safeFilters,
@@ -488,7 +489,7 @@ const ContractFilters = ({
                   <Input
                     type="date"
                     className={miniInputClassName}
-                    value={safeFilters.nextDueAtFrom ? new Date(safeFilters.nextDueAtFrom).toISOString().slice(0, 10) : ''}
+                    value={safeFilters.nextDueAtFrom ? gabonDateISO(new Date(safeFilters.nextDueAtFrom)) : ''}
                     onChange={(e) =>
                       onFiltersChange({
                         ...safeFilters,
@@ -503,7 +504,7 @@ const ContractFilters = ({
                   <Input
                     type="date"
                     className={miniInputClassName}
-                    value={safeFilters.nextDueAtTo ? new Date(safeFilters.nextDueAtTo).toISOString().slice(0, 10) : ''}
+                    value={safeFilters.nextDueAtTo ? gabonDateISO(new Date(safeFilters.nextDueAtTo)) : ''}
                     onChange={(e) =>
                       onFiltersChange({
                         ...safeFilters,
@@ -1069,7 +1070,7 @@ const ListContrats = ({
       const workbook = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(workbook, worksheet, 'Contrats')
       
-      const filename = `contrats_credit_${activeTab}_${new Date().toISOString().slice(0, 10)}.xlsx`
+      const filename = `contrats_credit_${activeTab}_${gabonDateISO()}.xlsx`
       XLSX.writeFile(workbook, filename)
       toast.success('Exporter Excel généré')
     } catch (error) {
@@ -1178,7 +1179,7 @@ const ListContrats = ({
         },
       })
 
-      const filename = `contrats_credit_${activeTab}_${new Date().toISOString().slice(0, 10)}.pdf`
+      const filename = `contrats_credit_${activeTab}_${gabonDateISO()}.pdf`
       doc.save(filename)
       toast.success(`Export PDF généré · ${contractsToExport.length} contrat(s)`)
     } catch (error) {

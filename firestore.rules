@@ -35,12 +35,17 @@ service cloud.firestore {
       );
     }
 
-    function isActiveProspectingOwner(memberId) {
-      return isProspectingStaff() && request.auth.uid == memberId &&
+    // Agent de prospection dont la fiche est active et le mot de passe changé.
+    function isActiveProspectingStaff() {
+      return isProspectingStaff() &&
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('roles', []).hasAny(['AgentProspection']) &&
         get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('isActive', true) == true &&
         get(/databases/$(database)/documents/admins/$(request.auth.uid)).data.get('mustChangePassword', false) == false;
+    }
+
+    function isActiveProspectingOwner(memberId) {
+      return request.auth.uid == memberId && isActiveProspectingStaff();
     }
 
     function isAdmin() {
@@ -505,7 +510,8 @@ service cloud.firestore {
       // (la page leur est ouverte) : isAdmin() exclut les gestionnaires
       // véhicules et les agents de prospection.
       function isReportWriter() {
-        return isAdmin() || isInsuranceManager() || isProspectingStaff();
+        // Un agent de prospection désactivé ne lit ni n'écrit plus ses rapports.
+        return isAdmin() || isInsuranceManager() || isActiveProspectingStaff();
       }
       // resource == null : lecture d'un rapport pas encore écrit. La publication
       // vérifie d'abord s'il existe ; sans ce cas, seul le super admin publiait.
@@ -720,6 +726,13 @@ service cloud.firestore {
       allow create, update: if isAuthenticated() &&
         request.resource.data.audience in ['admin', 'member'];
       allow delete: if isAuthenticated();
+    }
+
+    // Marqueurs de changement (une date par collection), écrits seulement par
+    // les fonctions serveur : l'admin web les écoute pour rafraîchir ses listes.
+    match /syncMarkers/{collectionName} {
+      allow read: if isAdmin() || isInsuranceManager();
+      allow write: if false;
     }
 
     match /notifications/{notificationId} {

@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 /**
  * Rapports d'activité : chaque administrateur résume sa journée, sa semaine
  * ou son mois de travail, rubrique par rubrique.
@@ -117,7 +118,7 @@ export function isValidDateKey(value: unknown): value is string {
 }
 
 const utc = (value: string) => new Date(`${value}T12:00:00Z`)
-const key = (date: Date) => date.toISOString().slice(0, 10)
+const key = (date: Date) => gabonDateISO(date)
 
 /** Début et fin de la période qui contient `date` (semaine du lundi au dimanche). */
 export function activityReportPeriod(type: ActivityReportPeriod, date: string): { start: string; end: string } {

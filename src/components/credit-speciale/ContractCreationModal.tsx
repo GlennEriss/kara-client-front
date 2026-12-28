@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import EmergencyContactMemberSelector from '@/components/shared/EmergencyContactMemberSelector'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -67,7 +68,7 @@ const toDateInputValue = (value?: Date | string | null) => {
   if (!value) return ''
   const dateValue = value instanceof Date ? value : new Date(value)
   if (Number.isNaN(dateValue.getTime())) return ''
-  return dateValue.toISOString().slice(0, 10)
+  return gabonDateISO(dateValue)
 }
 
 const toDisplayDateString = (value?: string | Date | null) => {

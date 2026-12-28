@@ -59,7 +59,7 @@ test.afterAll(async () => {
   expect(await purgeTestCaisseMember()).toEqual({ csContracts: 0, csDemands: 0, ciContracts: 0, ciDemands: 0 })
 })
 
-test('demande, acceptation, contrat signé et premier versement', async ({ page }) => {
+test('demande, acceptation, contrat signé et premier versement', { tag: ['@parcours-complet'] }, async ({ page }) => {
   test.setTimeout(300_000)
 
   await test.step('créer la demande pour le membre de test', async () => {

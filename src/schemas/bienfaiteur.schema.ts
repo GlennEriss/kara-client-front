@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import { z } from 'zod'
 
 // ========== SCHÉMA POUR LA CRÉATION D'UN ÉVÈNEMENT ==========
@@ -237,7 +238,7 @@ export const defaultCharityContributionValues: Partial<CharityContributionFormDa
   paymentMethod: 'cash',
   inKindDescription: '',
   estimatedValue: '',
-  contributionDate: new Date().toISOString().split('T')[0],
+  contributionDate: gabonDateISO(),
   status: 'confirmed',
   notes: '',
 }

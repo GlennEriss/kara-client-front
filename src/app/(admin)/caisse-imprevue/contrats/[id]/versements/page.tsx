@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { toast } from 'sonner'
 
 import { getCIRecordedVersementCount, getCIRecordedVersements, getMemberQuarterForPdf } from '@/utils/versement-history'
@@ -613,7 +614,7 @@ export default function ContractCIPaymentsPage() {
 
     drawBrandFooter(doc, footerLabel, logoDataUrl)
 
-    const dateStr = new Date().toISOString().split('T')[0]
+    const dateStr = gabonDateISO()
     doc.save(`historique_versement_caisse_imprevue_${contractId}_${dateStr}.pdf`)
   }
 

@@ -4,6 +4,7 @@
  * Centralise la logique d'export CSV, Excel et PDF
  */
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { MEMBERSHIP_TYPE_LABELS, type UserFilters } from '@/types/types'
 import type { BrandLogo, BrandTone } from '@/lib/pdf/brand-pdf'
 import type { MemberWithSubscription } from '@/db/member.db'
@@ -581,7 +582,7 @@ export class MembershipExportService {
     const workbook = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(workbook, worksheet, 'Membres')
     
-    const filename = `export_membres_${new Date().toISOString().slice(0, 10)}.xlsx`
+    const filename = `export_membres_${gabonDateISO()}.xlsx`
     XLSX.writeFile(workbook, filename)
   }
 

@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import type { FixedSimulationResult } from '../entities/fixed-simulation.types'
 
 interface FixedSimulationExportOptions {
@@ -24,7 +25,7 @@ export async function exportFixedSimulationPdf(
 ): Promise<void> {
   const moduleSlug = options.moduleSlug ?? 'credit_fixe'
   const moduleTitle = options.moduleTitle ?? 'Credit Fixe'
-  const resolvedFileName = fileName ?? `simulation_${moduleSlug}_${new Date().toISOString().slice(0, 10)}.pdf`
+  const resolvedFileName = fileName ?? `simulation_${moduleSlug}_${gabonDateISO()}.pdf`
 
   const { jsPDF } = await import('jspdf')
   const autoTable = (await import('jspdf-autotable')).default

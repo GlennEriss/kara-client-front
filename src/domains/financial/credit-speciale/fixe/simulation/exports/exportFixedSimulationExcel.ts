@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import type { FixedSimulationResult } from '../entities/fixed-simulation.types'
 
 interface FixedSimulationExportOptions {
@@ -18,7 +19,7 @@ export async function exportFixedSimulationExcel(
   options: FixedSimulationExportOptions = {}
 ): Promise<void> {
   const moduleSlug = options.moduleSlug ?? 'credit_fixe'
-  const resolvedFileName = fileName ?? `simulation_${moduleSlug}_${new Date().toISOString().slice(0, 10)}.xlsx`
+  const resolvedFileName = fileName ?? `simulation_${moduleSlug}_${gabonDateISO()}.xlsx`
 
   const XLSX = await import('xlsx')
 

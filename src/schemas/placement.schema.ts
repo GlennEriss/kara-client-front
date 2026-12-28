@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import { z } from 'zod'
 import { isEmptyEmergencyPhoneValue, isValidGabonEmergencyPhone } from './emergency-contact.schema'
 
@@ -179,5 +180,5 @@ export const placementDemandDefaultValues: Partial<PlacementDemandFormInput> = {
   payoutMode: 'MonthlyCommission_CapitalEnd',
   periodMonths: 1,
   rate: 0,
-  desiredDate: new Date().toISOString().split('T')[0], // Date du jour par défaut
+  desiredDate: gabonDateISO(), // Date du jour par défaut
 }
