@@ -5,6 +5,7 @@ import { createCharityStorage } from './storage-port'
 import { createAssociationPublications } from '@/components/statuts/publication'
 import { createMemberDatabase } from '@/db/member.db'
 import { createAdminsRepository } from '@/db/admin.db'
+import { syncAdminAuthStatus } from '@/domains/auth/server/admin-account-status'
 import { createCharityEventRepository } from '@/repositories/bienfaiteur/CharityEventRepository'
 import { createCharityContributionRepository } from '@/repositories/bienfaiteur/CharityContributionRepository'
 import { createCharityParticipantRepository } from '@/repositories/bienfaiteur/CharityParticipantRepository'
@@ -175,7 +176,17 @@ export function createAdminServices(caller: MobileCaller) {
     createCharityStarsService(port).CharityStarsService.getInstance()
   const callLogs = createCallLogsService({ ...port, fbLimit: port.limit })
   const callPlans = createCallPlansService(port)
-  const adminAccounts = createAdminsRepository(port)
+  const adminRepository = createAdminsRepository(port)
+  const adminAccounts = {
+    ...adminRepository,
+    // Comme sur le site : la fiche et le compte de connexion changent ensemble.
+    async updateAdmin(...args: Parameters<typeof adminRepository.updateAdmin>) {
+      const [id, updates] = args
+      const ok = await adminRepository.updateAdmin(...args)
+      if (ok && typeof updates.isActive === 'boolean') await syncAdminAuthStatus(id, updates.isActive)
+      return ok
+    },
+  }
   const publications = createAssociationPublications(port)
   const duplicates =
     createDuplicateGroupsRepository(

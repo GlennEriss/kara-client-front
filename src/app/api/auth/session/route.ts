@@ -1,5 +1,7 @@
+import { ADMIN_ACCOUNT_DISABLED } from '@/domains/auth/admin-deactivation'
 import {
   createSessionCookieFromIdToken,
+  isDeactivatedAdminUid,
   SESSION_COOKIE_NAME,
   SESSION_TTL_MS,
 } from '@/domains/auth/server/session'
@@ -13,6 +15,9 @@ export async function POST(request: Request) {
     if (!idToken) return NextResponse.json({ ok: false, error: 'MISSING_ID_TOKEN' }, { status: 400 })
 
     const { sessionCookie, decoded } = await createSessionCookieFromIdToken(idToken)
+    if (await isDeactivatedAdminUid(decoded.uid)) {
+      return NextResponse.json({ ok: false, error: ADMIN_ACCOUNT_DISABLED }, { status: 403 })
+    }
     const response = NextResponse.json(
       {
         ok: true,

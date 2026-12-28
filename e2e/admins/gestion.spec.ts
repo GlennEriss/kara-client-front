@@ -2,7 +2,7 @@
  * Gestion des administrateurs dans le navigateur, connecté comme super
  * administrateur de test, sur le site local branché sur la base de dev :
  * création d'une secrétaire avec une seule permission (PDF des identifiants
- * téléchargé), ajout d'une permission, désactivation puis réactivation,
+ * téléchargé), ajout d'une permission, désactivation (connexion refusée) puis réactivation,
  * suppression.
  *
  * L'admin est fictif (email e2e-admin-…@example.test, nom TEST-AUTO) et
@@ -45,7 +45,7 @@ test.afterAll(async () => {
   expect(await purgeE2EAdmins()).toBe(0)
 })
 
-test('créer, modifier les permissions, désactiver, réactiver puis supprimer un admin', async ({ page }) => {
+test('créer, modifier les permissions, désactiver, réactiver puis supprimer un admin', async ({ page, browser }) => {
   test.setTimeout(300_000)
 
   await test.step('créer une secrétaire qui ne peut que consulter les demandes d’adhésion', async () => {
@@ -56,7 +56,7 @@ test('créer, modifier les permissions, désactiver, réactiver puis supprimer u
     await dialog.getByRole('textbox', { name: 'Prénom', exact: true }).fill(FIRST_NAME)
     await dialog.getByRole('textbox', { name: 'Date de naissance' }).fill('1990-01-01')
     await dialog.getByRole('textbox', { name: 'Email', exact: true }).fill(email)
-    await dialog.getByRole('textbox', { name: 'XX XX XX XX' }).pressSequentially('77999914')
+    await dialog.getByPlaceholder('XX XX XX XX').pressSequentially('77999914')
     await dialog.getByRole('combobox', { name: 'Rôle', exact: true }).click()
     await page.getByRole('option', { name: 'Secrétaire', exact: true }).click()
     await expect(dialog.getByText('0 permissions accordées')).toBeVisible()
@@ -99,15 +99,40 @@ test('créer, modifier les permissions, désactiver, réactiver puis supprimer u
     .poll(async () => [...((await adminDoc())?.permissions ?? [])].sort(), { timeout: 30_000 })
     .toEqual(['memberRequests.validate', 'memberRequests.view'])
 
-  await test.step('désactiver puis réactiver', async () => {
+  await test.step('désactiver', async () => {
     const card = await openAdminCard(page)
     await card.getByRole('button', { name: `Désactiver ${FULL_NAME}` }).click()
     await expect(card.getByText('Inactif', { exact: true })).toBeVisible({ timeout: 30_000 })
     await expect.poll(async () => (await adminDoc())?.isActive).toBe(false)
+    // Le compte de connexion est bloqué aussi, ses sessions révoquées.
+    await expect.poll(async () => (await devAdminAuth().getUser(id)).disabled, { timeout: 30_000 }).toBe(true)
+  })
 
+  await test.step('un admin désactivé ne peut plus se connecter', async () => {
+    // Mot de passe connu, posé sur ce seul compte fictif.
+    const password = `Test-${Date.now()}-Aa1!`
+    await devAdminAuth().updateUser(id, { password })
+    const visitor = await browser.newContext({ storageState: { cookies: [], origins: [] } })
+    try {
+      const login = await visitor.newPage()
+      await login.goto('/login', { timeout: 120_000 })
+      await login.locator('#login-matricule').fill(id)
+      await login.locator('#login-email').fill(email)
+      await login.locator('#login-password').fill(password)
+      await login.locator('button[type="submit"]').click()
+      await expect(login.getByText('Compte désactivé')).toBeVisible({ timeout: 30_000 })
+      await expect(login).toHaveURL(/\/login/)
+    } finally {
+      await visitor.close()
+    }
+  })
+
+  await test.step('réactiver', async () => {
+    const card = await openAdminCard(page)
     await card.getByRole('button', { name: `Activer ${FULL_NAME}` }).click()
     await expect(card.getByText('Actif', { exact: true })).toBeVisible({ timeout: 30_000 })
     await expect.poll(async () => (await adminDoc())?.isActive).toBe(true)
+    await expect.poll(async () => (await devAdminAuth().getUser(id)).disabled, { timeout: 30_000 }).toBe(false)
   })
 
   await test.step('supprimer : fiche et compte de connexion disparaissent', async () => {

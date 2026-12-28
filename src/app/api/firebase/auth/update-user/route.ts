@@ -48,6 +48,8 @@ export async function POST(req: NextRequest) {
     if (typeof phoneNumber === "string") updatePayload.phoneNumber = phoneNumber;
 
     const updated = await adminAuth.updateUser(resolvedUid, updatePayload);
+    // Un compte désactivé perd aussi ses sessions en cours.
+    if (disabled === true) await adminAuth.revokeRefreshTokens(resolvedUid);
     return NextResponse.json({ success: true, uid: updated.uid });
   } catch (error: any) {
     return NextResponse.json(

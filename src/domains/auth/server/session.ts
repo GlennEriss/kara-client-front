@@ -1,4 +1,5 @@
 import { isProspectingAccount } from '../prospecting-role'
+import { isDeactivatedAdmin } from '../admin-deactivation'
 import { adminAuth } from '@/firebase/adminAuth'
 import { adminFirestore } from '@/firebase/adminFirestore'
 import { cookies } from 'next/headers'
@@ -86,6 +87,8 @@ async function verifyAdminClaims(claims: SessionClaims | null): Promise<SessionC
   if (adminFirestore) {
     const adminDoc = await adminFirestore.collection('admins').doc(claims.uid).get()
     if (isProspectingAccount(adminDoc.data())) return null
+    // Désactivé : refusé, sans repli sur le rôle du jeton ou de la fiche users.
+    if (isDeactivatedAdmin(adminDoc.data())) return null
     if (adminDoc.exists) return claims
   }
   if (hasAdminRoleFromClaims(claims)) return claims
@@ -93,6 +96,13 @@ async function verifyAdminClaims(claims: SessionClaims | null): Promise<SessionC
   if (await isAdminByUserDoc(claims)) return claims
 
   return null
+}
+
+/** Vrai si l'utilisateur a une fiche `admins` désactivée. */
+export async function isDeactivatedAdminUid(uid: string): Promise<boolean> {
+  if (!adminFirestore) return false
+  const adminDoc = await adminFirestore.collection('admins').doc(uid).get()
+  return adminDoc.exists && isDeactivatedAdmin(adminDoc.data())
 }
 
 export function assertAdminAuthAvailable() {

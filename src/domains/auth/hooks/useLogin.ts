@@ -2,6 +2,8 @@ import routes from "@/constantes/routes";
 import { LoginMediatorFactory } from "@/factories/LoginMediatorFactory";
 import { AuthServiceFactory } from "../services/AuthServiceFactory";
 import { auth } from '@/firebase/auth';
+import { signOut } from 'firebase/auth';
+import { ADMIN_ACCOUNT_DISABLED } from '../admin-deactivation';
 import { MemberLoginFormData, memberLoginSchema } from "@/schemas/login.schema";
 import { ADMIN_ROLES } from '@/types/types';
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -56,6 +58,11 @@ export const useLogin = () => {
         body: JSON.stringify({ idToken }),
       })
       if (!sessionResp.ok) {
+        const body = await sessionResp.json().catch(() => null)
+        if (body?.error === ADMIN_ACCOUNT_DISABLED) {
+          await signOut(auth).catch(() => undefined)
+          throw new Error(ADMIN_ACCOUNT_DISABLED)
+        }
         throw new Error('SESSION_CREATE_FAILED')
       }
 
@@ -114,6 +121,9 @@ export const useLogin = () => {
       } else if (error.code === 'auth/too-many-requests') {
         errorMessage = "Trop de tentatives";
         errorDescription = "Réessayez plus tard.";
+      } else if (error.code === 'auth/user-disabled' || error.message === ADMIN_ACCOUNT_DISABLED) {
+        errorMessage = "Compte désactivé";
+        errorDescription = "Contactez un super administrateur.";
       }
 
       toast.error(errorMessage, {
