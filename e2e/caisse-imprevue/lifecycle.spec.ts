@@ -7,6 +7,7 @@
  * Le membre fictif 9996.MK.010100 sert de témoin : avant et après le parcours,
  * tout ce qui est à son nom est supprimé. Le test n'ouvre que les fiches de sa
  * propre demande et de son propre contrat.
+ * Seul : pnpm e2e caisse-imprevue parcours-complet
  */
 import '../helpers/dev-env'
 import { expect, test } from '@playwright/test'
@@ -71,7 +72,7 @@ test.afterAll(async () => {
   expect(await purgeTestCaisseMember()).toEqual({ csContracts: 0, csDemands: 0, ciContracts: 0, ciDemands: 0 })
 })
 
-test('demande avec contact inconnu, acceptation, contrat signé et premier versement', async ({ page }) => {
+test('demande avec contact inconnu, acceptation, contrat signé et premier versement', { tag: ['@parcours-complet'] }, async ({ page }) => {
   test.setTimeout(300_000)
 
   await test.step('créer la demande pour le membre de test', async () => {
