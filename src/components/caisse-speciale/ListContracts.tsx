@@ -1,4 +1,5 @@
 'use client'
+import { gabonDateISO } from '@/utils/gabon-date'
 import { ContractCardActions } from '@/components/shared/ContractCardActions'
 import { isCaisseSpecialeContractLocked } from '@/utils/contract-lock'
 import dynamic from 'next/dynamic'
@@ -600,7 +601,7 @@ const ContractFilters = ({
                   <Input
                     type="date"
                     className={miniInputClassName}
-                    value={safeFilters.createdAtFrom ? new Date(safeFilters.createdAtFrom).toISOString().slice(0, 10) : ''}
+                    value={safeFilters.createdAtFrom ? gabonDateISO(new Date(safeFilters.createdAtFrom)) : ''}
                     onChange={(e) =>
                       onFiltersChange({
                         ...safeFilters,
@@ -615,7 +616,7 @@ const ContractFilters = ({
                   <Input
                     type="date"
                     className={miniInputClassName}
-                    value={safeFilters.createdAtTo ? new Date(safeFilters.createdAtTo).toISOString().slice(0, 10) : ''}
+                    value={safeFilters.createdAtTo ? gabonDateISO(new Date(safeFilters.createdAtTo)) : ''}
                     onChange={(e) =>
                       onFiltersChange({
                         ...safeFilters,
@@ -640,7 +641,7 @@ const ContractFilters = ({
                   <Input
                     type="date"
                     className={miniInputClassName}
-                    value={safeFilters.nextDueAtFrom ? new Date(safeFilters.nextDueAtFrom).toISOString().slice(0, 10) : ''}
+                    value={safeFilters.nextDueAtFrom ? gabonDateISO(new Date(safeFilters.nextDueAtFrom)) : ''}
                     onChange={(e) =>
                       onFiltersChange({
                         ...safeFilters,
@@ -655,7 +656,7 @@ const ContractFilters = ({
                   <Input
                     type="date"
                     className={miniInputClassName}
-                    value={safeFilters.nextDueAtTo ? new Date(safeFilters.nextDueAtTo).toISOString().slice(0, 10) : ''}
+                    value={safeFilters.nextDueAtTo ? gabonDateISO(new Date(safeFilters.nextDueAtTo)) : ''}
                     onChange={(e) =>
                       onFiltersChange({
                         ...safeFilters,
@@ -978,11 +979,13 @@ function ContractCSGridCard({
   const initials         = isGroup ? '' : `${firstName[0] || ''}${lastName[0] || ''}`.toUpperCase() || 'CS'
   const primaryContact   = member?.contacts?.[0] || member?.email || contract.memberEmail || '—'
 
-  const isSigned            = contract.memberSignedStatus === 'VALIDATED'
   const isPendingValidation = contract.memberSignedStatus === 'PENDING_ADMIN'
+  const isRejected          = contract.memberSignedStatus === 'REJECTED'
+  // Signé : validé depuis l'espace membre, ou contrat signé déposé par
+  // l'administration (comme en Caisse imprévue).
+  const isSigned            = contract.memberSignedStatus === 'VALIDATED' || (hasPdf && !isPendingValidation && !isRejected)
   // Clôturé ou résilié : lecture seule (ni téléversement ni suppression).
   const isLocked            = isCaisseSpecialeContractLocked(contract.status)
-  const isRejected          = contract.memberSignedStatus === 'REJECTED'
 
   const paid     = contract.currentMonthIndex ?? 0
   const total    = contract.monthsPlanned     ?? 0
@@ -1116,10 +1119,6 @@ function ContractCSGridCard({
             <span className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-600">
               <AlertCircle className="h-3 w-3" /> Document refusé
             </span>
-          ) : hasPdf ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
-              <AlertCircle className="h-3 w-3" /> En attente signature membre
-            </span>
           ) : (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-2.5 py-1 text-[11px] font-semibold text-orange-600">
               <AlertCircle className="h-3 w-3" /> Document à téléverser
@@ -1131,10 +1130,10 @@ function ContractCSGridCard({
           contractId={contract.id}
           onOpen={onView}
           actions={[
-            { id: 'view', label: 'Voir le contrat', icon: FileText, onSelect: onViewPdf, visible: isSigned || hasPdf, group: 'documents' },
+            { id: 'view', label: 'Voir le contrat signé', icon: FileText, onSelect: onViewPdf, visible: isSigned || hasPdf, group: 'documents' },
             { id: 'validate', label: 'Valider la signature membre', icon: CheckCircle, onSelect: onValidate, visible: isPendingValidation, group: 'documents' },
             { id: 'upload', label: 'Téléverser le contrat signé', icon: Upload, onSelect: onUpload, visible: !isSigned && !hasPdf && !isPendingValidation && !isLocked, group: 'documents' },
-            { id: 'download', label: 'Télécharger le contrat PDF', icon: Download, onSelect: onDownload, group: 'documents' },
+            { id: 'download', label: 'Générer le contrat à remplir', icon: Download, onSelect: onDownload, group: 'documents' },
             { id: 'replace', label: 'Remplacer le contrat signé', icon: FileEdit, onSelect: onReplace, visible: canReplace, group: 'documents' },
             { id: 'refund-final', label: 'Document de remboursement final', icon: Eye, onSelect: onViewRefundFinal, visible: hasRefundFinal, group: 'documents' },
             { id: 'refund-early', label: 'Document de clôture anticipée', icon: Eye, onSelect: onViewRefundEarly, visible: hasRefundEarly, group: 'documents' },
@@ -1652,7 +1651,7 @@ const ListContracts = () => {
       worksheet['!cols'] = Object.keys(exportData[0] || {}).map(() => ({ wch: 22 }))
       const workbook = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(workbook, worksheet, 'Contrats')
-      const filename = `contrats-caisse-speciale-${new Date().toISOString().split('T')[0]}.xlsx`
+      const filename = `contrats-caisse-speciale-${gabonDateISO()}.xlsx`
       XLSX.writeFile(workbook, filename)
       toast.success(`Export Excel généré · ${exportData.length} contrat(s)`)
     } catch (error) {
@@ -1691,7 +1690,7 @@ const ListContracts = () => {
       const doc = await createBrandedListPdf({ ...content, logo: await loadBrandLogo() })
       const rows = content.rows
 
-      const filename = `contrats-caisse-speciale-${new Date().toISOString().split('T')[0]}.pdf`
+      const filename = `contrats-caisse-speciale-${gabonDateISO()}.pdf`
       doc.save(filename)
       toast.success(`Export PDF généré · ${rows.length} contrat(s)`)
     } catch (error) {
@@ -2418,7 +2417,7 @@ const ListContracts = () => {
                                       className="cursor-pointer"
                                     >
                                       <FileText className="h-4 w-4 mr-2" />
-                                      Voir contrat
+                                      Voir le contrat signé
                                     </DropdownMenuItem>
                                     {canReplaceContractPdf(contract) && (
                                       <DropdownMenuItem
@@ -2426,7 +2425,7 @@ const ListContracts = () => {
                                         className="cursor-pointer"
                                       >
                                         <FileEdit className="h-4 w-4 mr-2" />
-                                        Modifier contrat
+                                        Remplacer le contrat signé
                                       </DropdownMenuItem>
                                     )}
                                   </>
@@ -2436,7 +2435,7 @@ const ListContracts = () => {
                                     className="cursor-pointer"
                                   >
                                     <Upload className="h-4 w-4 mr-2" />
-                                    Téléverser le document PDF
+                                    Téléverser le contrat signé
                                   </DropdownMenuItem>
                                 )}
                                 <DropdownMenuItem
@@ -2444,7 +2443,7 @@ const ListContracts = () => {
                                   className="cursor-pointer"
                                 >
                                   <Download className="h-4 w-4 mr-2" />
-                                  Télécharger contrat
+                                  Générer le contrat à remplir
                                 </DropdownMenuItem>
                                 {contractRefunds[contract.id]?.FINAL?.document?.url && (
                                   <DropdownMenuItem

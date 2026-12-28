@@ -1,5 +1,7 @@
 "use client"
 
+import MarkAsPaidRefundCSModal from '@/components/caisse-speciale/MarkAsPaidRefundCSModal'
+import { gabonDateISO } from '@/utils/gabon-date'
 import { caisseSpecialeFinalRefundEligibility } from '@/services/refunds/final-refund-policy'
 import { latestCaisseSpecialePayment } from '@/utils/payment-deletion-order'
 import dynamic from 'next/dynamic'
@@ -28,7 +30,6 @@ import { useGroupMembers, useMember } from "@/hooks/useMembers"
 import {
     approveRefund,
     cancelEarlyRefund,
-    markRefundPaid,
     pay,
     updatePaymentContribution,
 } from "@/services/caisse/mutations"
@@ -52,6 +53,7 @@ import {
     Trash2,
     TrendingUp,
     X,
+  Banknote,
 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import React, { useCallback, useEffect, useMemo, useState } from "react"
@@ -145,17 +147,9 @@ export default function StandardContract({ id }: Props) {
   const [selectedPayment, setSelectedPayment] = useState<any>(null)
   /** Paiement en cours de modification (ouverture du formulaire en mode édition) */
   const [editPayment, setEditPayment] = useState<{ paymentId: string; contributionId: string; payment: any } | null>(null)
-  const [refundFile, setRefundFile] = useState<File | undefined>()
-  const [refundDate, setRefundDate] = useState(() => new Date().toISOString().split("T")[0])
-  const [refundTime, setRefundTime] = useState(() => {
-    const now = new Date()
-    return `${now.getHours().toString().padStart(2, "0")}:${now
-      .getMinutes()
-      .toString()
-      .padStart(2, "0")}`
-  })
   const [confirmApproveId, setConfirmApproveId] = useState<string | null>(null)
-  const [confirmPaidId, setConfirmPaidId] = useState<string | null>(null)
+  /** Remboursement final approuvé dont on confirme la remise. */
+  const [finalHandoverRefund, setFinalHandoverRefund] = useState<any>(null)
   const [showPdfModal, setShowPdfModal] = useState(false)
   const [showPdfViewer, setShowPdfViewer] = useState(false)
   const [showRemboursementPdf, setShowRemboursementPdf] = useState(false)
@@ -764,7 +758,7 @@ export default function StandardContract({ id }: Props) {
             const agentRecouvrementId = (p as any)?.agentRecouvrementId ?? lastContribWithAgent?.agentRecouvrementId ?? c?.agentRecouvrementId ?? ''
             const paidAt = c.paidAt ? (typeof c.paidAt?.toDate === 'function' ? c.paidAt.toDate() : new Date(c.paidAt)) : new Date()
             return {
-              date: paidAt.toISOString().split('T')[0],
+              date: gabonDateISO(paidAt),
               time: (c.time ?? `${String(paidAt.getHours()).padStart(2, '0')}:${String(paidAt.getMinutes()).padStart(2, '0')}`),
               amount: Number(c.amount) || 0,
               mode: (c.mode ?? 'airtel_money') as PaymentCSFormData['mode'],
@@ -1064,112 +1058,22 @@ export default function StandardContract({ id }: Props) {
                             )}
 
                             {r.status === "APPROVED" && !isEarlyRefund && (
-                              <div className="space-y-4">
-                                {/* Affichage de la cause (non modifiable) */}
+                              <div className="space-y-3">
                                 {r.reason && (
                                   <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
-                                    <label className="block text-xs text-blue-700 font-medium mb-1">Cause du retrait:</label>
+                                    <p className="mb-1 text-xs font-medium text-blue-700">Motif de la demande :</p>
                                     <p className="text-sm text-blue-900">{r.reason}</p>
                                   </div>
                                 )}
-
-                                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                                  <div>
-                                    <label className="mb-1 block text-xs text-slate-600">Date du retrait *</label>
-                                    <input
-                                      type="date"
-                                      value={refundDate}
-                                      onChange={(e) => setRefundDate(e.target.value)}
-                                      className="w-full rounded-lg border p-2 text-xs"
-                                      required
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="mb-1 block text-xs text-slate-600">Heure du retrait *</label>
-                                    <input
-                                      type="time"
-                                      value={refundTime}
-                                      onChange={(e) => setRefundTime(e.target.value)}
-                                      className="w-full rounded-lg border p-2 text-xs"
-                                      required
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="mb-1 block text-xs text-slate-600">Preuve du retrait *</label>
-                                    <input
-                                      type="file"
-                                      accept="image/jpeg,image/png,image/webp"
-                                      onChange={async (e) => {
-                                        const f = e.target.files?.[0]
-                                        if (!f) {
-                                          setRefundFile(undefined)
-                                          return
-                                        }
-                                        if (!f.type.startsWith("image/")) {
-                                          toast.error("La preuve doit être une image (JPG, PNG, WebP...)")
-                                          setRefundFile(undefined)
-                                          return
-                                        }
-                                        setRefundFile(f)
-                                        toast.success("Preuve PDF sélectionnée")
-                                      }}
-                                      className="w-full rounded-lg border p-2 text-xs"
-                                      required
-                                    />
-                                  </div>
-                                </div>
+                                {/* Même fenêtre que la page « Remboursements » : date, moyen, preuve et confirmation. */}
                                 <Button
-                                  className={classNames(
-                                    "w-full inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm text-white",
-                                    brand.bg,
-                                    brand.hover,
-                                    "disabled:opacity-50"
-                                  )}
-                                  disabled={(() => {
-                                    const hasFile = !!refundFile
-                                    const hasDate = refundDate || r.withdrawalDate
-                                    const hasTime = (refundTime && refundTime.trim()) || (r.withdrawalTime && r.withdrawalTime.trim() && r.withdrawalTime !== "--:--")
-                                    return !hasFile || !hasDate || !hasTime
-                                  })()}
-                                  onClick={async () => {
-                                    try {
-                                      const normalizeDate = (dateValue: any): string | null => {
-                                        if (!dateValue) return null
-                                        try {
-                                          let date: Date
-                                          if (dateValue && typeof dateValue.toDate === "function") {
-                                            date = dateValue.toDate()
-                                          } else if (dateValue instanceof Date) {
-                                            date = dateValue
-                                          } else if (typeof dateValue === "string") {
-                                            date = new Date(dateValue)
-                                          } else {
-                                            date = new Date(dateValue)
-                                          }
-                                          return isNaN(date.getTime()) ? null : date.toISOString().split("T")[0]
-                                        } catch {
-                                          return null
-                                        }
-                                      }
-
-                                      await markRefundPaid(id, r.id, refundFile!, {
-                                        reason: r.reason,
-                                        withdrawalDate: refundDate || normalizeDate(r.withdrawalDate) || undefined,
-                                        withdrawalTime: refundTime || r.withdrawalTime,
-                                      })
-                                      setRefundDate("")
-                                      setRefundTime("")
-                                      setRefundFile(undefined)
-                                      setConfirmPaidId(null)
-                                      await refetch()
-                                      await reloadRefunds() // Rafraîchir la liste des remboursements
-                                      toast.success("Remboursement marqué payé")
-                                    } catch (error: any) {
-                                      toast.error(error?.message || "Erreur lors du marquage")
-                                    }
-                                  }}
+                                  type="button"
+                                  disabled={!user?.uid}
+                                  onClick={() => setFinalHandoverRefund(r)}
+                                  className="h-auto min-h-11 w-full gap-2 whitespace-normal bg-emerald-600 py-2 text-white hover:bg-emerald-700"
                                 >
-                                  <FileText className="h-4 w-4" /> Marquer payé
+                                  <Banknote className="h-4 w-4 shrink-0" />
+                                  Confirmer la remise
                                 </Button>
                               </div>
                             )}
@@ -1200,6 +1104,20 @@ export default function StandardContract({ id }: Props) {
         maxAmount={Math.max(0, Math.round(data.nominalPaid || 0))}
         onChanged={async () => { await refetch(); await reloadRefunds() }}
       />
+      {finalHandoverRefund && user?.uid && (
+        <MarkAsPaidRefundCSModal
+          isOpen
+          onClose={() => setFinalHandoverRefund(null)}
+          contractId={id}
+          refundId={finalHandoverRefund.id}
+          refundLabel="Remboursement final"
+          refundType="FINAL"
+          approvedAt={finalHandoverRefund.approvedAt}
+          payoutDueAt={finalHandoverRefund.payoutDueAt}
+          userId={user.uid}
+          onSuccess={async () => { setFinalHandoverRefund(null); await refetch(); await reloadRefunds() }}
+        />
+      )}
       {/* Modale de saisie de la cause du retrait */}
       {showReasonModal && (
         <CaisseSpecialeFinalRefundPreparation
