@@ -893,6 +893,9 @@ export function useStandardSimulation() {
     }>({
         mutationFn: ({ amount, interestRate, monthlyPayment, firstPaymentDate, creditType }) =>
             service.calculateStandardSimulation(amount, interestRate, monthlyPayment, firstPaymentDate, creditType),
+        // Simple calcul, rien n'est écrit : ne pas rafraîchir les données du site
+        // (sinon le contrat rechargé réinitialise l'assistant d'augmentation).
+        meta: { skipStatsInvalidation: true },
     })
 }
 
@@ -908,6 +911,9 @@ export function useCustomSimulation() {
     }>({
         mutationFn: ({ amount, interestRate, monthlyPayments, firstPaymentDate, creditType }) =>
             service.calculateCustomSimulation(amount, interestRate, monthlyPayments, firstPaymentDate, creditType),
+        // Simple calcul, rien n'est écrit : ne pas rafraîchir les données du site
+        // (sinon le contrat rechargé réinitialise l'assistant d'augmentation).
+        meta: { skipStatsInvalidation: true },
     })
 }
 
@@ -923,6 +929,9 @@ export function useProposedSimulation() {
     }>({
         mutationFn: ({ amount, duration, interestRate, firstPaymentDate, creditType }) =>
             service.calculateProposedSimulation(amount, duration, interestRate, firstPaymentDate, creditType),
+        // Simple calcul, rien n'est écrit : ne pas rafraîchir les données du site
+        // (sinon le contrat rechargé réinitialise l'assistant d'augmentation).
+        meta: { skipStatsInvalidation: true },
     })
 }
 
