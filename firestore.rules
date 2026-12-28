@@ -728,6 +728,13 @@ service cloud.firestore {
       allow delete: if isAuthenticated();
     }
 
+    // Marqueurs de changement (une date par collection), écrits seulement par
+    // les fonctions serveur : l'admin web les écoute pour rafraîchir ses listes.
+    match /syncMarkers/{collectionName} {
+      allow read: if isAdmin() || isInsuranceManager();
+      allow write: if false;
+    }
+
     match /notifications/{notificationId} {
       // Lecture : Admin OU le membre destinataire (notifications avec recipientId).
       // Pour les LIST queries, le `where("recipientId", "==", X)` du client filtre déjà
