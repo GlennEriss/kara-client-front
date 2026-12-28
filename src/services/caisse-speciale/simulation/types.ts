@@ -22,7 +22,7 @@ export interface CaisseSpecialeSimulationRow {
   amount: number
   /** Taux bonus (%) pour cette échéance */
   bonusRatePercent: number
-  /** Bonus gagné (FCFA) pour cette échéance */
+  /** Bonus du contrat (FCFA) si le remboursement avait lieu à cette échéance : taux × total versé, non cumulable */
   bonusAmount: number
 }
 
