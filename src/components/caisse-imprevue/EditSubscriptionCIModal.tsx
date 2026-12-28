@@ -65,12 +65,21 @@ export default function EditSubscriptionCIModal({
     }
   }, [subscription, form])
 
+  // Comme à la création : le nominal suit toujours montant mensuel × durée.
+  const amountPerMonth = form.watch('amountPerMonth')
+  const durationInMonths = form.watch('durationInMonths')
+  useEffect(() => {
+    if (!subscription) return
+    form.setValue('nominal', (amountPerMonth || 0) * (durationInMonths || 0))
+  }, [amountPerMonth, durationInMonths, subscription, form])
+
   const onSubmit = async (data: SubscriptionCIFormData) => {
     if (!subscription) return
-    
+
     // Préparer les données pour la mise à jour
     const updateData = {
       ...data,
+      nominal: (data.amountPerMonth || 0) * (data.durationInMonths || 0),
       updatedAt: new Date(),
       updatedBy: user?.uid || '',
       status: data.status as 'ACTIVE' | 'INACTIVE',
@@ -183,9 +192,13 @@ export default function EditSubscriptionCIModal({
                           <Input
                             type="number"
                             {...field}
-                            onChange={(e) => field.onChange(parseInt(e.target.value) || 0)}
+                            disabled
+                            className="bg-gray-100 cursor-not-allowed"
                           />
                         </FormControl>
+                        <FormDescription>
+                          Calculé automatiquement : montant mensuel × durée
+                        </FormDescription>
                         <FormMessage />
                       </FormItem>
                     )}
