@@ -52,6 +52,10 @@ export async function POST(req: NextRequest) {
     if (disabled === true) await adminAuth.revokeRefreshTokens(resolvedUid);
     return NextResponse.json({ success: true, uid: updated.uid });
   } catch (error: any) {
+    // Fiche sans compte de connexion : rien à mettre à jour.
+    if (error?.code === 'auth/user-not-found') {
+      return NextResponse.json({ error: 'USER_NOT_FOUND' }, { status: 404 });
+    }
     return NextResponse.json(
       { error: "Erreur lors de la mise à jour de l'utilisateur", details: error?.message },
       { status: 500 }

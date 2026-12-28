@@ -177,7 +177,7 @@ tout.
 
 | Section | Contenu actuel |
 |---|---|
-| `acces` | Pages et menus permis ou refusés selon le rôle (gestionnaire de relance, secrétaire et ses permissions) |
+| `acces` | Pages et menus permis ou refusés selon le rôle (gestionnaire de relance, secrétaire et ses permissions) ; un membre désactivé ne peut plus se connecter, réactivé il le peut |
 | `adhesions` | Demande d'adhésion payée puis approuvée ; refusée puis réouverte |
 | `admins` | Créer un administrateur (PDF d'identifiants), le modifier, le désactiver (sa connexion est alors refusée), le réactiver, le supprimer |
 | `calendrier` | Relances : compte rendu de promesse, appel suivant planifié, droits du gestionnaire de relance |

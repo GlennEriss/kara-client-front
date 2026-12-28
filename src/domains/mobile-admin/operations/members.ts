@@ -10,6 +10,7 @@ import { identityDefaultValues } from '@/schemas/identity.schema'
 import { resolveBeneficiary } from '@/constantes/beneficiary'
 import { computeSubscriptionPeriod } from '@/domains/memberships/utils/subscriptionPeriod'
 import { FieldValue } from 'firebase-admin/firestore'
+import { syncAccountAuthStatus } from '@/domains/auth/server/admin-account-status'
 import {
   ACCOUNT_REASON_MAX_LENGTH,
   deactivationUpdate,
@@ -296,6 +297,8 @@ export function memberActions(
             FieldValue.serverTimestamp(),
           )
           await ctx.services.db.collection('users').doc(ctx.id).update(update)
+          // Compte désactivé : la connexion elle-même est refusée partout.
+          await syncAccountAuthStatus(ctx.id, false)
           await ctx.services
             .audit({
               adminName: who.name,
@@ -323,6 +326,7 @@ export function memberActions(
             .collection('users')
             .doc(ctx.id)
             .update(reactivationUpdate({ adminId: who.id, adminName: who.name }, FieldValue.serverTimestamp()))
+          await syncAccountAuthStatus(ctx.id, true)
           await ctx.services
             .audit({
               adminName: who.name,

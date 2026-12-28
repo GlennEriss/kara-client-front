@@ -25,6 +25,19 @@ export function useSetMemberAccountStatus() {
       const actor = { adminId: user.uid, adminName: user.displayName?.trim() || user.email || 'Administrateur' }
       if (input.active) await reactivateMemberAccount(input.memberId, actor)
       else await deactivateMemberAccount(input.memberId, actor, input.reason ?? '')
+      // Bloque (ou débloque) aussi le compte de connexion : un compte désactivé
+      // ne peut plus se connecter, ni à l'espace membre ni aux apps. 404 : le
+      // membre n'a pas de compte de connexion.
+      const response = await fetch('/api/firebase/auth/update-user', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uid: input.memberId, disabled: !input.active }),
+      })
+      if (!response.ok && response.status !== 404) {
+        throw new Error(input.active
+          ? 'Fiche réactivée, mais la connexion reste bloquée. Réessayez.'
+          : 'Fiche désactivée, mais la connexion n’a pas pu être bloquée. Réessayez.')
+      }
       return input
     },
     onSuccess: (input) => {

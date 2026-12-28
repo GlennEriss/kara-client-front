@@ -206,7 +206,7 @@ export default function AdminDashboard() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ uid: admin.id, disabled: !nextActive }),
       })
-      if (!authResp.ok) {
+      if (!authResp.ok && authResp.status !== 404) {
         toast.error(nextActive
           ? 'Fiche réactivée, mais la connexion reste bloquée. Réessayez.'
           : 'Fiche désactivée, mais la connexion n’a pas pu être bloquée. Réessayez.')
