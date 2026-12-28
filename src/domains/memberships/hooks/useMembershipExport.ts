@@ -4,6 +4,7 @@
  * Orchestre l'export via MembershipExportService
  */
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import type { UserFilters } from '@/types/types'
@@ -66,7 +67,7 @@ export function useMembershipExport(): UseMembershipExportResult {
         const url = URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
-        link.download = `export_membres_${new Date().toISOString().slice(0, 10)}.csv`
+        link.download = `export_membres_${gabonDateISO()}.csv`
         link.click()
         URL.revokeObjectURL(url)
         toast.success('Exporter CSV généré')

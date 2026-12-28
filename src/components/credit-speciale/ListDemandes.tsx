@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { CREDIT_SCORING_ENABLED } from '@/constantes/credit-scoring'
 import { useMyAccess } from '@/hooks/useMyAccess'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -884,7 +885,7 @@ const ListDemandes = ({
       const workbook = XLSX.utils.book_new()
       XLSX.utils.book_append_sheet(workbook, worksheet, 'Demandes')
       
-      const filename = `demandes_credit_${activeTab}_${new Date().toISOString().slice(0, 10)}.xlsx`
+      const filename = `demandes_credit_${activeTab}_${gabonDateISO()}.xlsx`
       XLSX.writeFile(workbook, filename)
       toast.success('Exporter Excel généré')
     } catch (error) {
@@ -949,7 +950,7 @@ const ListDemandes = ({
         margin: { top: 32 },
       })
 
-      const filename = `demandes_credit_${activeTab}_${new Date().toISOString().slice(0, 10)}.pdf`
+      const filename = `demandes_credit_${activeTab}_${gabonDateISO()}.pdf`
       doc.save(filename)
       toast.success('Exporter PDF généré')
     } catch (error) {

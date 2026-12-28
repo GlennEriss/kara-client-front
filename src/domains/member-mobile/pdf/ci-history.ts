@@ -1,6 +1,7 @@
 /* eslint-disable no-restricted-imports -- Adaptateur du générateur membre vers la livraison serveur authentifiée. */
 // Source : kara-members-front/features/caisse-imprevue/services/versementCIPdfExport.ts.
 // Historique complet conservé ; seul le chargement du logo et la livraison changent.
+import { gabonDateISO } from '@/utils/gabon-date'
 import jsPDF from 'jspdf'
 import type { MemberData as PaymentCI } from '../server/access'
 import { addMonths, parseISO } from 'date-fns'
@@ -496,7 +497,7 @@ export async function generateFullVersementCIPDF(
 
   drawBrandFooter(doc, footerLabel, logoDataUrl)
 
-  const dateStr = new Date().toISOString().split('T')[0]
+  const dateStr = gabonDateISO()
   await delivery.deliver(
     doc,
     `historique_versement_caisse_imprevue_${contractId}_${dateStr}.pdf`,

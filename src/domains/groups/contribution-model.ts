@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import type { GroupProject } from "@/types/types";
 import { addContractMonths } from "@/utils/contract-months";
 
@@ -109,7 +110,7 @@ export function planPeriods(
     return Array.from({ length: input.periodCount }, (_, index) => {
       const date = new Date(first);
       date.setUTCDate(first.getUTCDate() + index * step);
-      const dueDate = date.toISOString().slice(0, 10);
+      const dueDate = gabonDateISO(date);
       return { period: dueDate, dueDate };
     });
   }

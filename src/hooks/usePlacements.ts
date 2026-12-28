@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { PLACEMENT_AUDIT_MODULE } from '@/constantes/audit-modules'
 import { ServiceFactory } from '@/factories/ServiceFactory'
@@ -214,7 +215,7 @@ export function useCalculateEarlyExit(
   // La commission ne dépend que du jour calendaire : clé stable à la journée
   // pour éviter un refetch à chaque rendu.
   const effectiveDay = effectiveDate && !Number.isNaN(effectiveDate.getTime())
-    ? effectiveDate.toISOString().slice(0, 10)
+    ? gabonDateISO(effectiveDate)
     : null
 
   return useQuery({

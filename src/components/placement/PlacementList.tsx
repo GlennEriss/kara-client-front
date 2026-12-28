@@ -1,4 +1,5 @@
 "use client"
+import { gabonDateISO } from '@/utils/gabon-date'
 import { isPlacementLocked } from '@/utils/contract-lock'
 import { isPlacementOverdue } from '@/utils/placementRules'
 import dynamic from 'next/dynamic'
@@ -481,7 +482,7 @@ export default function PlacementList() {
       rate: 0,
       periodMonths: 1,
       payoutMode: 'MonthlyCommission_CapitalEnd',
-      startDate: new Date().toISOString().slice(0, 10),
+      startDate: gabonDateISO(),
       urgentName: '',
       urgentFirstName: '',
       urgentPhone: DEFAULT_PHONE_PREFIX,
@@ -505,7 +506,7 @@ export default function PlacementList() {
         rate: placement.rate,
         periodMonths: placement.periodMonths,
         payoutMode: placement.payoutMode,
-        startDate: placement.startDate ? new Date(placement.startDate).toISOString().slice(0, 10) : new Date().toISOString().slice(0, 10),
+        startDate: placement.startDate ? gabonDateISO(new Date(placement.startDate)) : gabonDateISO(),
         urgentName: placement.urgentContact?.name || '',
         urgentFirstName: placement.urgentContact?.firstName || '',
         urgentPhone: placement.urgentContact?.phone || DEFAULT_PHONE_PREFIX,
@@ -804,7 +805,7 @@ export default function PlacementList() {
     return [`Onglet : ${tab}${search ? ` · Recherche : « ${search} »` : ''}`, count]
   }
 
-  const placementPdfDate = () => new Date().toISOString().slice(0, 10)
+  const placementPdfDate = () => gabonDateISO()
 
   const exportPDF = async () => {
     try {

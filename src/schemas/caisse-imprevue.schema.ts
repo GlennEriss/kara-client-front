@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import { z } from 'zod'
 import { emergencyContactCISchema } from './emergency-contact.schema'
 
@@ -310,5 +311,5 @@ export const reopenCaisseImprevueDemandSchema = z.object({
 
 export const caisseImprevueDemandDefaultValues: Partial<CaisseImprevueDemandFormInput> = {
   paymentFrequency: 'MONTHLY',
-  desiredDate: new Date().toISOString().split('T')[0], // Date du jour par défaut
+  desiredDate: gabonDateISO(), // Date du jour par défaut
 }

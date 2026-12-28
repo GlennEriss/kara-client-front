@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -499,7 +500,7 @@ function CreateCaisseContractButton({ memberId, onCreated }: { memberId: string;
                 className="border rounded p-2 w-full" 
                 value={firstPaymentDate} 
                 onChange={(e) => setFirstPaymentDate(e.target.value)}
-                min={new Date().toISOString().split('T')[0]}
+                min={gabonDateISO()}
                 required
               />
             </div>

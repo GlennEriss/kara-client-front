@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -421,7 +422,7 @@ export default function EarlyWithdrawalRequestModal({
                   {...register('withdrawalDate')}
                   disabled={isSubmitting}
                   className={errors.withdrawalDate ? 'border-red-500' : ''}
-                  max={new Date().toISOString().split('T')[0]}
+                  max={gabonDateISO()}
                 />
                 {errors.withdrawalDate ? <p className="text-xs text-red-500 mt-1">{errors.withdrawalDate.message}</p> : null}
               </div>

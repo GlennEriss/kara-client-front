@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import type { FinancePdfDelivery } from '@/services/finance-pdf-delivery'
 /**
  * Génération du PDF "VERSEMENT" (facture) Crédit Spéciale.
@@ -395,7 +396,7 @@ export async function generateFactureCreditSpecialPDF(
 
   drawPage2(doc, factureData, titleText)
 
-  const dateStr = new Date().toISOString().split('T')[0]
+  const dateStr = gabonDateISO()
   const filename = `versement_facture_${factureData.paymentDate.replace(/-/g, '')}_${dateStr}.pdf`
   if (delivery) await delivery.deliver(doc, filename)
   else doc.save(filename)
@@ -443,7 +444,7 @@ export async function generateGlobalFactureCreditSpecialPDF(
     }
   }
 
-  const dateStr = new Date().toISOString().split('T')[0]
+  const dateStr = gabonDateISO()
   const outputFilename = filename || `facture_globale_credit_speciale_${dateStr}.pdf`
   doc.save(outputFilename)
 }

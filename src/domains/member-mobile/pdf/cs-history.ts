@@ -1,5 +1,6 @@
 /* eslint-disable no-restricted-imports -- Réutilise le gabarit officiel des versements après contrôle de propriété membre. */
 // Parcours et pagination : kara-members-front/features/caisse-speciale/services/versementPdfExport.ts.
+import { gabonDateISO } from '@/utils/gabon-date'
 import jsPDF from 'jspdf'
 import { buildVersementPDFFirstTwoPages } from '@/services/caisse/versementPdfExport'
 import type { FinancePdfDelivery } from '@/services/finance-pdf-delivery'
@@ -41,7 +42,7 @@ export async function generateFullVersementPDF(
   })
   drawFooter()
 
-  const dateStr = new Date().toISOString().split('T')[0]
+  const dateStr = gabonDateISO()
   await delivery.deliver(
     doc,
     `historique_versement_caisse_speciale_${contractId}_${dateStr}.pdf`,

@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import { z } from 'zod'
 import { PaymentMode } from '@/types/types'
 
@@ -73,7 +74,7 @@ export type StandardContractFormData = z.infer<typeof standardContractSchema>
 // Valeurs par défaut
 // ————————————————————————————————————————————————————————————
 export const individualContractDefaultValues: Partial<IndividualContractFormData> = {
-  paymentDate: new Date().toISOString().split('T')[0],
+  paymentDate: gabonDateISO(),
   paymentTime: (() => {
     const now = new Date()
     return `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`
@@ -83,7 +84,7 @@ export const individualContractDefaultValues: Partial<IndividualContractFormData
 }
 
 export const groupContractDefaultValues: Partial<GroupContractFormData> = {
-  paymentDate: new Date().toISOString().split('T')[0],
+  paymentDate: gabonDateISO(),
   paymentTime: (() => {
     const now = new Date()
     return `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`

@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import { firebaseCollectionNames } from '@/constantes/firebase-collection-names'
 import type { ContractCI } from '@/types/types'
 import type { ContractCIFilters } from '../entities/contract-filters.types'
@@ -53,7 +54,7 @@ export async function readContractsCIPage(
       createdAt: data.createdAt?.toDate ? data.createdAt.toDate() : new Date(),
       updatedAt: data.updatedAt?.toDate ? data.updatedAt.toDate() : new Date(),
       firstPaymentDate: !rawFirst ? '' : typeof rawFirst === 'string' && /^\d{4}-\d{2}-\d{2}/.test(rawFirst)
-        ? rawFirst.split('T')[0] : Number.isNaN(date.getTime()) ? '' : date.toISOString().split('T')[0],
+        ? rawFirst.split('T')[0] : Number.isNaN(date.getTime()) ? '' : gabonDateISO(date),
     } as ContractCI
   })
   return { items, total: count.data().count, nextCursor: docs.at(-1)?.id ?? null }

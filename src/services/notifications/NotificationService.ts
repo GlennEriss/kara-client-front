@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import { NotificationRepository } from '@/repositories/notifications/NotificationRepository'
 import {
   Notification,
@@ -102,7 +103,7 @@ export class NotificationService {
       type: 'birthday_reminder',
     })
 
-    const todayStr = today.toISOString().split('T')[0] // Format YYYY-MM-DD
+    const todayStr = gabonDateISO(today) // Format YYYY-MM-DD
     const alreadyExists = existingNotifications.some(
       (n) =>
         n.metadata?.memberId === memberId &&

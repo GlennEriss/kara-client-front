@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { AlertTriangle, CalendarRange, ChevronDown, ChevronUp, Clock, Download, Lightbulb, Loader2, NotebookPen, Pencil, RefreshCw } from 'lucide-react'
@@ -312,7 +313,7 @@ export function ActivityReportsPage() {
                 await exportReports(
                   filtered,
                   hasFilters ? 'Sélection filtrée' : 'Tous les rapports',
-                  `rapports-activite-${new Date().toISOString().slice(0, 10)}.pdf`,
+                  `rapports-activite-${gabonDateISO()}.pdf`,
                 )
                 setExporting(false)
               }}

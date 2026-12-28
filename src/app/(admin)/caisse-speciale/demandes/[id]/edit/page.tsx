@@ -5,6 +5,7 @@
 
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { CreateDemandFormV2 } from '@/components/caisse-speciale/forms'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -57,7 +58,7 @@ export default function EditDemandPage({ params }: EditDemandPageProps) {
       caisseType: demand.caisseType,
       monthlyAmount: demand.monthlyAmount,
       monthsPlanned: demand.monthsPlanned,
-      desiredDate: demand.desiredDate ? new Date(demand.desiredDate).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+      desiredDate: demand.desiredDate ? gabonDateISO(new Date(demand.desiredDate)) : gabonDateISO(),
       cause: demand.cause || '',
       emergencyContact: demand.emergencyContact
         ? {

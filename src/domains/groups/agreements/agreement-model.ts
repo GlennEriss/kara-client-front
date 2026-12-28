@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 /** Member-to-member obligations. These are distinct from loans funded by KARA. */
 export type AgreementKind = 'SALE' | 'LOAN' | 'SERVICE'
 export type AgreementFrequency = 'MONTHLY' | 'WEEKLY' | 'DAILY'
@@ -198,7 +199,7 @@ export function generateAgreementSchedule(
     } else date.setUTCDate(base.getUTCDate() + index * (frequency === 'WEEKLY' ? 7 : 1))
     return {
       id: `e${index + 1}`,
-      dueDate: date.toISOString().slice(0, 10),
+      dueDate: gabonDateISO(date),
       amount: Math.floor(total / count) + (index < total % count ? 1 : 0),
     }
   })

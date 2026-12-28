@@ -1,4 +1,5 @@
 'use client'
+import { gabonDateISO } from '@/utils/gabon-date'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -68,7 +69,7 @@ function CaisseSpecialeSimulationPage() {
       caisseType: 'STANDARD',
       monthlyAmount: 50000,
       durationMonths: 12,
-      startDate: new Date().toISOString().split('T')[0],
+      startDate: gabonDateISO(),
     },
     mode: 'onChange',
   })
@@ -513,7 +514,7 @@ function SimulationExportPDFButton({ result }: { result: CaisseSpecialeSimulatio
     doc.text(`Total montants: ${formatAmountForPDF(result.totalAmount)} FCFA`, 14, finalY + 8)
     doc.text(`Total taxi: ${formatAmountForPDF(lastBonusInTable)} FCFA`, 14, finalY + 14)
 
-    const fileName = `simulation_caisse_speciale_${new Date().toISOString().split('T')[0]}.pdf`
+    const fileName = `simulation_caisse_speciale_${gabonDateISO()}.pdf`
     doc.save(fileName)
     toast.success('PDF export\u00e9')
   }
@@ -550,7 +551,7 @@ function SimulationExportExcelButton({ result }: { result: CaisseSpecialeSimulat
     const wb = XLSX.utils.book_new()
     XLSX.utils.book_append_sheet(wb, ws, 'Simulation')
 
-    const fileName = `simulation_caisse_speciale_${new Date().toISOString().split('T')[0]}.xlsx`
+    const fileName = `simulation_caisse_speciale_${gabonDateISO()}.xlsx`
     XLSX.writeFile(wb, fileName)
     toast.success('Excel export\u00e9')
   }

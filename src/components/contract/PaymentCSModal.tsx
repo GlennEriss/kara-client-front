@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { AgentRecouvrementSelect } from '@/components/agent-recouvrement/AgentRecouvrementSelect'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
@@ -95,7 +96,7 @@ export default function PaymentCSModal({
   // modifie un versement d'un type où il n'est pas rectifiable.
   const amountLocked = amountDisabled || (editMode && !amountEditableOnUpdate)
   const [formData, setFormData] = useState<Partial<PaymentCSFormData>>({
-    date: new Date().toISOString().split('T')[0],
+    date: gabonDateISO(new Date()),
     time: (() => {
       const now = new Date()
       return `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`
@@ -129,7 +130,7 @@ export default function PaymentCSModal({
         setAgentRecouvrementId(initialData.agentRecouvrementId ?? '')
       } else {
         setFormData({
-          date: new Date().toISOString().split('T')[0],
+          date: gabonDateISO(new Date()),
           time: (() => {
             const now = new Date()
             return `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`
@@ -241,7 +242,7 @@ export default function PaymentCSModal({
       
       // Réinitialiser le formulaire
       setFormData({
-        date: new Date().toISOString().split('T')[0],
+        date: gabonDateISO(new Date()),
         time: (() => {
           const now = new Date()
           return `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}`

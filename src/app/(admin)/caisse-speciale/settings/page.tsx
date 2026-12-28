@@ -1,5 +1,6 @@
 "use client"
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { PageHero } from '@/components/ui/page-hero'
 import { useAuth } from '@/hooks/useAuth'
 import { useActiveCaisseSettings, useCaisseSettingsList, useCaisseSettingsMutations } from '@/hooks/useCaisseSettings'
@@ -218,7 +219,7 @@ export default function AdminCaisseSettingsPage() {
       const link = document.createElement('a')
       const url = URL.createObjectURL(blob)
       link.setAttribute('href', url)
-      link.setAttribute('download', `parametres-caisse-speciale-${new Date().toISOString().split('T')[0]}.csv`)
+      link.setAttribute('download', `parametres-caisse-speciale-${gabonDateISO()}.csv`)
       link.style.visibility = 'hidden'
       document.body.appendChild(link)
       link.click()

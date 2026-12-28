@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
 import { ModalBody, ModalContent, ModalFooter, ModalHeader } from '@/components/ui/modal'
@@ -43,7 +44,7 @@ export default function ConvertDemandToPlacementModal({
   onConfirm,
 }: ConvertDemandToPlacementModalProps) {
   const initialDate = useMemo(() => {
-    if (!demand?.desiredDate) return new Date().toISOString().slice(0, 10)
+    if (!demand?.desiredDate) return gabonDateISO()
     return demand.desiredDate
   }, [demand?.desiredDate])
 

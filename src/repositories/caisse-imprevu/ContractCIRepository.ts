@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import { IContractCIRepository, ContractsCIFilters, ContractsCIStats } from "./IContractCIRepository";
 import { ContractCI } from "@/types/types";
 import { firebaseCollectionNames } from "@/constantes/firebase-collection-names";
@@ -20,7 +21,7 @@ export class ContractCIRepository implements IContractCIRepository {
         if (!value) return "";
         if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.split("T")[0];
         const date = value instanceof Date ? value : value?.toDate?.() ?? new Date(value);
-        return isNaN(date.getTime()) ? "" : date.toISOString().split("T")[0];
+        return isNaN(date.getTime()) ? "" : gabonDateISO(date);
     }
 
     /**

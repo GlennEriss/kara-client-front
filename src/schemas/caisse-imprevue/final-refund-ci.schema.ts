@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import { z } from 'zod'
 
 // Modes de retrait disponibles
@@ -96,7 +97,7 @@ export type FinalRefundCIFormData = z.infer<typeof finalRefundCISchema>
 // Valeurs par défaut
 export const defaultFinalRefundCIValues: Partial<FinalRefundCIFormData> = {
   reason: '',
-  withdrawalDate: new Date().toISOString().split('T')[0],
+  withdrawalDate: gabonDateISO(),
   withdrawalTime: new Date()
     .toLocaleTimeString('fr-FR', {
       hour: '2-digit',

@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 /**
  * Utilitaires pour la génération de PDF
  */
@@ -203,7 +204,7 @@ export function formatCredentialsFilename(
   matricule: string,
   date: Date = new Date()
 ): string {
-  const dateStr = date.toISOString().split('T')[0] // Format: YYYY-MM-DD
+  const dateStr = gabonDateISO(date) // Format: YYYY-MM-DD
   const safeMatricule = matricule.replace(/[^a-zA-Z0-9.]/g, '_')
   return `Identifiants_Connexion_${safeMatricule}_${dateStr}.pdf`
 }

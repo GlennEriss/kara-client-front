@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
@@ -55,7 +56,7 @@ export default function EarlyExitForm({ placementId, onClose }: EarlyExitFormPro
       paymentMode: 'cash',
       withFees: undefined,
       paymentMethodOther: '',
-      paymentDate: new Date().toISOString().slice(0, 10),
+      paymentDate: gabonDateISO(),
       reason: '',
       documentPdf: null,
     },
@@ -144,7 +145,7 @@ export default function EarlyExitForm({ placementId, onClose }: EarlyExitFormPro
         paymentMode: 'cash',
         withFees: undefined,
         paymentMethodOther: '',
-        paymentDate: new Date().toISOString().slice(0, 10),
+        paymentDate: gabonDateISO(),
         reason: '',
         documentPdf: null,
       })

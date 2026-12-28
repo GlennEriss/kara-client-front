@@ -7,6 +7,7 @@
 
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import {
   Dialog,
   DialogContent,
@@ -50,7 +51,7 @@ export function EditDemandModalV2({
   const [cause, setCause] = useState(demand.cause || '')
   const [paymentFrequency, setPaymentFrequency] = useState<'DAILY' | 'MONTHLY'>(demand.paymentFrequency)
   const [desiredStartDate, setDesiredStartDate] = useState(
-    demand.desiredStartDate ? new Date(demand.desiredStartDate).toISOString().split('T')[0] : ''
+    demand.desiredStartDate ? gabonDateISO(new Date(demand.desiredStartDate)) : ''
   )
 
   const { data: subscriptions, isLoading: isLoadingSubs } = useSubscriptionsCICache()
@@ -60,7 +61,7 @@ export function EditDemandModalV2({
       setCause(demand.cause || '')
       setPaymentFrequency(demand.paymentFrequency)
       setDesiredStartDate(
-        demand.desiredStartDate ? new Date(demand.desiredStartDate).toISOString().split('T')[0] : ''
+        demand.desiredStartDate ? gabonDateISO(new Date(demand.desiredStartDate)) : ''
       )
     }
   }, [isOpen, demand])
@@ -86,7 +87,7 @@ export function EditDemandModalV2({
       setCause(demand.cause || '')
       setPaymentFrequency(demand.paymentFrequency)
       setDesiredStartDate(
-        demand.desiredStartDate ? new Date(demand.desiredStartDate).toISOString().split('T')[0] : ''
+        demand.desiredStartDate ? gabonDateISO(new Date(demand.desiredStartDate)) : ''
       )
       onClose()
     }

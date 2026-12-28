@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { FilePickerButton } from '@/components/ui/file-picker-button'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -41,8 +42,8 @@ export default function CharityEventSettings({ event }: CharityEventSettingsProp
     defaultValues: {
       title: event.title,
       location: event.location,
-      startDate: event.startDate ? new Date(event.startDate).toISOString().split('T')[0] : '',
-      endDate: event.endDate ? new Date(event.endDate).toISOString().split('T')[0] : '',
+      startDate: event.startDate ? gabonDateISO(new Date(event.startDate)) : '',
+      endDate: event.endDate ? gabonDateISO(new Date(event.endDate)) : '',
       description: event.description,
       targetAmount: event.targetAmount?.toString() || '',
       minContributionAmount: event.minContributionAmount?.toString() || '',

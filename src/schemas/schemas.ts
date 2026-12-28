@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import { z } from 'zod'
 import { emergencyContactSchema } from '@/schemas/emergency-contact.schema'
 import { identitySchema, CivilityEnum, GenderEnum, identityDefaultValues } from './identity.schema'
@@ -348,7 +349,7 @@ export const earlyRefundSchema = z.object({
 export type EarlyRefundFormData = z.infer<typeof earlyRefundSchema>
 
 export const earlyRefundDefaultValues: EarlyRefundFormData = {
-  withdrawalDate: new Date().toISOString().split('T')[0],
+  withdrawalDate: gabonDateISO(),
   withdrawalTime: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
   proof: undefined
 }
@@ -470,7 +471,7 @@ export const contractCreationDefaultValues: ContractCreationFormData = {
   caisseType: 'STANDARD',
   monthlyAmount: 10000,
   monthsPlanned: 12,
-  firstPaymentDate: new Date().toISOString().split('T')[0],
+  firstPaymentDate: gabonDateISO(),
   contractPdf: undefined,
   emergencyContact: undefined, // Sera rempli par l'utilisateur dans Step3
   isValid: false,

@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import type { FinancePdfDelivery } from '@/services/finance-pdf-delivery'
 import { getCaisseSpecialeRecordedVersements, getMemberQuarterForPdf } from '@/utils/versement-history'
 import { drawPdfHistoryTable } from '@/utils/pdf-history-table'
@@ -431,7 +432,7 @@ export async function generateSingleVersementPDF(params: GenerateSingleVersement
   })
   drawPaymentBlock(payment, firstBlockY)
   drawFooter()
-  const dateStr = new Date().toISOString().split('T')[0]
+  const dateStr = gabonDateISO()
   const filename = `versement_${contractId}_M${payment.dueMonthIndex + 1}_${dateStr}.pdf`
   if (delivery) await delivery.deliver(doc, filename)
   else doc.save(filename)

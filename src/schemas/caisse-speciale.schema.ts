@@ -1,3 +1,4 @@
+import { gabonDateISO } from '@/utils/gabon-date'
 import { z } from 'zod'
 import { emergencyContactCISchema } from './emergency-contact.schema'
 
@@ -97,7 +98,7 @@ export const reopenDemandSchema = z.object({
 export const caisseSpecialeDemandDefaultValues: Partial<CaisseSpecialeDemandFormInput> = {
   caisseType: 'STANDARD',
   monthsPlanned: 12,
-  desiredDate: new Date().toISOString().split('T')[0], // Date du jour par défaut
+  desiredDate: gabonDateISO(), // Date du jour par défaut
   emergencyContact: {
     lastName: '',
     firstName: '',

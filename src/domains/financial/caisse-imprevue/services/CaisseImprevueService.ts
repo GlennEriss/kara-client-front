@@ -5,6 +5,7 @@
  * avec traçabilité complète selon le workflow V2.
  */
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { assertContractUnlocked, isCaisseImprevueContractLocked } from '@/utils/contract-lock'
 import { DemandCIRepository } from '../repositories/DemandCIRepository'
 import { RepositoryFactory } from '@/factories/RepositoryFactory'
@@ -315,10 +316,10 @@ export class CaisseImprevueService {
    * Convertit une date (Date, Timestamp Firestore, string) en string YYYY-MM-DD
    */
   private toDateString(value: Date | string | { toDate?: () => Date } | undefined): string {
-    if (!value) return new Date().toISOString().split('T')[0]
+    if (!value) return gabonDateISO()
     if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.split('T')[0]
     const date = value instanceof Date ? value : (value as { toDate?: () => Date })?.toDate?.() ?? new Date(value as string)
-    return date.toISOString().split('T')[0]
+    return gabonDateISO(date)
   }
 
   /**

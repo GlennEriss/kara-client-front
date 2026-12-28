@@ -1,6 +1,7 @@
 // @ts-nocheck
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { Button } from '@/components/ui/button'
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
@@ -89,6 +90,6 @@ export function VehicleInsuranceRenewForm({ defaultValues, onSubmit, isSubmittin
 }
 
 function formatDate(date: Date) {
-  return date.toISOString().slice(0, 10)
+  return gabonDateISO(date)
 }
 

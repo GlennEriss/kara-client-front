@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type * as XLSX from 'xlsx'
@@ -121,7 +122,7 @@ function contractEndDate(r: AnalyzedRow): string {
   const parsed = new Date(r.startDate)
   if (Number.isNaN(parsed.getTime())) return '—'
   const d = addContractMonths(parsed, r.durationMonths || 0)
-  return fmtDate(d.toISOString().slice(0, 10))
+  return fmtDate(gabonDateISO(d))
 }
 
 function StatCard({ label, value, hint }: { label: string; value: number | string; hint?: string }) {

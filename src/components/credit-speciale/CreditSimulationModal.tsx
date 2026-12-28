@@ -1,5 +1,6 @@
 'use client'
 
+import { gabonDateISO } from '@/utils/gabon-date'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -334,7 +335,7 @@ export default function CreditSimulationModal({
                               <Input
                                 type="date"
                                 {...field}
-                                value={field.value && !isNaN(new Date(field.value).getTime()) ? new Date(field.value).toISOString().split('T')[0] : ''}
+                                value={field.value && !isNaN(new Date(field.value).getTime()) ? gabonDateISO(new Date(field.value)) : ''}
                                 onChange={(e) => field.onChange(new Date(e.target.value))}
                               />
                             </FormControl>
@@ -459,7 +460,7 @@ export default function CreditSimulationModal({
                               <Input
                                 type="date"
                                 {...field}
-                                value={field.value && !isNaN(new Date(field.value).getTime()) ? new Date(field.value).toISOString().split('T')[0] : ''}
+                                value={field.value && !isNaN(new Date(field.value).getTime()) ? gabonDateISO(new Date(field.value)) : ''}
                                 onChange={(e) => field.onChange(new Date(e.target.value))}
                               />
                             </FormControl>
@@ -602,7 +603,7 @@ export default function CreditSimulationModal({
                               <Input
                                 type="date"
                                 {...field}
-                                value={field.value && !isNaN(new Date(field.value).getTime()) ? new Date(field.value).toISOString().split('T')[0] : ''}
+                                value={field.value && !isNaN(new Date(field.value).getTime()) ? gabonDateISO(new Date(field.value)) : ''}
                                 onChange={(e) => field.onChange(new Date(e.target.value))}
                               />
                             </FormControl>
