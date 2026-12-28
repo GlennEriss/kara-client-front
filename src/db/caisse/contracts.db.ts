@@ -143,6 +143,34 @@ async function updateContract(id: string, updates: any) {
 }
 
 
+
+/**
+ * Écriture compensatoire du recalcul : elle ne s'applique que si le contrat
+ * n'a pas changé depuis sa lecture (même statut, même `updatedAt`). Sinon une
+ * clôture écrite entre-temps (remise d'un retrait, résiliation) serait écrasée
+ * par un statut calculé sur l'ancien état. Retourne false si rien n'est écrit.
+ */
+async function updateContractIfUnchanged(
+  id: string,
+  expected: { status?: unknown; updatedAt?: unknown },
+  updates: Record<string, unknown>,
+) {
+  const { db, doc, runTransaction, serverTimestamp } = await firestore() as any
+  const ref = doc(db, firebaseCollectionNames.caisseContracts, id)
+  const millis = (v: any) => (typeof v?.toMillis === 'function' ? v.toMillis() : v instanceof Date ? v.getTime() : v ?? null)
+  return runTransaction(db, async (tx: any) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists()) return false
+    const current = snap.data()
+    if (current.status !== expected.status || millis(current.updatedAt) !== millis(expected.updatedAt)) return false
+    const payload: Record<string, unknown> = { ...updates, updatedAt: serverTimestamp() }
+    delete payload.caisseType
+    Object.keys(payload).forEach((k) => payload[k] === undefined && delete payload[k])
+    tx.update(ref, payload)
+    return true
+  })
+}
+
 async function listContractsByMember(memberId: string, opts: { status?: string } = {}) {
   const { db, collection, getDocs, query, where, orderBy } = await firestore() as any
   const colRef = collection(db, firebaseCollectionNames.caisseContracts)
@@ -361,6 +389,6 @@ async function updateContractPdf(
     throw new Error(`Failed to update contract PDF: ${error.message}`)
   }
 }
-return { createContract, getContract, updateContract, listContractsByMember, listContracts, getAllContracts, updateRefundDocument, removeRefundDocument, updateContractPdf }
+return { createContract, getContract, updateContract, updateContractIfUnchanged, listContractsByMember, listContracts, getAllContracts, updateRefundDocument, removeRefundDocument, updateContractPdf }
 }
-export const { createContract, getContract, updateContract, listContractsByMember, listContracts, getAllContracts, updateRefundDocument, removeRefundDocument, updateContractPdf } = createCaisseContractsRepository()
+export const { createContract, getContract, updateContract, updateContractIfUnchanged, listContractsByMember, listContracts, getAllContracts, updateRefundDocument, removeRefundDocument, updateContractPdf } = createCaisseContractsRepository()

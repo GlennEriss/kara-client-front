@@ -1,13 +1,13 @@
-import { getContract, updateContract } from '@/db/caisse/contracts.db'
+import { getContract, updateContractIfUnchanged } from '@/db/caisse/contracts.db'
 
 import { listPayments } from '@/db/caisse/payments.db'
 
 import { listRefunds } from '@/db/caisse/refunds.db'
 
 import { computeDueWindow, computeNextDueAt } from './engine'
-const browserReadPorts = { getContract, updateContract, listPayments, listRefunds }
+const browserReadPorts = { getContract, updateContractIfUnchanged, listPayments, listRefunds }
 export function createCaisseReaders(overrides: Partial<typeof browserReadPorts> = {}) {
-const { getContract, updateContract, listPayments, listRefunds } = { ...browserReadPorts, ...overrides }
+const { getContract, updateContractIfUnchanged, listPayments, listRefunds } = { ...browserReadPorts, ...overrides }
 
 
 function toDateSafe(v: any): Date | null {
@@ -21,7 +21,7 @@ function toDateSafe(v: any): Date | null {
 }
 
 
-async function getContractWithComputedState(contractId: string) {
+async function getContractWithComputedState(contractId: string, attempt = 0): Promise<any> {
   const c = await getContract(contractId)
   if (!c) return null
   const payments = await listPayments(contractId)
@@ -103,7 +103,14 @@ async function getContractWithComputedState(contractId: string) {
     status !== c.status ||
     !sameTime(nextDueAt, c.nextDueAt) ||
     Object.prototype.hasOwnProperty.call(updates, 'nominalPaid')
-  if (changed) await updateContract(contractId, updates)
+  if (changed) {
+    // Les versements et remboursements sont lus après le contrat : une remise
+    // finalisée entre les deux lectures donnerait « Actif » au lieu de
+    // « Clôturé ». L'écriture est donc refusée si le contrat a bougé, et l'état
+    // est recalculé une fois sur des données fraîches.
+    const written = await updateContractIfUnchanged(contractId, { status: c.status, updatedAt: c.updatedAt }, updates)
+    if (!written && attempt < 1) return getContractWithComputedState(contractId, attempt + 1)
+  }
 
   return { ...c, payments, refunds, status, nextDueAt, nominalPaid }
 }
