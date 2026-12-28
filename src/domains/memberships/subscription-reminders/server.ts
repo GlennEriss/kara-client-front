@@ -6,8 +6,7 @@
 import { FieldValue, Timestamp, type Firestore } from 'firebase-admin/firestore'
 import { firebaseCollectionNames as names } from '@/constantes/firebase-collection-names'
 import type { MemberWithSubscription } from '@/db/member.db'
-import { defaultTemplateBody } from '@/domains/messaging/constants/message-templates'
-import { renderTemplate } from '@/domains/messaging/utils/renderTemplate'
+import { readMessageRenderer } from '@/domains/messaging/server/readMessageRenderer'
 import {
   buildReminderRows,
   echeanceLabel,
@@ -54,11 +53,8 @@ export async function writeSubscriptionReminder(
 
 /** Textes personnalisés (Système → Modèles de messages), sinon le texte par défaut. */
 export async function readReminderMessageRenderer(db: Firestore) {
-  const saved = ((await db.collection('settings').doc('messageTemplates').get()).data()?.templates || {}) as Record<string, unknown>
-  return (key: string, variables: Record<string, string>) => {
-    const custom = typeof saved[key] === 'string' ? (saved[key] as string).trim() : ''
-    return renderTemplate(custom || defaultTemplateBody(key), variables)
-  }
+  const render = await readMessageRenderer(db)
+  return (key: string, variables: Record<string, string>) => render(key, variables)
 }
 
 export interface ReminderFollowUpQuery {

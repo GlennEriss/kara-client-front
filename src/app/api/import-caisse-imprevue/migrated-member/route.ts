@@ -1,4 +1,4 @@
-import { verifyAdminSessionFromRequest } from '@/domains/auth/server/session'
+import { requireAdminCaller } from '@/domains/auth/server/requireAdminCaller'
 import { adminFirestore } from '@/firebase/adminFirestore'
 import { FieldValue, Timestamp } from 'firebase-admin/firestore'
 import { NextRequest, NextResponse } from 'next/server'
@@ -38,10 +38,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Firebase Admin Firestore non configure' }, { status: 503 })
   }
 
-  const claims = await verifyAdminSessionFromRequest(req)
-  if (!claims) {
-    return NextResponse.json({ error: 'Acces non autorise' }, { status: 403 })
-  }
+  const caller = await requireAdminCaller(req, { permission: 'imports.use' })
+  if (caller instanceof NextResponse) return caller
 
   try {
     const body = (await req.json()) as Partial<Payload>

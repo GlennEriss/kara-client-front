@@ -3,7 +3,8 @@ import { adminAuth } from "@/firebase/adminAuth";
 import { adminFirestore } from "@/firebase/adminFirestore";
 import { firebaseAdminConfig } from "@/firebase/firebaseAdminConfig";
 import * as admin from 'firebase-admin';
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
+import { requireAdminCaller } from "@/domains/auth/server/requireAdminCaller";
 
 /**
  * Route de débogage pour vérifier la configuration Firebase Admin
@@ -11,7 +12,11 @@ import { NextResponse } from "next/server";
  * GET /api/auth/check-user/debug
  * Returns: État de la configuration Firebase Admin
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
+  // Diagnostic de configuration (projet, compte de service) : super admin seulement.
+  const caller = await requireAdminCaller(req, { superAdmin: true });
+  if (caller instanceof NextResponse) return caller;
+
   const adminFirestoreInfo: {
     available: boolean;
     connectionTest?: string;

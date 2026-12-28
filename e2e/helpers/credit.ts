@@ -28,10 +28,11 @@ export async function fillIfEditable(field: Locator, value: string) {
   if (await field.isEditable()) await field.fill(value)
 }
 
+/** Date locale AAAA-MM-JJ décalée de `days` jours (pas l'heure UTC : juste après minuit, elle donnerait la veille). */
 export const isoDay = (days: number) => {
   const date = new Date()
   date.setDate(date.getDate() + days)
-  return date.toISOString().slice(0, 10)
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
 }
 
 export const signedContract = () => ({
@@ -117,4 +118,124 @@ export async function uploadSignedContractFromList(page: Page, contractsPath: st
   await page.goto(`${contractsPath}/${contractId}`)
   await expect(page.getByText('Accès bloqué')).toHaveCount(0)
   await expect(page.getByText(contractId).first()).toBeVisible({ timeout: 30_000 })
+}
+
+/**
+ * Préparation rapide par le code de l'application, connecté comme
+ * administrateur de test (vraies règles Firestore). À utiliser après
+ * `import '../helpers/dev-env'`.
+ */
+type CreditKind = 'SPECIALE' | 'FIXE' | 'AIDE'
+
+/** Garant « Contact inconnu », tel que le pose le formulaire de demande (fiche INCONNU, lien « Autre »). */
+const UNKNOWN_GUARANTOR = {
+  guarantorId: '2548.MK.290126',
+  guarantorFirstName: 'INCONNU',
+  guarantorLastName: 'INCONNU',
+  guarantorRelation: 'Autre',
+  guarantorIsMember: false,
+}
+
+export async function createApprovedCreditDemand(creditType: CreditKind = 'SPECIALE', overrides: Record<string, unknown> = {}) {
+  const { signInAs, signOutTestUser } = await import('../../tests/integration/support/session')
+  const { creditService, newCreditDemand } = await import('../../tests/integration/support/credit')
+  const { testName } = await import('../../tests/support/test-data')
+  const admin = await signInAs('admin')
+  try {
+    const monthly = creditType === 'SPECIALE' ? 40_000 : undefined
+    const demand = await newCreditDemand(admin.uid, { creditType, ...UNKNOWN_GUARANTOR, ...(monthly ? {} : { monthlyPaymentAmount: undefined }), ...overrides } as never)
+    await creditService().updateDemandStatus(demand.id, 'APPROVED', admin.uid, testName('approbation'), 100_000, monthly)
+    return demand
+  } finally {
+    await signOutTestUser()
+  }
+}
+
+/** Demande en attente (non approuvée) au nom du client de test. */
+export async function createPendingCreditDemand(creditType: CreditKind = 'SPECIALE', overrides: Record<string, unknown> = {}) {
+  const { signInAs, signOutTestUser } = await import('../../tests/integration/support/session')
+  const { newCreditDemand } = await import('../../tests/integration/support/credit')
+  const admin = await signInAs('admin')
+  try {
+    return await newCreditDemand(admin.uid, { creditType, ...UNKNOWN_GUARANTOR, ...overrides } as never)
+  } finally {
+    await signOutTestUser()
+  }
+}
+
+/**
+ * Contrat de crédit spécial (100 000 FCFA, 10 %, 40 000 par mois, 1re échéance
+ * dans `firstPaymentInDays` jours) : actif avec son contrat signé, ou en attente
+ * de signature si `signed` vaut false.
+ */
+export async function createCreditSpecialeContract({ signed = true, firstPaymentInDays = 30 }: { signed?: boolean; firstPaymentInDays?: number } = {}) {
+  const demand = await createApprovedCreditDemand('SPECIALE')
+  const { signInAs, signOutTestUser } = await import('../../tests/integration/support/session')
+  const { creditService, dayFromNow, signedContract: signedFile } = await import('../../tests/integration/support/credit')
+  const admin = await signInAs('admin')
+  try {
+    const service = creditService()
+    const firstPaymentDate = dayFromNow(firstPaymentInDays)
+    const simulation = await service.calculateStandardSimulation(100_000, 10, 40_000, firstPaymentDate, 'SPECIALE')
+    let contract = await service.createContractFromDemand(demand.id, admin.uid, {
+      amount: 100_000,
+      interestRate: 10,
+      monthlyPaymentAmount: simulation.monthlyPayment,
+      duration: simulation.duration,
+      firstPaymentDate,
+      totalAmount: simulation.totalAmount,
+      disbursementPaymentMode: 'cash',
+      disbursementLocation: 'Agence de test TEST-AUTO',
+      disbursementDate: dayFromNow(0),
+    })
+    if (signed) contract = await service.uploadSignedContract(contract.id, signedFile(), admin.uid)
+    return { demandId: demand.id, contract }
+  } finally {
+    await signOutTestUser()
+  }
+}
+
+/**
+ * Le versement poursuit en arrière-plan (pénalités, score, reçu PDF). Hors
+ * navigateur le reçu échoue toujours (jsPDF), donc on n'attend pas 20 s comme
+ * les tests d'intégration : quelques secondes suffisent au reste.
+ */
+async function settlePayment(paymentId: string) {
+  const ref = devAdminFirestore().collection('creditPayments').doc(paymentId)
+  for (let attempt = 0; attempt < 8; attempt++) {
+    if ((await ref.get()).get('receiptUrl')) return
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+}
+
+/** Versements en espèces des échéances `from` à `from + count - 1` (numérotées à partir de 1). */
+export async function payCreditInstallments(creditId: string, amount: number, count: number, from = 1) {
+  const { signInAs, signOutTestUser } = await import('../../tests/integration/support/session')
+  const { payInstallment } = await import('../../tests/integration/support/credit')
+  const admin = await signInAs('admin')
+  try {
+    for (let month = from; month < from + count; month++) {
+      const payment = await payInstallment(admin.uid, creditId, month, amount)
+      await settlePayment(payment.id)
+    }
+  } finally {
+    await signOutTestUser()
+  }
+}
+
+export const creditContractRef = (id: string) => devAdminFirestore().collection('creditContracts').doc(id)
+export const creditDemandRef = (id: string) => devAdminFirestore().collection('creditDemands').doc(id)
+
+/**
+ * Solde le contrat : versement de chaque échéance au montant dû (mensualité,
+ * ou reste dû pour la dernière) jusqu'à ce que le reste dû tombe à 0.
+ */
+export async function payOffCreditContract(creditId: string) {
+  for (let month = 1; month <= 12; month++) {
+    const contract = (await creditContractRef(creditId).get()).data()!
+    const remaining = Math.round(Number(contract.amountRemaining) || 0)
+    if (remaining <= 0) return month - 1
+    await payCreditInstallments(creditId, Math.min(Number(contract.monthlyPaymentAmount), remaining), 1, month)
+  }
+  throw new Error(`Contrat ${creditId} non soldé après 12 versements`)
 }

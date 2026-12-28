@@ -1,5 +1,5 @@
 import { adminAuth } from "@/firebase/adminAuth";
-import { verifyAdminSessionFromRequest } from "@/domains/auth/server/session";
+import { requireAdminCaller } from "@/domains/auth/server/requireAdminCaller";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function POST(req: NextRequest) {
@@ -11,10 +11,8 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const _claims = await verifyAdminSessionFromRequest(req)
-  if (!_claims) {
-    return NextResponse.json({ error: "Accès non autorisé" }, { status: 403 })
-  }
+  const caller = await requireAdminCaller(req, { superAdmin: true })
+  if (caller instanceof NextResponse) return caller
 
   try {
     const { uid, phoneNumber, displayName } = await req.json();

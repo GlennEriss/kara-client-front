@@ -615,6 +615,8 @@ export default function AdminDashboard() {
                           size="sm"
                           onClick={() => handleOpenEdit(admin)}
                           className="h-8 w-8 p-0"
+                          aria-label={`Modifier ${admin.firstName} ${admin.lastName}`}
+                          title="Modifier"
                         >
                           <Edit3 className="w-4 h-4" />
                         </Button>
@@ -623,6 +625,8 @@ export default function AdminDashboard() {
                           size="sm"
                           onClick={() => handleToggleActive(admin)}
                           className="h-8 w-8 p-0"
+                          aria-label={`${admin.isActive ? 'Désactiver' : 'Activer'} ${admin.firstName} ${admin.lastName}`}
+                          title={admin.isActive ? 'Désactiver' : 'Activer'}
                         >
                           <CheckCircle2 className="w-4 h-4" />
                         </Button>
@@ -633,6 +637,7 @@ export default function AdminDashboard() {
                             onClick={() => setAdminToReset(admin)}
                             className="h-8 w-8 p-0 text-[#234D65]"
                             title="Réinitialiser le mot de passe"
+                            aria-label={`Réinitialiser le mot de passe de ${admin.firstName} ${admin.lastName}`}
                           >
                             <KeyRound className="w-4 h-4" />
                           </Button>
@@ -642,6 +647,8 @@ export default function AdminDashboard() {
                           size="sm"
                           onClick={() => openDeleteConfirm(admin)}
                           className="h-8 w-8 p-0 text-red-600 hover:text-red-700"
+                          aria-label={`Supprimer ${admin.firstName} ${admin.lastName}`}
+                          title="Supprimer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </Button>

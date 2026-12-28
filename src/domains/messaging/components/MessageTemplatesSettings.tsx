@@ -230,7 +230,7 @@ export default function MessageTemplatesSettings() {
 
     try {
       for (const value of Object.values(urls)) normalizeMessageBaseUrl(value)
-      await save(nextOverrides, user?.uid, urls)
+      await save(nextOverrides, user?.uid, urls, dirtyKeys)
       setInitialBodies({ ...bodies })
       setInitialUrls({ ...urls })
       toast.success('Modèles de messages enregistrés')
@@ -242,7 +242,7 @@ export default function MessageTemplatesSettings() {
       // Même cause que l'échec de lecture : les règles Firestore ne sont pas déployées.
       toast.error(
         code === 'permission-denied'
-          ? 'Enregistrement refusé par Firestore : déployez les règles (firebase deploy --only firestore:rules).'
+          ? 'Enregistrement refusé : votre rôle ne permet pas de modifier les modèles de messages.'
           : error instanceof Error
             ? error.message
             : 'Impossible d’enregistrer les modèles de messages'

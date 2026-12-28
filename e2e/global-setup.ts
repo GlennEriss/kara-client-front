@@ -1,5 +1,6 @@
 /**
- * Avant les parcours E2E : garde anti-prod, puis une connexion par rôle de
+ * Avant les parcours E2E : garde anti-prod, nettoyage global des données de
+ * test (voir helpers/purge-all.ts), puis une connexion par rôle de
  * test. La session de chaque rôle (cookie serveur et connexion Firebase du
  * navigateur, dans IndexedDB) est enregistrée dans playwright/.auth/
  * (ignoré par Git) et réutilisée par les tests via `asRole()`.
@@ -8,6 +9,7 @@ import { chromium, type FullConfig } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import { assertDevProject, loadTestEnv } from '../tests/support/env'
 import { TEST_ROLES, credentialsFor, type TestRole } from '../tests/support/accounts'
+import { purgeAllTestData } from './helpers/purge-all'
 import { storageStatePath } from './helpers/roles'
 
 export default async function globalSetup(config: FullConfig) {
@@ -18,6 +20,9 @@ export default async function globalSetup(config: FullConfig) {
   if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(baseURL)) {
     throw new Error(`Parcours E2E refusés sur ${baseURL} : ils tournent sur le site local branché sur dev.`)
   }
+
+  // Restes d'un passage interrompu : chaque parcours repart d'une base propre.
+  console.log('Nettoyage des données de test :', await purgeAllTestData())
 
   mkdirSync('playwright/.auth', { recursive: true })
   const browser = await chromium.launch()

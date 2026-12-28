@@ -68,23 +68,23 @@ export const memberDemandSchema = z
         message: 'Le montant minimum d’une caisse libre est de 100 000 FCFA.',
       })
   })
+/** Seule l’administration enregistre les versements : le membre n’en déclare plus. */
+export const MEMBER_DECLARATION_DISABLED =
+  'Les versements sont enregistrés uniquement par l’administration. Remettez votre paiement à un gestionnaire KARA.'
+
+/**
+ * Une ancienne version de l’application peut encore envoyer « declare » :
+ * refus explicite, avant toute pièce jointe ou écriture.
+ */
+export function rejectMemberDeclaration(input: unknown) {
+  if (input && typeof input === 'object' && (input as { action?: unknown }).action === 'declare')
+    throw new MemberError(MEMBER_DECLARATION_DISABLED, 403)
+}
+
 export const memberOperationSchema = z
   .discriminatedUnion('action', [
     z.object({ action: z.literal('cancel-demand') }).strict(),
     z.object({ action: z.literal('upload-signed') }).strict(),
-    z
-      .object({
-        action: z.literal('declare'),
-        monthIndex: z.number().int().min(0).max(59),
-        amount: money.min(100),
-        mode: modes,
-        withFees: z.boolean().optional(),
-        paymentMethodOther: z.string().trim().max(100).optional(),
-        date: civilDate,
-        time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
-        comment: z.string().trim().max(300).optional(),
-      })
-      .strict(),
     z
       .object({
         action: z.literal('refund'),
@@ -114,8 +114,8 @@ export const memberOperationSchema = z
   ])
   .superRefine((p, ctx) => {
     if (
-      ((p.action === 'declare' && p.mode === 'other') ||
-        (p.action === 'refund' && p.withdrawalMode === 'other')) &&
+      p.action === 'refund' &&
+      p.withdrawalMode === 'other' &&
       !('paymentMethodOther' in p && p.paymentMethodOther)
     )
       ctx.addIssue({
@@ -303,6 +303,7 @@ export async function applyMemberFinanceOperation(
     !identifier.safeParse(id).success
   )
     throw new MemberError('Référence d’opération invalide.')
+  rejectMemberDeclaration(input)
   const parsed = memberOperationSchema.safeParse(input)
   if (!parsed.success)
     throw new MemberError(
@@ -397,39 +398,6 @@ export async function applyMemberFinanceOperation(
         memberSignedStatus: 'PENDING_ADMIN',
         memberSignedAt: stamp,
       })
-    } else if (p.action === 'declare') {
-      if (!policy.declare)
-        throw new MemberError(
-          'Ce contrat n’accepte plus de nouvelles déclarations.',
-          409,
-        )
-      const payment = payments.find(
-        (v) => number(v.dueMonthIndex ?? v.monthIndex) === p.monthIndex,
-      )
-      if (!payment || payment.status === 'PAID')
-        throw new MemberError(
-          'Cette échéance est introuvable ou déjà payée.',
-          409,
-        )
-      if (p.date > mobileDateKey(now))
-        throw new MemberError(
-          'La date de versement ne peut pas être dans le futur.',
-        )
-      const proof = requiredFile(files, 'proof')
-      const values: Record<string, unknown> = { ...p }
-      delete values.action
-      tx.set(root.collection('declaredVersements').doc(resultId), {
-        ...values,
-        contractId: id,
-        memberId: caller.matricule,
-        proofUrl: proof.url,
-        status: 'PENDING_MEMBER',
-        _submittedByMember: true,
-        declaredAt: stamp,
-        createdAt: stamp,
-      })
-      // Les vrais paiements, capitaux et montants remboursés restent intacts.
-      tx.update(root, { memberActivityAt: stamp })
     } else if (p.action === 'refund') {
       if (!(p.type === 'FINAL' ? policy.finalRefund : policy.earlyRefund))
         throw new MemberError(

@@ -409,7 +409,15 @@ export function WeeklyCallPlan({ initialView, initialDate }: { initialView?: Cal
           channel="call"
           followUpAssignee={activeCall?.assignee}
           onRecorded={(callLogId) => {
-            if (activeCall) completePlan.mutate({ id: activeCall.id, callLogId })
+            if (activeCall) {
+              completePlan.mutate(
+                { id: activeCall.id, callLogId },
+                {
+                  onError: (error) =>
+                    toast.error(`Compte rendu enregistré, mais l’appel n’a pas pu être marqué terminé : ${error instanceof Error ? error.message : 'réessayez'}`),
+                },
+              )
+            }
             setActiveCall(null)
           }}
           onCancel={() => setActiveCall(null)}

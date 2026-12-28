@@ -1,9 +1,13 @@
 import { adminAuth } from "@/firebase/adminAuth";
 import { NextRequest, NextResponse } from "next/server";
+import { requireAdminCaller } from "@/domains/auth/server/requireAdminCaller";
 
 // Recherche un utilisateur Firebase Auth par UID (matricule)
 // Body: { uid: string }
 export async function POST(req: NextRequest) {
+  // Renvoie le téléphone d'un compte : réservé aux admins.
+  const caller = await requireAdminCaller(req);
+  if (caller instanceof NextResponse) return caller;
   // Vérifier si Firebase Admin est disponible
   if (!adminAuth) {
     return NextResponse.json(

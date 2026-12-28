@@ -44,7 +44,7 @@ export function PermissionsEditor({ value, onChange, disabled, allowedKeys }: Pe
     const someGranted = grantedCount > 0 && !allGranted
 
     return (
-      <div key={module.key} className="rounded-xl border border-gray-200 bg-white p-3">
+      <div key={module.key} data-permission-module={module.key} className="rounded-xl border border-gray-200 bg-white p-3">
         <div className="mb-2 flex items-center justify-between gap-2">
           <label className="flex cursor-pointer items-center gap-2">
             <Checkbox

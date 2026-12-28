@@ -12,6 +12,7 @@ import {
 } from '@/domains/member-mobile/server/finance-model'
 import {
   applyMemberFinanceOperation,
+  rejectMemberDeclaration,
   memberOperationSchema,
   operationIdSchema,
   type UploadedMemberFiles,
@@ -65,9 +66,9 @@ export async function POST(request: NextRequest, context: Context) {
       operationId = form.get('operationId')
     if (!operationIdSchema.safeParse(operationId).success)
       throw new MemberError('Référence d’opération invalide.')
-    const parsed = memberOperationSchema.safeParse(
-      JSON.parse(String(form.get('payload') || 'null')),
-    )
+    const payload = JSON.parse(String(form.get('payload') || 'null'))
+    rejectMemberDeclaration(payload)
+    const parsed = memberOperationSchema.safeParse(payload)
     if (!parsed.success)
       throw new MemberError(
         parsed.error.issues[0]?.message || 'Opération invalide.',
@@ -83,15 +84,13 @@ export async function POST(request: NextRequest, context: Context) {
       form,
       caller,
       params.id,
-      parsed.data.action === 'declare'
-        ? ['proof']
-        : parsed.data.action === 'refund' && module === 'caisse-speciale'
-          ? ['proofPhoto', 'signedDocument']
-          : ['upload-signed', 'support', 'support-document', 'refund'].includes(
-                parsed.data.action,
-              )
-            ? ['signedDocument']
-            : [],
+      parsed.data.action === 'refund' && module === 'caisse-speciale'
+        ? ['proofPhoto', 'signedDocument']
+        : ['upload-signed', 'support', 'support-document', 'refund'].includes(
+              parsed.data.action,
+            )
+          ? ['signedDocument']
+          : [],
     )
     const result = await applyMemberFinanceOperation(
       adminFirestore!,

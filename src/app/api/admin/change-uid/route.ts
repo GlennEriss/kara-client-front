@@ -1,6 +1,6 @@
 import { adminAuth } from '@/firebase/adminAuth'
 import { adminFirestore } from '@/firebase/adminFirestore'
-import { verifyAdminSessionFromRequest } from '@/domains/auth/server/session'
+import { requireAdminCaller } from '@/domains/auth/server/requireAdminCaller'
 import { NextRequest, NextResponse } from 'next/server'
 
 /**
@@ -21,10 +21,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Firebase Admin non configuré' }, { status: 503 })
   }
 
-  const claims = await verifyAdminSessionFromRequest(req)
-  if (!claims) {
-    return NextResponse.json({ error: 'Accès non autorisé' }, { status: 403 })
-  }
+  const caller = await requireAdminCaller(req, { superAdmin: true })
+  if (caller instanceof NextResponse) return caller
 
   let oldEmailFreed: { oldUid: string; email: string } | null = null
 

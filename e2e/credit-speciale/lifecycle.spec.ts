@@ -36,7 +36,7 @@ test.afterAll(async () => {
   expect(await purgeTestCreditClient()).toEqual({ contracts: 0, demands: 0 })
 })
 
-test('demande, approbation, simulation, contrat et activation', async ({ page }) => {
+test('demande, approbation, simulation, contrat et activation', { tag: ['@parcours-complet'] }, async ({ page }) => {
   test.setTimeout(300_000)
 
   await test.step('créer la demande pour le client de test', () =>

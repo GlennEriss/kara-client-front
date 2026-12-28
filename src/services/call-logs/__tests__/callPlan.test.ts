@@ -1,5 +1,5 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { createCallPlanBatch, listOverdueCallPlans, listCallPlans, listPlannedCallBatches, rescheduleCallPlan } from '../callPlan'
+import { completeCallPlan, createCallPlanBatch, listOverdueCallPlans, listCallPlans, listPlannedCallBatches, rescheduleCallPlan } from '../callPlan'
 
 const store = vi.hoisted(() => ({ data: new Map<string, Record<string, any>>(), next: 0, writes: vi.fn() }))
 vi.mock('@/firebase/firestore', () => ({ db: {} }))
@@ -165,5 +165,26 @@ describe('versements en retard et à venir dans le même lot', () => {
       { batchId: 'lot-2', scheduledDate: '2026-11-10', assignee: undefined, plannedCount: 1, products: ['Crédit Spéciale'] },
       { batchId: 'lot-1', scheduledDate: '2026-11-20', assignee, plannedCount: 2, products: ['Crédit Spéciale', 'Caisse spéciale'] },
     ])
+  })
+})
+
+describe('clôture d’un appel', () => {
+  const done = { completedById: 'agent-1', completedByName: 'Agent A', callLogId: 'cr-1' }
+
+  it('termine un appel planifié avec son auteur et son compte rendu', async () => {
+    store.data.set('appel-1', plan('2026-11-10'))
+    await completeCallPlan('appel-1', done)
+    expect(store.data.get('appel-1')).toMatchObject({ status: 'completed', ...done })
+  })
+
+  it('refuse de terminer une seconde fois un appel déjà terminé', async () => {
+    store.data.set('appel-1', plan('2026-11-10', { status: 'completed', completedById: 'agent-2', callLogId: 'cr-0' }))
+    await expect(completeCallPlan('appel-1', done)).rejects.toThrow('déjà terminé')
+    expect(store.data.get('appel-1')).toMatchObject({ completedById: 'agent-2', callLogId: 'cr-0' })
+  })
+
+  it('signale un appel planifié supprimé entre-temps', async () => {
+    await expect(completeCallPlan('absent', done)).rejects.toThrow('introuvable')
+    expect(store.data.has('absent')).toBe(false)
   })
 })

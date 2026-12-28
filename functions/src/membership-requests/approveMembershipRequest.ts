@@ -1,9 +1,12 @@
 import * as admin from 'firebase-admin'
-import { onCall } from 'firebase-functions/v2/https'
+import { HttpsError, onCall, type CallableRequest } from 'firebase-functions/v2/https'
 import { getAuth } from 'firebase-admin/auth'
-import { getFirestore, Timestamp } from 'firebase-admin/firestore'
+import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore'
 import * as crypto from 'crypto'
 import { getSubscriptionAmountFromPayments } from './utils/getSubscriptionAmountFromPayments'
+
+/** Durée après laquelle une approbation interrompue (délai dépassé) n'empêche plus de réessayer. */
+const APPROVAL_LOCK_MS = 2 * 60 * 1000
 
 /**
  * Génère l'ID d'un abonnement au format MK_SUB_MatriculeMembre_date_heure
@@ -46,6 +49,19 @@ export const approveMembershipRequest = onCall(
     cors: true, // Permettre les appels depuis le client web
   },
   async (request) => {
+    try {
+      return await approve(request)
+    } catch (error: any) {
+      // Une erreur ordinaire arrive au site sous la forme « INTERNAL » : on
+      // transmet son message pour que l'admin sache pourquoi c'est refusé.
+      if (error instanceof HttpsError) throw error
+      throw new HttpsError('failed-precondition', error?.message || 'Erreur lors de l\'approbation')
+    }
+  }
+)
+
+async function approve(request: CallableRequest<any>) {
+  {
     const { requestId, adminId, membershipType, companyId, professionId, adhesionPdfURL } = request.data
 
     // ==================== VALIDATION DES PARAMÈTRES ====================
@@ -86,26 +102,56 @@ export const approveMembershipRequest = onCall(
     const auth = getAuth()
     const requestRef = db.collection('membership-requests').doc(requestId)
 
-    // ==================== VALIDATION DE LA DEMANDE ====================
-    const requestDoc = await requestRef.get()
+    // ==================== VALIDATION ET RÉSERVATION DE LA DEMANDE ====================
+    // Lecture et réservation dans une transaction : deux admins qui approuvent
+    // en même temps ne créent pas deux abonnements, et le second ne reçoit pas
+    // un mot de passe qui n'a jamais été enregistré.
+    const membershipRequest = await db.runTransaction(async (transaction) => {
+      const requestDoc = await transaction.get(requestRef)
+      if (!requestDoc.exists) {
+        throw new Error('Demande d\'adhésion non trouvée')
+      }
+      const data = requestDoc.data()!
 
-    if (!requestDoc.exists) {
-      throw new Error('Demande d\'adhésion non trouvée')
-    }
+      // Vérifier que la demande est payée
+      if (!data.isPaid) {
+        throw new Error('La demande doit être payée avant approbation')
+      }
 
-    const membershipRequest = requestDoc.data()!
+      // Vérifier que le statut permet l'approbation
+      if (data.status !== 'pending' && data.status !== 'under_review') {
+        throw new Error(`La demande doit être en attente ou en cours de correction. Statut actuel: ${data.status}`)
+      }
 
-    // Vérifier que la demande est payée
-    if (!membershipRequest.isPaid) {
-      throw new Error('La demande doit être payée avant approbation')
-    }
+      const lockedAt = data.approvalInProgressAt?.toMillis?.() ?? 0
+      if (lockedAt && Date.now() - lockedAt < APPROVAL_LOCK_MS) {
+        throw new Error('Une approbation de cette demande est déjà en cours.')
+      }
 
-    // Vérifier que le statut permet l'approbation
-    if (membershipRequest.status !== 'pending' && membershipRequest.status !== 'under_review') {
-      throw new Error(`La demande doit être en attente ou en cours de correction. Statut actuel: ${membershipRequest.status}`)
+      transaction.update(requestRef, {
+        approvalInProgressAt: Timestamp.now(),
+        approvalInProgressBy: adminId,
+      })
+      return data
+    })
+    const releaseLock = async () => {
+      try {
+        await requestRef.update({
+          approvalInProgressAt: FieldValue.delete(),
+          approvalInProgressBy: FieldValue.delete(),
+        })
+      } catch (releaseError) {
+        console.error('[approveMembershipRequest] Erreur lors de la libération de la demande:', releaseError)
+      }
     }
 
     const matricule = membershipRequest.matricule || requestId
+
+    // Une fiche membre existante serait écrasée (contrats, abonnements…).
+    if ((await db.collection('users').doc(matricule).get()).exists) {
+      await releaseLock()
+      throw new Error(`Un membre existe déjà avec le matricule ${matricule} : approbation refusée.`)
+    }
 
     // ==================== GÉNÉRATION EMAIL ET MOT DE PASSE ====================
     // Générer email : {firstName}{lastName}{4premiersChiffresMatricule}@kara.ga
@@ -139,8 +185,20 @@ export const approveMembershipRequest = onCall(
       try {
         // Vérifier si l'utilisateur existe déjà
         try {
-          await auth.getUser(matricule)
-          console.log(`[approveMembershipRequest] Utilisateur Auth existant: ${matricule}`)
+          const existingUser = await auth.getUser(matricule)
+          // Compte de connexion sans fiche membre (reste d'une tentative) : on
+          // lui donne les identifiants remis à l'admin, sinon ils seraient faux.
+          await auth.updateUser(matricule, { email: generatedEmail, password: temporaryPassword, disabled: false })
+          console.log(`[approveMembershipRequest] Utilisateur Auth existant mis à jour: ${matricule}`)
+          if (existingUser.email !== generatedEmail) {
+            rollbackActions.push(async () => {
+              try {
+                await auth.updateUser(matricule, { email: existingUser.email })
+              } catch (rollbackError) {
+                console.error(`[approveMembershipRequest] Erreur lors du rollback Auth:`, rollbackError)
+              }
+            })
+          }
         } catch (error: any) {
           if (error.code === 'auth/user-not-found') {
             // Créer l'utilisateur
@@ -333,6 +391,8 @@ export const approveMembershipRequest = onCall(
         approvedBy: adminId, // ID de l'admin qui a approuvé (obligatoire pour traçabilité)
         approvedAt: Timestamp.now(), // Date d'approbation (obligatoire pour traçabilité)
         adhesionPdfURL, // URL du PDF uploadé lors de l'approbation
+        approvalInProgressAt: FieldValue.delete(),
+        approvalInProgressBy: FieldValue.delete(),
         updatedAt: Timestamp.now(),
       })
 
@@ -427,7 +487,8 @@ export const approveMembershipRequest = onCall(
         }
       }
 
+      await releaseLock()
       throw new Error(`Erreur lors de l'approbation: ${error.message}`)
     }
   }
-)
+}

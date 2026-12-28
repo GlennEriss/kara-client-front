@@ -693,7 +693,7 @@ export class CaisseImprevueService implements ICaisseImprevueService {
         contractId: string,
         supportId: string,
         monthIndex: number,
-        repayment: Omit<SupportRepaymentCI, 'createdAt' | 'createdBy'>
+        repayment: Omit<SupportRepaymentCI, 'createdAt'>
     ): Promise<void> {
         try {
             // 1. Récupérer le support
@@ -702,13 +702,8 @@ export class CaisseImprevueService implements ICaisseImprevueService {
                 throw new Error('Support non trouvé')
             }
 
-            // 2. Ajouter le remboursement
-            const repaymentWithCreatedBy: Omit<SupportRepaymentCI, 'createdAt'> = {
-                ...repayment,
-                createdBy: repayment.id, // Temporaire, sera remplacé par l'ID de l'admin
-            }
-
-            await this.supportCIRepository.addRepayment(contractId, supportId, repaymentWithCreatedBy)
+            // 2. Ajouter le remboursement (createdBy : l'administrateur qui l'enregistre)
+            await this.supportCIRepository.addRepayment(contractId, supportId, repayment)
 
             // 3. Mettre à jour les montants
             const newAmountRepaid = support.amountRepaid + repayment.amount

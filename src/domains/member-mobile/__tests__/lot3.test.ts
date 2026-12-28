@@ -12,6 +12,8 @@ import {
 import {
   applyMemberFinanceOperation,
   createMemberFinanceDemand,
+  MEMBER_DECLARATION_DISABLED,
+  rejectMemberDeclaration,
   type UploadedMemberFiles,
 } from '../server/finance-actions'
 
@@ -67,6 +69,11 @@ const declare = {
   mode: 'cash',
   date: '2026-11-21',
   time: '12:30',
+}
+const support = {
+  action: 'support',
+  amount: 1000,
+  motif: 'Besoin d’une aide pour un imprévu.',
 }
 const refund = {
   action: 'refund',
@@ -241,61 +248,24 @@ describe('caisses natives membre — propriété et présentation', () => {
   })
 })
 describe('mutations membre — aucun droit administrateur', () => {
-  it('déclare seulement dans la sous-collection d’attente et déduplique le renvoi', async () => {
-    const { db, records, writes } = memoryDb({
+  it('refuse toute déclaration de versement : seule l’administration enregistre les versements', async () => {
+    const { db, writes } = memoryDb({
       'contractsCI/CI': ci,
-      'contractsCI/CI/payments/M0': {
-        monthIndex: 0,
-        status: 'PARTIAL',
-        accumulatedAmount: 1000,
-        targetAmount: 10000,
-      },
+      'contractsCI/CI/payments/M0': { monthIndex: 0, status: 'DUE' },
     })
-    await applyMemberFinanceOperation(
-      db,
-      caller,
-      'caisse-imprevue',
-      'CI',
-      declare,
-      files,
-      op,
-      now,
-    )
-    expect(
-      records.get(`contractsCI/CI/declaredVersements/MEMBER_${op}`),
-    ).toMatchObject({
-      status: 'PENDING_MEMBER',
-      memberId: caller.matricule,
-      amount: 2000,
-      _submittedByMember: true,
-    })
-    expect(records.get('contractsCI/CI/payments/M0')).toMatchObject({
-      accumulatedAmount: 1000,
-      status: 'PARTIAL',
-    })
-    const count = writes.length
-    expect(
-      await applyMemberFinanceOperation(
-        db,
-        caller,
-        'caisse-imprevue',
-        'CI',
-        declare,
-        files,
-        op,
-        now,
-      ),
-    ).toMatchObject({ replayed: true })
-    expect(writes).toHaveLength(count)
+    await expect(
+      applyMemberFinanceOperation(db, caller, 'caisse-imprevue', 'CI', declare, files, op, now),
+    ).rejects.toMatchObject({ status: 403, message: MEMBER_DECLARATION_DISABLED })
+    // Même une ancienne charge mal formée reçoit le message clair.
+    expect(() => rejectMemberDeclaration({ action: 'declare' })).toThrow(MEMBER_DECLARATION_DISABLED)
+    expect(writes).toHaveLength(0)
   })
   it.each([
-    ['autre propriétaire', { ...ci, memberId: 'OTHER' }, declare, files],
-    ['contrat clôturé', { ...ci, status: 'FINISHED' }, declare, files],
-    ['échéance déjà payée', ci, { ...declare, monthIndex: 1 }, files],
-    ['date future', ci, { ...declare, date: '2026-11-22' }, files],
-    ['sans preuve', ci, declare, {}],
-    ['montant invalide', ci, { ...declare, amount: -10 }, files],
-    ['injection de propriétaire', ci, { ...declare, memberId: 'OTHER' }, files],
+    ['autre propriétaire', { ...ci, memberId: 'OTHER' }, support, files],
+    ['contrat clôturé', { ...ci, status: 'FINISHED' }, support, files],
+    ['montant invalide', ci, { ...support, amount: -10 }, files],
+    ['injection de propriétaire', ci, { ...support, memberId: 'OTHER' }, files],
+    ['déclaration de versement', ci, declare, files],
     ['action admin', ci, { action: 'validate-payment' }, files],
   ])(
     'refuse %s avant toute écriture',

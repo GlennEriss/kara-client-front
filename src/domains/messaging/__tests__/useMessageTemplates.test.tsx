@@ -51,6 +51,7 @@ describe('personnalisation des nouveaux modèles', () => {
       { groupAgreementReminder: 'Suivi de {{objet}} pour {{nom}}' },
       'admin',
       {},
+      ['groupAgreementReminder'],
     )
     expect(
       result.current.render('groupAgreementReminder', { objet: 'Ventilateur', nom: 'Alice' }),

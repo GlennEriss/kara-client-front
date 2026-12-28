@@ -92,8 +92,18 @@ async function getContractWithComputedState(contractId: string) {
     }
   }
 
-  // Écriture compensatoire minimale
-  await updateContract(contractId, updates)
+  // Écriture compensatoire, seulement si une valeur change : chaque écriture
+  // touche `updatedAt`, ce qui réveille l'écoute temps réel de la fiche, qui
+  // relit le contrat. Écrire à chaque lecture faisait tourner la fiche en
+  // boucle (une écriture par seconde tant qu'elle restait ouverte) et pouvait
+  // laisser l'écran sur un état antérieur au dernier versement.
+  const sameTime = (a: unknown, b: unknown) =>
+    (toDateSafe(a)?.getTime() ?? null) === (toDateSafe(b)?.getTime() ?? null)
+  const changed =
+    status !== c.status ||
+    !sameTime(nextDueAt, c.nextDueAt) ||
+    Object.prototype.hasOwnProperty.call(updates, 'nominalPaid')
+  if (changed) await updateContract(contractId, updates)
 
   return { ...c, payments, refunds, status, nextDueAt, nominalPaid }
 }

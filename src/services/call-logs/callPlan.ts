@@ -16,7 +16,6 @@ import {
   runTransaction,
   serverTimestamp,
   Timestamp,
-  updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore'
@@ -152,9 +151,9 @@ export type RescheduleCallPlanInput = RescheduleCallPlanRequest & {
   byId: string
   byName: string
 }
-const createCallPlansServiceDefaults = {collection,deleteDoc,doc,getDocs,orderBy,query,runTransaction,serverTimestamp,Timestamp,updateDoc,where,writeBatch,db};
+const createCallPlansServiceDefaults = {collection,deleteDoc,doc,getDocs,orderBy,query,runTransaction,serverTimestamp,Timestamp,where,writeBatch,db};
 export function createCallPlansService(overrides: Partial<typeof createCallPlansServiceDefaults> = {}) {
-const {collection,deleteDoc,doc,getDocs,orderBy,query,runTransaction,serverTimestamp,Timestamp,updateDoc,where,writeBatch,db} = {...createCallPlansServiceDefaults,...overrides};
+const {collection,deleteDoc,doc,getDocs,orderBy,query,runTransaction,serverTimestamp,Timestamp,where,writeBatch,db} = {...createCallPlansServiceDefaults,...overrides};
 
 
 const toDate = (value: unknown): Date => {
@@ -369,17 +368,27 @@ async function listCallPlans(startDate: string, endDate: string): Promise<CallPl
   return snap.docs.map((item) => mapCallPlan(item.id, item.data() as Record<string, any>))
 }
 
+/**
+ * Termine un appel planifié. Lecture et écriture dans la même transaction :
+ * un appel déjà terminé par un autre agent garde son auteur et son compte rendu.
+ */
 async function completeCallPlan(
   id: string,
   input: { completedById: string; completedByName: string; callLogId: string },
 ): Promise<void> {
-  await updateDoc(doc(db, firebaseCollectionNames.callPlans, id), {
-    status: 'completed',
-    completedAt: serverTimestamp(),
-    completedById: input.completedById,
-    completedByName: input.completedByName,
-    callLogId: input.callLogId,
-    updatedAt: serverTimestamp(),
+  const ref = doc(db, firebaseCollectionNames.callPlans, id)
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref)
+    if (!snapshot.exists()) throw new Error('Appel planifié introuvable.')
+    if (snapshot.data().status !== 'planned') throw new Error('Cet appel est déjà terminé.')
+    transaction.update(ref, {
+      status: 'completed',
+      completedAt: serverTimestamp(),
+      completedById: input.completedById,
+      completedByName: input.completedByName,
+      callLogId: input.callLogId,
+      updatedAt: serverTimestamp(),
+    })
   })
 }
 

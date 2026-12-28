@@ -5,7 +5,8 @@ import {
   getInsuranceHolderName,
   insuranceReminderTemplate,
 } from '@/utils/vehicule/insuranceReminder'
-import { messageCivility, renderTemplate } from '@/domains/messaging/utils/renderTemplate'
+import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
+import { readMessageRenderer } from '@/domains/messaging/server/readMessageRenderer'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import {
@@ -27,7 +28,6 @@ import { agentRecouvrementFormSchema } from '@/schemas/agent-recouvrement.schema
 import { createEventSchema } from '@/domains/community/events/schemas/event.schema'
 import { resolveVehicleLocation } from '@/domains/vehicles/location'
 import { vehicleInsuranceFormSchema } from '@/schemas/vehicule.schema'
-import { MESSAGE_TEMPLATES } from '@/domains/messaging/constants/message-templates'
 import {
   nested,
   rows,
@@ -739,24 +739,13 @@ export function communityActions(
           const holder = insurance.holderType === 'member' && insurance.memberId
             ? await ctx.services.members.getMemberById(insurance.memberId).catch(() => null)
             : null
-          const saved =
-            (
-              await ctx.services.db
-                .collection('settings')
-                .doc('messageTemplates')
-                .get()
-            ).data()?.templates || {}
+          const render = await readMessageRenderer(ctx.services.db)
           return {
             messages: [
               {
                 name: getInsuranceHolderName(insurance),
                 phone,
-                text: renderTemplate(
-                  saved[key] ||
-                    MESSAGE_TEMPLATES.find((t) => t.key === key)?.defaultBody ||
-                    '',
-                  { ...variables, civilite: messageCivility(holder?.gender) },
-                ),
+                text: render(key, { ...variables, civilite: messageCivility(holder?.gender) }),
               },
             ],
           }

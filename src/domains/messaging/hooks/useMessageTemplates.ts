@@ -106,11 +106,25 @@ export function useSaveMessageTemplates() {
   const [isPending, setIsPending] = useState(false)
 
   const save = useCallback(
-    async (overrides: MessageTemplateOverrides, adminId?: string, urls: MessageTemplateUrls = state.urls) => {
+    async (
+      overrides: MessageTemplateOverrides,
+      adminId?: string,
+      urls: MessageTemplateUrls = state.urls,
+      changedKeys: readonly string[] = [...new Set([...Object.keys(overrides), ...Object.keys(urls)])],
+    ) => {
       setIsPending(true)
       try {
-        await saveMessageTemplateOverrides(overrides, adminId, urls)
-        setState({ overrides, urls, status: 'ready' })
+        await saveMessageTemplateOverrides(overrides, adminId, urls, changedKeys)
+        // Seules les clés enregistrées changent : les autres gardent l'état connu.
+        const nextOverrides = { ...state.overrides }
+        const nextUrls = { ...state.urls }
+        for (const key of changedKeys) {
+          if (overrides[key]?.trim()) nextOverrides[key] = overrides[key].trim()
+          else delete nextOverrides[key]
+          if (urls[key]?.trim()) nextUrls[key] = urls[key].trim()
+          else delete nextUrls[key]
+        }
+        setState({ overrides: nextOverrides, urls: nextUrls, status: 'ready' })
       } finally {
         setIsPending(false)
       }

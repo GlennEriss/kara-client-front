@@ -171,7 +171,9 @@ export function financePolicy(
             ? 'Une aide est déjà en cours ou en attente de validation.'
             : ''
   return {
-    declare: !stopped,
+    // Les versements sont enregistrés par l’administration seule : le membre
+    // ne déclare plus rien (champ gardé à false pour les anciennes versions).
+    declare: false,
     uploadSigned:
       !(module === 'caisse-speciale'
         ? c.contractPdf?.url
