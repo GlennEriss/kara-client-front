@@ -177,12 +177,15 @@ export default function EmergencyContactMemberSelector({
 
   const isOtherRelationshipSelected = relationshipOption?.trim().toLowerCase() === 'autre'
 
-  // Initialiser le téléphone si vide
+  // Initialiser le téléphone si vide (sauf contact INCONNU : pas de téléphone)
   useEffect(() => {
-    if (!phone1) {
+    const unknownContact =
+      (lastName || '').trim().toUpperCase().startsWith('INCONNU') ||
+      [UNKNOWN_USER_MATRICULE, 'INCONNU'].includes((memberId || selectedMemberId || '').trim())
+    if (!phone1 && !unknownContact) {
       onUpdate('phone1', DEFAULT_PHONE_PREFIX)
     }
-  }, [phone1, onUpdate])
+  }, [phone1, onUpdate, lastName, memberId, selectedMemberId])
 
   // « Contact inconnu » : la vraie fiche du membre INCONNU (matricule fixe),
   // sélectionnée comme depuis la recherche.
@@ -199,6 +202,10 @@ export default function EmergencyContactMemberSelector({
       }
       setSearchQuery('')
       await handleMemberSelect(unknown)
+      // Contact INCONNU : ni téléphone ni lien. Le numéro de la fiche INCONNU
+      // (066 00 00 00) n'est pas celui d'une vraie personne à prévenir.
+      onUpdate('phone1', '')
+      onUpdate('phone2', '')
     } finally {
       setLoadingUnknown(false)
     }
