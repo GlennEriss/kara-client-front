@@ -1,5 +1,7 @@
 # Tests E2E - KARA Association
 
+> **Guide à jour : [GUIDE.md](./GUIDE.md)** (commandes par section et par action, prérequis, nettoyage). La suite de ce fichier décrit l'ancienne configuration.
+
 Ce dossier contient les tests End-to-End (E2E) utilisant Playwright.
 
 ## 🚀 Installation
