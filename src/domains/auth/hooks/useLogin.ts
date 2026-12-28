@@ -8,6 +8,7 @@ import { MemberLoginFormData, memberLoginSchema } from "@/schemas/login.schema";
 import { ADMIN_ROLES } from '@/types/types';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { FieldErrors, useForm } from "react-hook-form";
 import { toast } from "sonner";
 
@@ -18,6 +19,7 @@ import { toast } from "sonner";
  */
 export const useLogin = () => {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const form = useForm<MemberLoginFormData>({
     resolver: zodResolver(memberLoginSchema),
     defaultValues: {
@@ -85,6 +87,9 @@ export const useLogin = () => {
       const role = idTokenResult?.claims?.role as string || '';
       const isAdmin = role && ADMIN_ROLES.includes(role as any);
       
+      // Nouveau compte dans cet onglet : rien de ce qu'a chargé le compte
+      // précédent (session expirée sans déconnexion) ne doit rester affiché.
+      queryClient.clear();
       router.push(isAdmin ? routes.admin.dashboard : routes.member.home);
 
     } catch (error: any) {
