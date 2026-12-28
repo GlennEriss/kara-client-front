@@ -46,7 +46,7 @@ export interface ICaisseImprevueService extends IService{
     getActiveSupport(contractId: string): Promise<SupportCI | null>
     getSupportHistory(contractId: string): Promise<SupportCI[]>
     calculateRepayment(contractId: string, paymentAmount: number): Promise<{ supportRepayment: number; remainingForMonth: number }>
-    recordRepayment(contractId: string, supportId: string, monthIndex: number, repayment: Omit<SupportRepaymentCI, 'createdAt' | 'createdBy'>): Promise<void>
+    recordRepayment(contractId: string, supportId: string, monthIndex: number, repayment: Omit<SupportRepaymentCI, 'createdAt'>): Promise<void>
     checkEligibilityForSupport(contractId: string): Promise<boolean>
     
     // Méthodes de statistiques de paiement
