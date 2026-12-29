@@ -10,7 +10,7 @@ import {
   subscriptionRenewalQuote,
 } from '../model'
 
-const pricing = { withCharity: 10_000, withoutCharity: 30_000 }
+const pricing = DEFAULT_SUBSCRIPTION_PRICING
 const subscription = { dateStart: new Date('2026-01-10T00:00:00Z'), dateEnd: new Date('2027-01-10T00:00:00Z') }
 
 describe('montant du renouvellement', () => {
@@ -25,6 +25,12 @@ describe('montant du renouvellement', () => {
     expect(subscriptionRenewalQuote(subscription, undefined, pricing).amount).toBe(30_000)
     // Avant le début et après la fin : la participation doit tomber pendant l'abonnement.
     expect(subscriptionRenewalQuote(subscription, ['2026-01-09T23:00:00Z', '2027-01-11T00:00:00Z'], pricing).amount).toBe(30_000)
+  })
+
+  it('le texte de {{tarif}} est celui réglé par le super admin pour chaque cas', () => {
+    const custom = { ...pricing, withCharityText: 'tarif solidaire, merci !', withoutCharityText: 'tarif normal' }
+    expect(subscriptionRenewalQuote(subscription, [new Date('2026-06-01T10:00:00Z')], custom).reason).toBe('tarif solidaire, merci !')
+    expect(subscriptionRenewalQuote(subscription, [], custom).reason).toBe('tarif normal')
   })
 
   it('compte les bornes de la période', () => {
@@ -60,16 +66,29 @@ describe('montant du renouvellement', () => {
 describe('tarifs enregistrés', () => {
   it('reprend les valeurs valides, sinon celles par défaut', () => {
     expect(parseSubscriptionPricing(undefined)).toEqual(DEFAULT_SUBSCRIPTION_PRICING)
-    expect(DEFAULT_SUBSCRIPTION_PRICING).toEqual({ withCharity: 10_000, withoutCharity: 30_000 })
-    expect(parseSubscriptionPricing({ withCharity: 12_000, withoutCharity: 'x' })).toEqual({ withCharity: 12_000, withoutCharity: 30_000 })
+    expect(DEFAULT_SUBSCRIPTION_PRICING).toMatchObject({ withCharity: 10_000, withoutCharity: 30_000 })
+    expect(DEFAULT_SUBSCRIPTION_PRICING.withCharityText).toBe('tarif réduit : merci pour votre participation à une œuvre de charité pendant votre abonnement')
+    expect(DEFAULT_SUBSCRIPTION_PRICING.withoutCharityText).toBe('tarif sans participation à une œuvre de charité pendant votre abonnement')
+    expect(parseSubscriptionPricing({ withCharity: 12_000, withoutCharity: 'x' })).toEqual({ ...DEFAULT_SUBSCRIPTION_PRICING, withCharity: 12_000 })
     expect(parseSubscriptionPricing({ withCharity: -5, withoutCharity: 1.5 })).toEqual(DEFAULT_SUBSCRIPTION_PRICING)
   })
 
-  it('refuse les montants négatifs, décimaux ou démesurés', () => {
-    expect(subscriptionPricingError({ withCharity: 10_000, withoutCharity: 30_000 })).toBeNull()
-    expect(subscriptionPricingError({ withCharity: -1, withoutCharity: 30_000 })).not.toBeNull()
-    expect(subscriptionPricingError({ withCharity: 10_000.5, withoutCharity: 30_000 })).not.toBeNull()
-    expect(subscriptionPricingError({ withCharity: 10_000, withoutCharity: 20_000_000 })).not.toBeNull()
+  it('reprend les textes enregistrés (sans espaces autour), sinon ceux par défaut', () => {
+    expect(parseSubscriptionPricing({ withCharityText: '  tarif solidaire  ', withoutCharityText: 'tarif normal' })).toMatchObject({ withCharityText: 'tarif solidaire', withoutCharityText: 'tarif normal' })
+    expect(parseSubscriptionPricing({ withCharityText: '   ', withoutCharityText: 'x'.repeat(301) })).toMatchObject({
+      withCharityText: DEFAULT_SUBSCRIPTION_PRICING.withCharityText,
+      withoutCharityText: DEFAULT_SUBSCRIPTION_PRICING.withoutCharityText,
+    })
+  })
+
+  it('refuse les montants négatifs, décimaux ou démesurés, et les textes vides ou trop longs', () => {
+    const ok = DEFAULT_SUBSCRIPTION_PRICING
+    expect(subscriptionPricingError(ok)).toBeNull()
+    expect(subscriptionPricingError({ ...ok, withCharity: -1 })).not.toBeNull()
+    expect(subscriptionPricingError({ ...ok, withCharity: 10_000.5 })).not.toBeNull()
+    expect(subscriptionPricingError({ ...ok, withoutCharity: 20_000_000 })).not.toBeNull()
+    expect(subscriptionPricingError({ ...ok, withCharityText: ' ' })).toContain('deux textes')
+    expect(subscriptionPricingError({ ...ok, withoutCharityText: 'x'.repeat(301) })).toContain('deux textes')
   })
 
   it('formate en FCFA avec des espaces ordinaires', () => {

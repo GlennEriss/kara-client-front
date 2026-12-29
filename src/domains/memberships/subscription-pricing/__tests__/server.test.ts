@@ -56,8 +56,8 @@ describe('dons des membres aux œuvres de charité', () => {
 
   it('calcule le montant d’un membre avec les tarifs enregistrés', async () => {
     const subscription = { dateStart: new Date('2026-01-01T00:00:00Z'), dateEnd: new Date('2027-01-01T00:00:00Z') }
-    const db = fakeDb(docs, { withCharity: 12_000, withoutCharity: 35_000 })
-    expect(await readMemberRenewalQuote(db, { id: 'M1', lastSubscription: subscription })).toMatchObject({ amount: 12_000, participated: true })
+    const db = fakeDb(docs, { withCharity: 12_000, withoutCharity: 35_000, withCharityText: 'tarif solidaire' })
+    expect(await readMemberRenewalQuote(db, { id: 'M1', lastSubscription: subscription })).toMatchObject({ amount: 12_000, participated: true, reason: 'tarif solidaire' })
     // Le don de M2 date de 2025 : hors de son abonnement 2026.
     expect(await readMemberRenewalQuote(db, { id: 'M2', lastSubscription: subscription })).toMatchObject({ amount: 35_000, participated: false })
   })

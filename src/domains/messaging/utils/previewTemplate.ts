@@ -1,6 +1,7 @@
 import { extractTemplateVariables, renderTemplate } from './renderTemplate'
 import { messageLinkVariables } from './message-template-links'
 import { MESSAGE_TEMPLATES_BY_KEY } from '../constants/message-templates'
+import { DEFAULT_SUBSCRIPTION_PRICING } from '@/domains/memberships/subscription-pricing/model'
 
 export const SAMPLE_VALUES: Record<string, string> = {
   civilite: 'Madame',
@@ -66,7 +67,7 @@ export function previewOf(
         ? {
             ...SAMPLE_VALUES,
             montant: '10 000 FCFA',
-            tarif: 'tarif réduit : merci pour votre participation à une œuvre de charité pendant votre abonnement',
+            tarif: DEFAULT_SUBSCRIPTION_PRICING.withCharityText,
           }
         : SAMPLE_VALUES
   const variables = Object.fromEntries(

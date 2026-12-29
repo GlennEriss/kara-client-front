@@ -110,7 +110,12 @@ test('le renouvellement propose le tarif réduit au membre qui a fait un don pen
   const card = page.getByTestId('subscription-pricing-settings')
   await expect(card.getByLabel('Avec participation à une œuvre de charité (FCFA)')).toHaveValue(String(withCharity), { timeout: 30_000 })
   await expect(card.getByLabel('Sans participation (FCFA)')).toHaveValue(String(withoutCharity))
-  await expect(card.getByRole('button', { name: 'Enregistrer les tarifs' })).toBeDisabled()
+  const texts = { withCharityText: 'tarif réduit : merci pour votre participation à une œuvre de charité pendant votre abonnement', withoutCharityText: 'tarif sans participation à une œuvre de charité pendant votre abonnement' }
+  const withText = typeof stored?.withCharityText === 'string' && stored.withCharityText.trim() ? stored.withCharityText.trim() : texts.withCharityText
+  const withoutText = typeof stored?.withoutCharityText === 'string' && stored.withoutCharityText.trim() ? stored.withoutCharityText.trim() : texts.withoutCharityText
+  await expect(card.getByLabel('Texte de {{tarif}} avec participation')).toHaveValue(withText)
+  await expect(card.getByLabel('Texte de {{tarif}} sans participation')).toHaveValue(withoutText)
+  await expect(card.getByRole('button', { name: 'Enregistrer les tarifs et les textes' })).toBeDisabled()
 
   // Rien n'a été enregistré : chaque membre garde son seul abonnement de test.
   expect((await db().collection('subscriptions').where('userId', '==', DONOR).get()).size).toBe(1)
