@@ -9,6 +9,7 @@ import { useAuditLogger } from '@/hooks/useAuditLog'
 import { useRenderMessageTemplate } from '@/domains/messaging/hooks/useMessageTemplates'
 import { generateWhatsAppUrl } from '@/domains/memberships/utils/whatsappUrl'
 import { subscriptionReminderTarget, subscriptionReminderTemplate } from './model'
+import { useSubscriptionRenewalQuote } from '../subscription-pricing/hooks'
 import { listRecentSubscriptionReminders, recordSubscriptionReminder } from './service'
 
 export const SUBSCRIPTION_REMINDERS_QUERY_KEY = ['subscription-reminders'] as const
@@ -35,6 +36,7 @@ export function useSendSubscriptionReminder() {
   const queryClient = useQueryClient()
   const renderMessage = useRenderMessageTemplate()
   const { log } = useAuditLogger()
+  const { quoteFor } = useSubscriptionRenewalQuote()
 
   const record = useMutation({
     mutationFn: recordSubscriptionReminder,
@@ -46,7 +48,13 @@ export function useSendSubscriptionReminder() {
   const remind = useCallback(
     (member: MemberWithSubscription): boolean => {
       const now = new Date()
-      const template = subscriptionReminderTemplate(member, now)
+      // Montant du renouvellement (tarif réduit si don à une œuvre de charité).
+      const quote = quoteFor(member)
+      if (!quote) {
+        toast.error('Le montant du renouvellement est en cours de calcul. Réessayez dans un instant.')
+        return false
+      }
+      const template = subscriptionReminderTemplate(member, quote, now)
       const target = subscriptionReminderTarget(member, now)
       if (!template || !target) {
         toast.error('Ce membre n’a pas d’abonnement à relancer')
@@ -79,11 +87,11 @@ export function useSendSubscriptionReminder() {
         targetType: 'membre',
         targetId: member.id,
         description: `Relance WhatsApp de l’abonnement de ${target.memberName || member.matricule || member.id} (${target.kind === 'expired' ? 'expiré' : 'expire bientôt'})`,
-        metadata: { subscriptionEnd: target.subscriptionEnd, kind: target.kind },
+        metadata: { subscriptionEnd: target.subscriptionEnd, kind: target.kind, amount: quote.amount, charityParticipation: quote.participated },
       })
       return true
     },
-    [log, record, renderMessage, user?.displayName, user?.email, user?.uid],
+    [log, quoteFor, record, renderMessage, user?.displayName, user?.email, user?.uid],
   )
 
   return { remind, isRecording: record.isPending }

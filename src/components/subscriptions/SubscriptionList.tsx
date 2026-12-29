@@ -28,6 +28,7 @@ import { toast } from 'sonner'
 import { useDocumentViewer } from '@/components/documents/DocumentViewerProvider'
 import { computeSubscriptionPeriod } from '@/domains/memberships/utils/subscriptionPeriod'
 import { EditSubscriptionPeriodModal } from './EditSubscriptionPeriodModal'
+import { useSubscriptionRenewalQuote } from '@/domains/memberships/subscription-pricing/hooks'
 
 function formatDate(date: Date) {
     try { return new Date(date).toLocaleDateString('fr-FR', { day: '2-digit', month: 'long', year: 'numeric' }) } catch { return 'Date invalide' }
@@ -67,6 +68,20 @@ export default function SubscriptionList() {
     const [paymentMode, setPaymentMode] = React.useState<'airtel_money' | 'mobicash' | ''>('')
     const [withFees, setWithFees] = React.useState<'yes' | 'no' | ''>('')
     const [paymentAmount, setPaymentAmount] = React.useState('')
+    // Montant proposé : tarif réduit si le membre a fait un don à une œuvre de
+    // charité pendant son abonnement (modifiable pour une exception).
+    const { quoteFor, isError: quoteError } = useSubscriptionRenewalQuote()
+    const renewalQuote = member ? quoteFor(member) : null
+    const prefilledAmount = React.useRef(false)
+    React.useEffect(() => {
+        if (!renewOpen) {
+            prefilledAmount.current = false
+            return
+        }
+        if (prefilledAmount.current || !renewalQuote) return
+        prefilledAmount.current = true
+        setPaymentAmount((current) => current || String(renewalQuote.amount))
+    }, [renewOpen, renewalQuote])
     const [isSubmitting, setIsSubmitting] = React.useState(false)
     const [detailsOpen, setDetailsOpen] = React.useState(false)
     const [detailsRequest, setDetailsRequest] = React.useState<MembershipRequest | null>(null)
@@ -328,8 +343,15 @@ export default function SubscriptionList() {
                             </Select>
                         </div>
                         <div className="space-y-2">
-                            <label className="text-sm font-medium text-gray-700">Montant</label>
-                            <Input type="number" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} placeholder="Ex: 10000" />
+                            <label htmlFor="renew-amount" className="text-sm font-medium text-gray-700">Montant (FCFA)</label>
+                            <Input id="renew-amount" type="number" value={paymentAmount} onChange={(e) => setPaymentAmount(e.target.value)} placeholder="Ex: 10000" />
+                            <p className="text-xs text-gray-500" data-testid="renew-amount-reason">
+                                {renewalQuote
+                                    ? `Proposé : ${renewalQuote.amountLabel}, ${renewalQuote.participated ? 'don à une œuvre de charité pendant l’abonnement' : 'aucun don à une œuvre de charité pendant l’abonnement'}.`
+                                    : quoteError
+                                        ? 'Montant proposé indisponible : saisissez-le.'
+                                        : 'Calcul du montant proposé…'}
+                            </p>
                         </div>
                     </div>
                     </ModalBody>

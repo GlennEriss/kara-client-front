@@ -177,6 +177,7 @@ tout.
 
 | Section | Contenu actuel |
 |---|---|
+| `abonnements` | Montant proposé au renouvellement : tarif réduit après un don à une œuvre de charité pendant l'abonnement, tarif plein sinon ; tarifs affichés au super admin (rien n'est enregistré) |
 | `acces` | Pages et menus permis ou refusés selon le rôle (gestionnaire de relance, secrétaire et ses permissions) ; un membre désactivé ne peut plus se connecter, réactivé il le peut |
 | `adhesions` | Demande d'adhésion payée puis approuvée ; refusée puis réouverte |
 | `admins` | Créer un administrateur (PDF d'identifiants), le modifier, le désactiver (sa connexion est alors refusée), le réactiver, le supprimer |

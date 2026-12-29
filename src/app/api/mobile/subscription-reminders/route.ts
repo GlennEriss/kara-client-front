@@ -8,6 +8,7 @@ import type { MemberWithSubscription } from '@/db/member.db'
 import { subscriptionReminderTarget } from '@/domains/memberships/subscription-reminders/model'
 import {
   readReminderMessageRenderer,
+  readRenewalQuoter,
   readSubscriptionReminders,
   subscriptionRemindersPage,
   writeSubscriptionReminder,
@@ -43,12 +44,13 @@ export async function GET(request: NextRequest) {
   try {
     const { module, caller, services } = context
     const dataset = module.datasets.find((item) => item.key === 'members') ?? module.datasets[0]
-    const [members, reminders, render] = await Promise.all([
+    const [members, reminders, render, quoteFor] = await Promise.all([
       readRows(services, module, dataset, caller),
       readSubscriptionReminders(services.db),
       readReminderMessageRenderer(services.db),
+      readRenewalQuoter(services.db),
     ])
-    return mobileJson(subscriptionRemindersPage(members as MemberWithSubscription[], reminders, parsed.data, render))
+    return mobileJson(subscriptionRemindersPage(members as MemberWithSubscription[], reminders, parsed.data, render, quoteFor))
   } catch (error) {
     console.error('[mobile] relances d’abonnement', error)
     return mobileJson({ error: 'Impossible de charger les relances. Réessayez.' }, 503)

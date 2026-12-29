@@ -60,16 +60,22 @@ describe('relances d’abonnement — logique', () => {
   })
 
   it('prépare le bon modèle et un message sans variable manquante', () => {
-    const expiring = subscriptionReminderTemplate(member('a', lbv(2026, 11, 25)), NOW)!
+    const reduced = { amountLabel: '10 000 FCFA', reason: 'tarif réduit : merci pour votre participation à une œuvre de charité pendant votre abonnement' }
+    const expiring = subscriptionReminderTemplate(member('a', lbv(2026, 11, 25)), reduced, NOW)!
     expect(expiring.key).toBe('subscriptionExpiring')
     const text = renderDefaultMessage(expiring.key, expiring.variables)
     expect(text).toContain('Bonjour Awa A')
     expect(text).toContain('dans 7 jours (le 25/12/2026)')
+    expect(text).toContain('Montant du renouvellement : 10 000 FCFA (tarif réduit : merci pour votre participation')
     expect(text).not.toMatch(/\{\{/)
 
-    const expired = subscriptionReminderTemplate(member('b', lbv(2026, 10, 1)), NOW)!
+    const full = { amountLabel: '30 000 FCFA', reason: 'tarif sans participation à une œuvre de charité pendant votre abonnement' }
+    const expired = subscriptionReminderTemplate(member('b', lbv(2026, 10, 1)), full, NOW)!
     expect(expired.key).toBe('subscriptionExpired')
-    expect(renderDefaultMessage(expired.key, expired.variables)).toContain('a expiré le 01/11/2026')
+    const expiredText = renderDefaultMessage(expired.key, expired.variables)
+    expect(expiredText).toContain('a expiré le 01/11/2026')
+    expect(expiredText).toContain('Montant du renouvellement : 30 000 FCFA (tarif sans participation')
+    expect(expiredText).not.toMatch(/\{\{/)
     expect(MESSAGE_TEMPLATES_BY_KEY.subscriptionExpiring.category).toBe('abonnement')
   })
 
