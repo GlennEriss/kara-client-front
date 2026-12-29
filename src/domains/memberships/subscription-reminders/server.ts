@@ -23,6 +23,17 @@ import {
   type SubscriptionReminderTarget,
 } from './model'
 import { SUBSCRIPTION_REMINDERS_WINDOW_DAYS } from './window'
+import { subscriptionRenewalQuote, type SubscriptionPricing, type SubscriptionRenewalQuote } from '../subscription-pricing/model'
+import { readMemberCharityContributionDates, readSubscriptionPricing } from '../subscription-pricing/server'
+
+/** Montant du renouvellement de chaque membre : tarifs et dons aux œuvres de charité. */
+export async function readRenewalQuoter(db: Firestore, now = new Date()): Promise<(member: MemberWithSubscription) => SubscriptionRenewalQuote> {
+  const [pricing, contributions]: [SubscriptionPricing, Map<string, Date[]>] = await Promise.all([
+    readSubscriptionPricing(db),
+    readMemberCharityContributionDates(db),
+  ])
+  return (member) => subscriptionRenewalQuote(member.lastSubscription, contributions.get(member.id), pricing, now)
+}
 
 export async function readSubscriptionReminders(db: Firestore, now = new Date()): Promise<SubscriptionReminder[]> {
   const since = new Date(now.getTime() - SUBSCRIPTION_REMINDERS_WINDOW_DAYS * 24 * 60 * 60 * 1000)
@@ -77,13 +88,23 @@ export interface ReminderFollowUpItem {
   reminded: boolean
   reminderCount: number
   summary: string
+  /** Montant du renouvellement, en FCFA. */
+  amount: number
+  /** Le membre a fait un don à une œuvre de charité pendant son abonnement. */
+  charityParticipation: boolean
   message: string
 }
 
 const MAX_ITEMS = 500
 
-function presentRow(row: ReminderRow, render: (key: string, variables: Record<string, string>) => string, now: Date): ReminderFollowUpItem {
-  const template = subscriptionReminderTemplate(row.member, now)
+function presentRow(
+  row: ReminderRow,
+  render: (key: string, variables: Record<string, string>) => string,
+  quoteFor: (member: MemberWithSubscription) => SubscriptionRenewalQuote,
+  now: Date,
+): ReminderFollowUpItem {
+  const quote = quoteFor(row.member)
+  const template = subscriptionReminderTemplate(row.member, quote, now)
   return {
     memberId: row.member.id,
     name: memberReminderName(row.member) || row.member.matricule || row.member.id,
@@ -96,6 +117,8 @@ function presentRow(row: ReminderRow, render: (key: string, variables: Record<st
     reminded: row.reminders.length > 0,
     reminderCount: row.reminders.length,
     summary: reminderSummary(row.reminders),
+    amount: quote.amount,
+    charityParticipation: quote.participated,
     message: template ? render(template.key, template.variables) : '',
   }
 }
@@ -110,6 +133,7 @@ export function subscriptionRemindersPage(
   reminders: readonly SubscriptionReminder[],
   query: ReminderFollowUpQuery,
   render: (key: string, variables: Record<string, string>) => string,
+  quoteFor: (member: MemberWithSubscription) => SubscriptionRenewalQuote,
   now = new Date(),
 ) {
   const expiring = buildReminderRows(members, 'expiring', reminders, now)
@@ -123,6 +147,6 @@ export function subscriptionRemindersPage(
     counts: { expiring: count(expiring), expired: count(expired) },
     total: selected.length,
     more: selected.length > MAX_ITEMS,
-    items: selected.slice(0, MAX_ITEMS).map((row) => presentRow(row, render, now)),
+    items: selected.slice(0, MAX_ITEMS).map((row) => presentRow(row, render, quoteFor, now)),
   }
 }

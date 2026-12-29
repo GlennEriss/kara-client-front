@@ -1,4 +1,5 @@
 import MessageTemplatesSettings from '@/domains/messaging/components/MessageTemplatesSettings'
+import { SubscriptionPricingSettings } from '@/domains/memberships/subscription-pricing/components/SubscriptionPricingSettings'
 import { PageHero } from '@/components/ui/page-hero'
 import { MessageSquare } from 'lucide-react'
 
@@ -15,6 +16,7 @@ export default function MessageTemplatesPage() {
         title="Modèles de messages"
         subtitle="Personnalisez les messages WhatsApp envoyés aux membres : rappels de versement, anniversaires, adhésion, assurance."
       />
+      <SubscriptionPricingSettings />
       <MessageTemplatesSettings />
     </div>
   )

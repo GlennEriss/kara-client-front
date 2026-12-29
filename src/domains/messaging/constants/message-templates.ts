@@ -266,8 +266,10 @@ Nous reviendrons vers vous pour organiser la remise. Merci de votre confiance �
       V('nom', 'Nom du membre'),
       V('echeance', 'Formulation de l’échéance : « aujourd’hui », « demain », « dans N jours (le jj/mm/aaaa) »'),
       V('dateFin', 'Date de fin de l’abonnement (jj/mm/aaaa)'),
+      V('montant', 'Montant du renouvellement (ex. « 10 000 FCFA ») : tarif réduit si le membre a fait un don à une œuvre de charité pendant son abonnement'),
+      V('tarif', 'Explication du montant : tarif réduit grâce à la participation, ou tarif sans participation'),
     ],
-    defaultBody: `Bonjour {{civilite}} {{nom}}, votre abonnement à l'association LE KARA arrive à expiration {{echeance}}. Pensez à le renouveler pour rester membre actif et garder vos avantages. — Association LE KARA`,
+    defaultBody: `Bonjour {{civilite}} {{nom}}, votre abonnement à l'association LE KARA arrive à expiration {{echeance}}. Montant du renouvellement : {{montant}} ({{tarif}}). Pensez à le renouveler pour rester membre actif et garder vos avantages. — Association LE KARA`,
   },
   {
     key: 'subscriptionExpired',
@@ -277,8 +279,10 @@ Nous reviendrons vers vous pour organiser la remise. Merci de votre confiance �
     variables: [
       V('nom', 'Nom du membre'),
       V('dateFin', 'Date d’expiration de l’abonnement (jj/mm/aaaa)'),
+      V('montant', 'Montant du renouvellement (ex. « 10 000 FCFA ») : tarif réduit si le membre a fait un don à une œuvre de charité pendant son abonnement'),
+      V('tarif', 'Explication du montant : tarif réduit grâce à la participation, ou tarif sans participation'),
     ],
-    defaultBody: `Bonjour {{civilite}} {{nom}}, votre abonnement à l'association LE KARA a expiré le {{dateFin}}. Pensez à le renouveler pour redevenir membre actif. — Association LE KARA`,
+    defaultBody: `Bonjour {{civilite}} {{nom}}, votre abonnement à l'association LE KARA a expiré le {{dateFin}}. Montant du renouvellement : {{montant}} ({{tarif}}). Pensez à le renouveler pour redevenir membre actif. — Association LE KARA`,
   },
   // ── Demandes d'adhésion ─────────────────────────────────────────────────
   {

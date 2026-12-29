@@ -14,9 +14,11 @@ vi.mock('../service', () => ({
 vi.mock('@/domains/auth/hooks/useAuth', () => ({ useAuth: () => ({ user: { uid: 'admin-1', displayName: 'Marie', email: 'm@x' } }) }))
 vi.mock('@/hooks/useAuditLog', () => ({ useAuditLogger: () => ({ log }) }))
 vi.mock('@/domains/messaging/hooks/useMessageTemplates', () => ({
-  useRenderMessageTemplate: () => (key: string, vars: Record<string, string>) => `${key}:${vars.nom}`,
+  useRenderMessageTemplate: () => (key: string, vars: Record<string, string>) => `${key}:${vars.nom}:${vars.montant}`,
 }))
 vi.mock('sonner', () => ({ toast: { error: (msg: string) => toastError(msg) } }))
+const quote = vi.fn()
+vi.mock('../../subscription-pricing/hooks', () => ({ useSubscriptionRenewalQuote: () => ({ quoteFor: (m: unknown) => quote(m) }) }))
 
 import { useSendSubscriptionReminder } from '../hooks'
 
@@ -39,6 +41,7 @@ describe('useSendSubscriptionReminder', () => {
     record.mockReset().mockResolvedValue('r1')
     log.mockReset()
     toastError.mockReset()
+    quote.mockReset().mockReturnValue({ amount: 10_000, participated: true, amountLabel: '10 000 FCFA', reason: 'réduit' })
     vi.spyOn(window, 'open').mockImplementation(() => null)
   })
 
@@ -49,10 +52,20 @@ describe('useSendSubscriptionReminder', () => {
     })
     const url = vi.mocked(window.open).mock.calls[0][0] as string
     expect(url).toContain('24166123456')
-    expect(decodeURIComponent(url)).toContain('subscriptionExpiring:Awa ONDO')
+    expect(decodeURIComponent(url)).toContain('subscriptionExpiring:Awa ONDO:10 000 FCFA')
     await waitFor(() => expect(record).toHaveBeenCalled())
     expect(record.mock.calls[0][0]).toEqual(expect.objectContaining({ memberId: 'm1', kind: 'expiring', sentBy: 'admin-1', sentByName: 'Marie' }))
-    expect(log).toHaveBeenCalledWith(expect.objectContaining({ module: 'members', targetId: 'm1' }))
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({ module: 'members', targetId: 'm1', metadata: expect.objectContaining({ amount: 10_000, charityParticipation: true }) }))
+  })
+
+  it('attend le montant du renouvellement avant d’ouvrir WhatsApp', () => {
+    quote.mockReturnValue(null)
+    const { result } = renderHook(() => useSendSubscriptionReminder(), { wrapper })
+    act(() => {
+      expect(result.current.remind(member(['066 12 34 56']))).toBe(false)
+    })
+    expect(window.open).not.toHaveBeenCalled()
+    expect(toastError).toHaveBeenCalledWith('Le montant du renouvellement est en cours de calcul. Réessayez dans un instant.')
   })
 
   it('ne fait rien sans numéro', () => {

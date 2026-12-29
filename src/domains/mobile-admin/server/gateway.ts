@@ -53,6 +53,7 @@ import { getAdminModule, type AdminModule, type Dataset } from '../catalog'
 import { communityRows, communityInsights } from './community-presentation'
 import { createAdminServices, type AdminServices } from './context'
 import { adminActions } from '../operations'
+import { readMemberRenewalQuote } from '@/domains/memberships/subscription-pricing/server'
 import {
   actionSchema,
   publicAdminAction,
@@ -589,6 +590,13 @@ export async function getAdminDetail(
         ] as any)
       Object.assign(row, plain(enriched[0]))
     }
+    // Montant proposé au renouvellement : tarif réduit si don à une œuvre de
+    // charité pendant l'abonnement. Une erreur laisse le champ à saisir.
+    const subscriptionRenewal =
+      key === 'members' &&
+      visibleActions(access.caller, access.module, dataset, row).some((a) => a.id === 'subscription.renew')
+        ? await readMemberRenewalQuote(access.services.db, row as any).catch(() => undefined)
+        : undefined
     const beneficiary =
       key === 'members'
         ? row.beneficiary
@@ -648,6 +656,7 @@ export async function getAdminDetail(
           (a) =>
             publicAdminAction(a, {
               ...row,
+              ...(subscriptionRenewal ? { subscriptionRenewal } : {}),
               ...(key === 'admins'
                 ? {
                     role: row.roles?.[0],

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MemberWithSubscription } from '@/db/member.db'
 import {
   isSubscriptionExpiringSoon,
@@ -54,6 +54,14 @@ describe('onglets de la liste des membres', () => {
 })
 
 describe('compteurs des nouveaux onglets', () => {
+  // Les compteurs lisent l'heure courante : on la fige sur NOW, sinon le test
+  // échoue dès que la date réelle dépasse les échéances fabriquées.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(NOW)
+  })
+  afterEach(() => vi.useRealTimers())
+
   it('compte les abonnements qui expirent bientôt et les comptes désactivés', () => {
     const members = [
       member({ isSubscriptionValid: true, isActive: true, lastSubscription: { dateEnd: inDays(200) } as never }),

@@ -102,6 +102,18 @@ export const publicAdminAction = (
       }))
     result.fields = initial(result.fields, row)
   }
+  if (action.id === 'subscription.renew' && row?.subscriptionRenewal) {
+    const quote = row.subscriptionRenewal as { amount: number; amountLabel: string; participated: boolean }
+    result.fields = result.fields.map((item) =>
+      item.key === 'paymentAmount'
+        ? {
+            ...item,
+            initial: quote.amount,
+            help: `Proposé : ${quote.amountLabel}, ${quote.participated ? 'don à une œuvre de charité pendant l’abonnement' : 'aucun don à une œuvre de charité pendant l’abonnement'}. Modifiable pour une exception.`,
+          }
+        : item,
+    )
+  }
   if (assetTypes) {
     result.fields = result.fields.map((item) => {
       if (item.key === 'catalogAssetType') return { ...item, options: insuranceAssetOptions(assetTypes, { includeInactive: true }).filter(option => option.value !== 'other').map(option => ({ ...option, label: assetTypes.inactive.includes(option.value) ? option.label + ' · Retiré' : option.label })) }

@@ -9,6 +9,7 @@
 import { messageCivility } from '@/domains/messaging/utils/renderTemplate'
 import type { MemberWithSubscription } from '@/db/member.db'
 import { isSubscriptionExpiringSoon, subscriptionSituation } from '../services/MembershipsListService'
+import type { SubscriptionRenewalQuote } from '../subscription-pricing/model'
 
 export type SubscriptionReminderKind = 'expiring' | 'expired'
 
@@ -121,15 +122,24 @@ export function subscriptionEcheance(end: Date, now = new Date()): string {
 /**
  * Modèle de message et variables de la relance, ou `null` si le membre n'est
  * pas à relancer. Le texte lui-même est celui de Système → Modèles de messages.
+ * `quote` : montant du renouvellement (tarif réduit si don à une œuvre de
+ * charité pendant l'abonnement).
  */
 export function subscriptionReminderTemplate(
   member: MemberWithSubscription,
+  quote: Pick<SubscriptionRenewalQuote, 'amountLabel' | 'reason'>,
   now = new Date(),
 ): { key: 'subscriptionExpiring' | 'subscriptionExpired'; kind: SubscriptionReminderKind; variables: Record<string, string> } | null {
   const kind = subscriptionReminderKind(member, now)
   const end = subscriptionEndDate(member)
   if (!kind || !end) return null
-  const common = { civilite: messageCivility(member.gender), nom: memberReminderName(member) || 'cher membre', dateFin: reminderDateLabel(end) }
+  const common = {
+    civilite: messageCivility(member.gender),
+    nom: memberReminderName(member) || 'cher membre',
+    dateFin: reminderDateLabel(end),
+    montant: quote.amountLabel,
+    tarif: quote.reason,
+  }
   if (kind === 'expired') return { key: 'subscriptionExpired', kind, variables: common }
   return { key: 'subscriptionExpiring', kind, variables: { ...common, echeance: subscriptionEcheance(end, now) } }
 }
