@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { z } from 'zod'
 import { adminFirestore } from '@/firebase/adminFirestore'
 import { requireAdminCaller } from '@/domains/auth/server/requireAdminCaller'
-import { MAX_SUBSCRIPTION_AMOUNT } from '@/domains/memberships/subscription-pricing/model'
+import { MAX_SUBSCRIPTION_AMOUNT, MAX_SUBSCRIPTION_TEXT_LENGTH } from '@/domains/memberships/subscription-pricing/model'
 import {
   readMemberCharityContributionDates,
   readSubscriptionPricing,
@@ -42,16 +42,19 @@ export async function GET(request: NextRequest) {
 }
 
 const amount = z.number().int().min(0).max(MAX_SUBSCRIPTION_AMOUNT)
-const pricingSchema = z.object({ withCharity: amount, withoutCharity: amount }).strict()
+const text = z.string().trim().min(1).max(MAX_SUBSCRIPTION_TEXT_LENGTH)
+const pricingSchema = z
+  .object({ withCharity: amount, withoutCharity: amount, withCharityText: text, withoutCharityText: text })
+  .strict()
 
-/** Le super admin règle les deux montants. */
+/** Le super admin règle les deux montants et le texte de {{tarif}} pour chaque cas. */
 export async function PUT(request: NextRequest) {
   const caller = await requireAdminCaller(request, { superAdmin: true })
   if (caller instanceof NextResponse) return caller
   if (!adminFirestore) return NextResponse.json({ error: 'Service indisponible' }, { status: 503, headers: noStore })
   const parsed = pricingSchema.safeParse(await request.json().catch(() => null))
   if (!parsed.success) {
-    return NextResponse.json({ error: 'Saisissez des montants entiers en FCFA (entre 0 et 10 000 000).' }, { status: 400, headers: noStore })
+    return NextResponse.json({ error: `Saisissez des montants entiers en FCFA (entre 0 et 10 000 000) et les deux textes (${MAX_SUBSCRIPTION_TEXT_LENGTH} caractères au plus).` }, { status: 400, headers: noStore })
   }
   try {
     const name = String(caller.claims.name || caller.claims.email || 'Super admin')

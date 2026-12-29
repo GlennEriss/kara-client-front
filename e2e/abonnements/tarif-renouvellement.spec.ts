@@ -60,7 +60,9 @@ test.beforeAll(async () => {
   const event = db().collection('charity-events').doc(EVENT)
   await event.set({ title: testName('œuvre de charité'), status: 'closed', currency: 'XOF', createdAt: daysAgo(100), updatedAt: daysAgo(100), createdBy: 'e2e', testData: true })
   await event.collection('participants').doc('p-donor').set({ eventId: EVENT, participantType: 'member', memberId: DONOR, totalAmount: 5_000, contributionsCount: 1, createdAt: daysAgo(100), updatedAt: daysAgo(100), createdBy: 'e2e' })
-  await event.collection('contributions').doc('c-donor').set({ eventId: EVENT, participantId: 'p-donor', contributionType: 'money', status: 'confirmed', contributionDate: daysAgo(100), createdAt: daysAgo(100), updatedAt: daysAgo(100), createdBy: 'e2e' })
+  // Dates en simple objet { seconds, nanoseconds }, comme les dons importés en prod.
+  const plainDate = (date: Date) => ({ seconds: Math.floor(date.getTime() / 1000), nanoseconds: 0 })
+  await event.collection('contributions').doc('c-donor').set({ eventId: EVENT, participantId: 'p-donor', contributionType: 'money', status: 'confirmed', contributionDate: plainDate(daysAgo(100)), createdAt: plainDate(daysAgo(100)), updatedAt: daysAgo(100), createdBy: 'e2e' })
 })
 
 test.afterAll(async () => {
@@ -108,7 +110,12 @@ test('le renouvellement propose le tarif réduit au membre qui a fait un don pen
   const card = page.getByTestId('subscription-pricing-settings')
   await expect(card.getByLabel('Avec participation à une œuvre de charité (FCFA)')).toHaveValue(String(withCharity), { timeout: 30_000 })
   await expect(card.getByLabel('Sans participation (FCFA)')).toHaveValue(String(withoutCharity))
-  await expect(card.getByRole('button', { name: 'Enregistrer les tarifs' })).toBeDisabled()
+  const texts = { withCharityText: 'tarif réduit : merci pour votre participation à une œuvre de charité pendant votre abonnement', withoutCharityText: 'tarif sans participation à une œuvre de charité pendant votre abonnement' }
+  const withText = typeof stored?.withCharityText === 'string' && stored.withCharityText.trim() ? stored.withCharityText.trim() : texts.withCharityText
+  const withoutText = typeof stored?.withoutCharityText === 'string' && stored.withoutCharityText.trim() ? stored.withoutCharityText.trim() : texts.withoutCharityText
+  await expect(card.getByLabel('Texte de {{tarif}} avec participation')).toHaveValue(withText)
+  await expect(card.getByLabel('Texte de {{tarif}} sans participation')).toHaveValue(withoutText)
+  await expect(card.getByRole('button', { name: 'Enregistrer les tarifs et les textes' })).toBeDisabled()
 
   // Rien n'a été enregistré : chaque membre garde son seul abonnement de test.
   expect((await db().collection('subscriptions').where('userId', '==', DONOR).get()).size).toBe(1)

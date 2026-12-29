@@ -4,7 +4,8 @@
  * Règle : un membre qui a fait au moins un don confirmé à une œuvre de charité
  * pendant l'abonnement qui se termine (entre sa date de début et sa date de
  * fin) renouvelle au tarif réduit ; les autres paient le tarif plein. Les deux
- * montants se règlent par le super admin (Modèles de messages → Tarifs).
+ * montants, et le texte de la variable {{tarif}} pour chaque cas, se règlent
+ * par le super admin (Paramètres des messages → Tarifs du renouvellement).
  *
  * Le montant calculé sert au message de relance et pré-remplit le formulaire de
  * renouvellement ; l'administrateur garde la main pour une exception.
@@ -15,31 +16,51 @@ export interface SubscriptionPricing {
   withCharity: number
   /** N'a pas participé. */
   withoutCharity: number
+  /** Texte de la variable {{tarif}} pour un membre qui a participé. */
+  withCharityText: string
+  /** Texte de la variable {{tarif}} pour un membre qui n'a pas participé. */
+  withoutCharityText: string
 }
 
-export const DEFAULT_SUBSCRIPTION_PRICING: SubscriptionPricing = { withCharity: 10_000, withoutCharity: 30_000 }
+export const DEFAULT_SUBSCRIPTION_PRICING: SubscriptionPricing = {
+  withCharity: 10_000,
+  withoutCharity: 30_000,
+  withCharityText: 'tarif réduit : merci pour votre participation à une œuvre de charité pendant votre abonnement',
+  withoutCharityText: 'tarif sans participation à une œuvre de charité pendant votre abonnement',
+}
 
 /** Document Firestore des tarifs (lu et écrit seulement côté serveur). */
 export const SUBSCRIPTION_PRICING_DOC = { collection: 'settings', id: 'subscriptionPricing' } as const
 
 export const MAX_SUBSCRIPTION_AMOUNT = 10_000_000
+export const MAX_SUBSCRIPTION_TEXT_LENGTH = 300
 
 function validAmount(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_SUBSCRIPTION_AMOUNT
 }
 
+function validText(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0 && value.trim().length <= MAX_SUBSCRIPTION_TEXT_LENGTH
+}
+
 /** Tarifs enregistrés, sinon ceux par défaut (champ par champ). */
 export function parseSubscriptionPricing(data: Record<string, unknown> | undefined | null): SubscriptionPricing {
+  const d = DEFAULT_SUBSCRIPTION_PRICING
   return {
-    withCharity: validAmount(data?.withCharity) ? data.withCharity : DEFAULT_SUBSCRIPTION_PRICING.withCharity,
-    withoutCharity: validAmount(data?.withoutCharity) ? data.withoutCharity : DEFAULT_SUBSCRIPTION_PRICING.withoutCharity,
+    withCharity: validAmount(data?.withCharity) ? data.withCharity : d.withCharity,
+    withoutCharity: validAmount(data?.withoutCharity) ? data.withoutCharity : d.withoutCharity,
+    withCharityText: validText(data?.withCharityText) ? data.withCharityText.trim() : d.withCharityText,
+    withoutCharityText: validText(data?.withoutCharityText) ? data.withoutCharityText.trim() : d.withoutCharityText,
   }
 }
 
-/** Erreur à afficher si les montants saisis ne conviennent pas, sinon null. */
-export function subscriptionPricingError(pricing: { withCharity: unknown; withoutCharity: unknown }): string | null {
+/** Erreur à afficher si les montants ou les textes saisis ne conviennent pas, sinon null. */
+export function subscriptionPricingError(pricing: Record<keyof SubscriptionPricing, unknown>): string | null {
   if (!validAmount(pricing.withCharity) || !validAmount(pricing.withoutCharity)) {
     return 'Saisissez des montants entiers en FCFA (entre 0 et 10 000 000).'
+  }
+  if (!validText(pricing.withCharityText) || !validText(pricing.withoutCharityText)) {
+    return `Saisissez les deux textes (${MAX_SUBSCRIPTION_TEXT_LENGTH} caractères au plus).`
   }
   return null
 }
@@ -53,6 +74,13 @@ function toDate(value: unknown): Date | null {
   if (!value) return null
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
   if (typeof (value as { toDate?: unknown }).toDate === 'function') return (value as { toDate: () => Date }).toDate()
+  // Horodatage enregistré comme simple objet ({ seconds, nanoseconds }), par
+  // exemple par un import : ce n'est pas un Timestamp Firestore.
+  if (typeof value === 'object') {
+    const { seconds, _seconds } = value as { seconds?: unknown; _seconds?: unknown }
+    const secs = typeof seconds === 'number' ? seconds : typeof _seconds === 'number' ? _seconds : null
+    return secs == null ? null : new Date(secs * 1000)
+  }
   const date = new Date(value as string)
   return Number.isNaN(date.getTime()) ? null : date
 }
@@ -78,7 +106,7 @@ export interface SubscriptionRenewalQuote {
   participated: boolean
   /** Montant formaté, pour le message. */
   amountLabel: string
-  /** Pourquoi ce montant, pour l'admin et le membre. */
+  /** Pourquoi ce montant (texte réglé par le super admin) : variable {{tarif}}. */
   reason: string
 }
 
@@ -99,9 +127,7 @@ export function subscriptionRenewalQuote(
     amount,
     participated,
     amountLabel: formatFcfa(amount),
-    reason: participated
-      ? 'tarif réduit : merci pour votre participation à une œuvre de charité pendant votre abonnement'
-      : 'tarif sans participation à une œuvre de charité pendant votre abonnement',
+    reason: participated ? pricing.withCharityText : pricing.withoutCharityText,
   }
 }
 

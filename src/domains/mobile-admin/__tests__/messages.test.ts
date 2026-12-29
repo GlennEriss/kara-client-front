@@ -134,6 +134,14 @@ describe('lot 8 modèles de messages', () => {
       previewOf('Solde : {{montant}}.{{echeance}}', 'groupAgreementReminder'),
     ).toContain('25 000 FCFA')
   })
+  it('l’aperçu des relances d’abonnement montre le montant et la raison du tarif', () => {
+    for (const key of ['subscriptionExpiring', 'subscriptionExpired']) {
+      const body = MESSAGE_TEMPLATES.find((t) => t.key === key)!.defaultBody
+      const text = previewOf(body, key)
+      expect(text).toContain('Montant du renouvellement : 10 000 FCFA (tarif réduit : merci pour votre participation')
+      expect(text).not.toContain('«')
+    }
+  })
   it('le retour au texte par défaut conserve l’adresse de base du modèle', async () => {
     const ctx = context('membershipCorrections')
     ctx.row.baseUrl = 'https://membres.example.test'

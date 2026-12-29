@@ -1,6 +1,7 @@
 import { extractTemplateVariables, renderTemplate } from './renderTemplate'
 import { messageLinkVariables } from './message-template-links'
 import { MESSAGE_TEMPLATES_BY_KEY } from '../constants/message-templates'
+import { DEFAULT_SUBSCRIPTION_PRICING } from '@/domains/memberships/subscription-pricing/model'
 
 export const SAMPLE_VALUES: Record<string, string> = {
   civilite: 'Madame',
@@ -62,7 +63,13 @@ export function previewOf(
           montant: '25 000 FCFA',
           echeance: ' Échéance : 19/11/2026, 25 000 FCFA.',
         }
-      : SAMPLE_VALUES
+      : key === 'subscriptionExpiring' || key === 'subscriptionExpired'
+        ? {
+            ...SAMPLE_VALUES,
+            montant: '10 000 FCFA',
+            tarif: DEFAULT_SUBSCRIPTION_PRICING.withCharityText,
+          }
+        : SAMPLE_VALUES
   const variables = Object.fromEntries(
     extractTemplateVariables(body).map((name) => [
       name,
