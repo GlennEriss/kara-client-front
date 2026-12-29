@@ -1,7 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 
 const listeners = new Map<string, (snapshot: { metadata: { hasPendingWrites: boolean } }) => void>()
 const unsubscribe = vi.fn()
@@ -21,7 +21,7 @@ const fire = (path: string, hasPendingWrites = false) => act(() => listeners.get
 
 describe('useCollectionChangeSync', () => {
   let client: QueryClient
-  let invalidate: ReturnType<typeof vi.spyOn>
+  let invalidate: MockInstance<QueryClient['invalidateQueries']>
   const wrapper = ({ children }: { children: ReactNode }) => <QueryClientProvider client={client}>{children}</QueryClientProvider>
 
   beforeEach(() => {
