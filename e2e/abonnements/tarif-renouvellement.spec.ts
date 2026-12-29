@@ -60,7 +60,9 @@ test.beforeAll(async () => {
   const event = db().collection('charity-events').doc(EVENT)
   await event.set({ title: testName('œuvre de charité'), status: 'closed', currency: 'XOF', createdAt: daysAgo(100), updatedAt: daysAgo(100), createdBy: 'e2e', testData: true })
   await event.collection('participants').doc('p-donor').set({ eventId: EVENT, participantType: 'member', memberId: DONOR, totalAmount: 5_000, contributionsCount: 1, createdAt: daysAgo(100), updatedAt: daysAgo(100), createdBy: 'e2e' })
-  await event.collection('contributions').doc('c-donor').set({ eventId: EVENT, participantId: 'p-donor', contributionType: 'money', status: 'confirmed', contributionDate: daysAgo(100), createdAt: daysAgo(100), updatedAt: daysAgo(100), createdBy: 'e2e' })
+  // Dates en simple objet { seconds, nanoseconds }, comme les dons importés en prod.
+  const plainDate = (date: Date) => ({ seconds: Math.floor(date.getTime() / 1000), nanoseconds: 0 })
+  await event.collection('contributions').doc('c-donor').set({ eventId: EVENT, participantId: 'p-donor', contributionType: 'money', status: 'confirmed', contributionDate: plainDate(daysAgo(100)), createdAt: plainDate(daysAgo(100)), updatedAt: daysAgo(100), createdBy: 'e2e' })
 })
 
 test.afterAll(async () => {

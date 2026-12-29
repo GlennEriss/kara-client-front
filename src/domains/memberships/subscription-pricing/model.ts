@@ -53,6 +53,13 @@ function toDate(value: unknown): Date | null {
   if (!value) return null
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
   if (typeof (value as { toDate?: unknown }).toDate === 'function') return (value as { toDate: () => Date }).toDate()
+  // Horodatage enregistré comme simple objet ({ seconds, nanoseconds }), par
+  // exemple par un import : ce n'est pas un Timestamp Firestore.
+  if (typeof value === 'object') {
+    const { seconds, _seconds } = value as { seconds?: unknown; _seconds?: unknown }
+    const secs = typeof seconds === 'number' ? seconds : typeof _seconds === 'number' ? _seconds : null
+    return secs == null ? null : new Date(secs * 1000)
+  }
   const date = new Date(value as string)
   return Number.isNaN(date.getTime()) ? null : date
 }

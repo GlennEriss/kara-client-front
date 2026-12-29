@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_SUBSCRIPTION_PRICING,
+  contributionDate,
   formatFcfa,
   isConfirmedContribution,
   parseSubscriptionPricing,
@@ -38,6 +39,15 @@ describe('montant du renouvellement', () => {
     expect(subscriptionRenewalQuote({ dateStart: timestamp('2026-01-10T00:00:00Z'), dateEnd: timestamp('2027-01-10T00:00:00Z') }, ['2026-03-01T00:00:00Z'], pricing).participated).toBe(true)
   })
 
+  it('lit les dates de don enregistrées comme simples objets { seconds, nanoseconds }', () => {
+    // Cas réel : don confirmé le 30/05/2026, saisi par un import.
+    const don = { status: 'confirmed', contributionDate: { seconds: 1780099200, nanoseconds: 0 }, createdAt: { seconds: 1783163492, nanoseconds: 490000000 } }
+    expect(contributionDate(don)?.toISOString()).toBe('2026-05-30T00:00:00.000Z')
+    expect(contributionDate({ createdAt: { _seconds: 1783163492, _nanoseconds: 0 } })?.toISOString()).toBe('2026-07-04T11:11:32.000Z')
+    expect(contributionDate({ contributionDate: { nanoseconds: 0 } })).toBeNull()
+    const abonnement = { dateStart: { seconds: Date.parse('2025-12-29') / 1000, nanoseconds: 0 }, dateEnd: { seconds: Date.parse('2026-12-29') / 1000, nanoseconds: 0 } }
+    expect(subscriptionRenewalQuote(abonnement, [contributionDate(don)!], pricing).amount).toBe(10_000)
+  })
   it('sans date de début : l’année avant la fin ; sans abonnement : les 12 derniers mois', () => {
     const now = new Date('2026-12-29T12:00:00Z')
     expect(participationPeriod({ dateEnd: new Date('2027-01-10T00:00:00Z') }, now).start.toISOString()).toBe('2026-01-10T00:00:00.000Z')

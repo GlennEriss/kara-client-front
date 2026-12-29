@@ -62,7 +62,13 @@ export function previewOf(
           montant: '25 000 FCFA',
           echeance: ' Échéance : 19/11/2026, 25 000 FCFA.',
         }
-      : SAMPLE_VALUES
+      : key === 'subscriptionExpiring' || key === 'subscriptionExpired'
+        ? {
+            ...SAMPLE_VALUES,
+            montant: '10 000 FCFA',
+            tarif: 'tarif réduit : merci pour votre participation à une œuvre de charité pendant votre abonnement',
+          }
+        : SAMPLE_VALUES
   const variables = Object.fromEntries(
     extractTemplateVariables(body).map((name) => [
       name,
